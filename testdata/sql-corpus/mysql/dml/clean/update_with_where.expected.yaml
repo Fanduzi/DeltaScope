@@ -10,3 +10,4 @@ expect:
     include: []
     exclude:
       - dml.where.require
+      - dml.table.exists.require

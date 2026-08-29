@@ -1,0 +1,17 @@
+name: missing_table_insert
+dialect: tidb
+category: dml
+expect:
+  parse_ok: true
+  statement_kind: dml
+  operation: insert
+  unsupported:
+    count: 0
+  findings:
+    include:
+      - dml.table.exists.require
+metadata:
+  schema: app
+  tables:
+    missing_users:
+      exists: false
