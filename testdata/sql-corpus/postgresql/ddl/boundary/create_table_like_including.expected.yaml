@@ -1,0 +1,15 @@
+name: create_table_like_including
+dialect: postgresql
+category: ddl
+expect:
+  parse_ok: true
+  statement_kind: ddl
+  operation: create_table
+  statements:
+    count: 1
+  unsupported:
+    count: 0
+  findings:
+    include:
+      - ddl.table.comment.require
+    exclude: []
