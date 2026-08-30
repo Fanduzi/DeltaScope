@@ -1,5 +1,7 @@
 # DeltaScope v0.510.0 Release Notes
 
+Status: Official GitHub Actions run 33302045413 passed provenance then failed in `TestAuditCommandLoadsTLSCAFile` before any assets. This is not a successful published GitHub Release. v0.510.1 republishes this source work plus the Linux test-contract correction; see `docs/releases/release-notes-v0.510.1.md`.
+
 ## Summary - Release Channel Parity, Compact CLI JSON, Parser Review Floor, and Connection Refusal
 
 v0.510.0 publishes the #54–#57 source work that landed after v0.500.0. The tag-triggered workflow publishes `@fanduzi/deltascope-mcp` even if Homebrew cask publish or install verification fails, provided provenance and platform builds succeed. Default CLI JSON compact-skips dialect-heavy skip lists into `{reason, count}` aggregates; `--include-skipped-rules` restores the per-rule list. Mixed migrations that would have verdict `pass` despite an unaudited `parser_error` diagnostic are floored to `review` across SDK, CLI, HTTP, and MCP. Metadata-aware CLI TCP refusal is a bounded `connection refused` exit 3.
