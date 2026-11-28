@@ -3151,7 +3151,7 @@ rules:
 
 ### `ddl.pg.create_index.concurrently.require`
 
-标记 PostgreSQL 上不带 `CONCURRENTLY` 的 `CREATE INDEX`。非并发的 `CREATE INDEX` 会对表持有排他锁，阻塞读写直到索引构建完成。
+标记 PostgreSQL 上不带 `CONCURRENTLY` 的 `CREATE INDEX`。普通建索引会阻塞写入，不阻塞普通读取。普通表可考虑在事务块外使用 `CONCURRENTLY`；PostgreSQL 17 不支持直接在分区表上并发建索引。
 
 - **默认**：已启用，级别 `warning`
 - **参数**：无

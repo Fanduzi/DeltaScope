@@ -47,6 +47,9 @@ func TestCreateIndexConcurrentlyRequiredRule(t *testing.T) {
 	if f.Explanation.Why == "" || f.Explanation.Risk == "" || f.Explanation.Suggestion == "" {
 		t.Fatalf("expected explanation with why/risk/suggestion, got %+v", f.Explanation)
 	}
+	if !strings.Contains(f.Explanation.Suggestion, "outside a transaction block") || !strings.Contains(f.Explanation.Suggestion, "does not support concurrent builds directly on partitioned tables") {
+		t.Fatalf("missing concurrent build limitations: %s", f.Explanation.Suggestion)
+	}
 }
 
 func TestCreateIndexConcurrentlyRequiredRuleSkipsWhenConcurrent(t *testing.T) {
