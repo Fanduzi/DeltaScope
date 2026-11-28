@@ -65,7 +65,7 @@ func (r createIndexConcurrentlyRequiredRule) Evaluate(ctx context.Context, state
 		Explanation: &rule.FindingExplanation{
 			Why:        "PostgreSQL builds a non-concurrent index while holding stronger locks than most online migration workflows can tolerate.",
 			Risk:       "Application writes to the indexed table can block during the entire index build window.",
-			Suggestion: "Use CREATE INDEX CONCURRENTLY to build the index without blocking writes. Note that CONCURRENTLY cannot run inside a transaction; run it as a standalone migration step.",
+			Suggestion: "On an ordinary table, consider CREATE INDEX CONCURRENTLY outside a transaction block. PostgreSQL 17 does not support concurrent builds directly on partitioned tables; plan the build per partition.",
 		},
 		Metadata: map[string]any{
 			"operation":             "create_index",

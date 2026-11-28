@@ -3411,7 +3411,7 @@ rules:
 
 ### `ddl.pg.create_index.concurrently.require`
 
-Flags `CREATE INDEX` without `CONCURRENTLY` on PostgreSQL. Non-concurrent `CREATE INDEX` holds an exclusive lock on the table, blocking reads and writes until the index build finishes.
+Flags `CREATE INDEX` without `CONCURRENTLY` on PostgreSQL. A standard index build blocks writes, not ordinary reads. On ordinary tables, consider `CONCURRENTLY` outside a transaction block. PostgreSQL 17 does not support concurrent builds directly on partitioned tables.
 
 - **Default**: enabled, level `warning`
 - **Params**: none

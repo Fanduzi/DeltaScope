@@ -649,7 +649,7 @@ These rules guard against common PostgreSQL migration patterns that can cause ta
 
 | Rule ID | Check Description | Offline | Metadata | Default Level |
 |---------|-------------------|:-------:|:--------:|---------------|
-| `ddl.pg.create_index.concurrently.require` | `CREATE INDEX` without `CONCURRENTLY` holds an exclusive lock, blocking reads and writes. Finding metadata: `index_kind`, `access_method`, `column_count`, `included_column_count`, `has_predicate`, `has_expression_keys`, `expression_count` (bounded, no SQL text). | ✓ | ✗ | warning |
+| `ddl.pg.create_index.concurrently.require` | A standard index build blocks writes, not ordinary reads. Consider `CONCURRENTLY` on ordinary tables; PostgreSQL 17 does not support it directly on partitioned tables. Finding metadata: `index_kind`, `access_method`, `column_count`, `included_column_count`, `has_predicate`, `has_expression_keys`, `expression_count` (bounded, no SQL text). | ✓ | ✗ | warning |
 | `ddl.pg.alter.add_column.non_null_default.rewrite.warn` | Adding a `NOT NULL` column with a volatile default may trigger a full table rewrite. Finding metadata: `not_null`, `has_default`, `default_kind` (bounded classification, no expression text). | ✓ | ✗ | warning |
 | `ddl.pg.alter.constraint_using_index.valid` | Checks exact live index identity, ownership, validity, shape, key default properties including observed default operator classes and the primary-key NULLS NOT DISTINCT restriction | Gap | ✓ | blocker |
 | `ddl.pg.alter.constraint_columns.valid` | Checks duplicate key columns and exact key and INCLUDE member eligibility for direct PostgreSQL 17 PRIMARY KEY or UNIQUE declarations Includes bounded partition key checks. | Gap | ✓ | blocker |

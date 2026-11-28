@@ -771,7 +771,7 @@ finding 仅携带例程名称、种类、操作、`security=definer`、`security
 
 | 规则 ID | 描述 | 默认级别 | 是否需要元数据 |
 |---------|------|:--------:|:--------------:|
-| `ddl.pg.create_index.concurrently.require` | `CREATE INDEX` 必须使用 `CONCURRENTLY` 以避免阻塞读写。发现包含有界索引形态元数据：`index_kind`、`access_method`、`column_count`、`included_column_count`、`has_predicate`、`has_expression_keys`、`expression_count`。元数据为增量添加，不输出谓词或表达式 SQL 文本。 | warning | 否 |
+| `ddl.pg.create_index.concurrently.require` | 普通建索引会阻塞写入，不阻塞普通读取。普通表可考虑使用 `CONCURRENTLY`；PostgreSQL 17 不支持直接在分区表上并发建索引。发现包含有界索引形态元数据：`index_kind`、`access_method`、`column_count`、`included_column_count`、`has_predicate`、`has_expression_keys`、`expression_count`。元数据为增量添加，不输出谓词或表达式 SQL 文本。 | warning | 否 |
 | `ddl.pg.alter.add_column.non_null_default.rewrite.warn` | 添加带有 volatile 默认值的 `NOT NULL` 列可能触发全表重写。发现包含：`not_null`、`has_default`、`default_kind`（`literal`、`null`、`function_call`、`expression`、`unknown`）。元数据不输出默认表达式文本或函数名。 | warning | 否 |
 | `ddl.pg.alter.constraint_using_index.valid` | 检查 PostgreSQL 17 普通表上 `PRIMARY KEY` 或 `UNIQUE USING INDEX` 的精确目录前提。根据精确类型和二进制兼容类型核对键列的默认操作符类，涵盖 PostgreSQL 17 多态默认类。缺少适用事实时报告 `unproven_constraint_using_index`。 | blocker | 否 |
 | `ddl.pg.alter.constraint_columns.valid` | 在 PostgreSQL 17 普通表上检查主键或唯一约束的键列及 INCLUDE 列。重复键列、缺失列和已观测系统列会阻断。 也检查限定分区根表上的分区键列及已证实的相等性和排序规则兼容性。 | blocker | 是 |
