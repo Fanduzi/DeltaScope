@@ -801,7 +801,10 @@ def dependency_cases():
             elif label in ('create index exact prefix','create unique index valid'):
                 structure[1]['expect'] = '1'
                 structure.append(check('native prefix length',f'SELECT SUB_PART FROM {member}','NULL' if label=='create index exact prefix' else '5'))
-            rule = {'local sole FK backup':foreign,'drop missing index':exists,'create index longer prefix':advanced,
+            # The parent-side inbound directory is read at bind time, so a
+            # parent-only sole FK index reports the same warning the local arm
+            # does (F04 issue #88).
+            rule = {'local sole FK backup':foreign,'parent sole FK backup':foreign,'drop missing index':exists,'create index longer prefix':advanced,
                     'create index unknown column':columns,'create duplicate index name':add_exists}.get(label)
             expect = dict(exit=0,verdict='review' if rule==foreign else 'reject' if rule else 'pass',statements=1,findings=int(rule is not None),
                           diagnostics=0,unsupported=0,coverage='complete',statement_coverage=['complete'],statement_sql=[sql],

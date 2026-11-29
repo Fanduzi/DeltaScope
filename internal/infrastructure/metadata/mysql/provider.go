@@ -1525,6 +1525,49 @@ func (p *Provider) loadTiDBReferencedBy(ctx context.Context, snapshot *spec.Tabl
 	return nil
 }
 
+// LoadInboundForeignKeys reads the catalog-visible foreign keys other
+// tables declare on this table for the standalone DROP INDEX binding: one
+// row per constraint member, folded into the child identity plus that
+// constraint's ordered referenced columns. The snapshot loader stays
+// child-side, so this is the only read that can vouch a parent's inbound
+// dependency (issue #88 F04). A row is visible only when the catalog
+// exposes it; query and scan failures propagate — a failed read is never an
+// answerable absence.
+func (p *Provider) LoadInboundForeignKeys(ctx context.Context, _ spec.Dialect, schema, table string) ([]spec.InboundForeignKey, error) {
+	rows, err := p.db.QueryContext(ctx, `
+		select k.table_schema, k.table_name, k.constraint_name, k.referenced_column_name
+		from information_schema.key_column_usage k
+		where k.referenced_table_schema = ? and k.referenced_table_name = ?
+			and k.referenced_column_name is not null
+		order by k.table_schema, k.table_name, k.constraint_name, k.ordinal_position
+	`, schema, table)
+	if err != nil {
+		return nil, fmt.Errorf("query inbound foreign key directory: %w", err)
+	}
+	defer rows.Close()
+
+	edges := make([]spec.InboundForeignKey, 0)
+	byConstraint := make(map[string]int)
+	for rows.Next() {
+		var childSchema, childTable, constraint, column string
+		if err := rows.Scan(&childSchema, &childTable, &constraint, &column); err != nil {
+			return nil, fmt.Errorf("scan inbound foreign key directory: %w", err)
+		}
+		key := childSchema + "\x00" + childTable + "\x00" + constraint
+		pos, seen := byConstraint[key]
+		if !seen {
+			edges = append(edges, spec.InboundForeignKey{Schema: childSchema, Table: childTable})
+			pos = len(edges) - 1
+			byConstraint[key] = pos
+		}
+		edges[pos].ReferencedColumns = append(edges[pos].ReferencedColumns, column)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate inbound foreign key directory: %w", err)
+	}
+	return edges, nil
+}
+
 // loadCheckConstraints loads the table's CHECK members into
 // snapshot.Constraints after the foreign keys — name, enforcement state,
 // and the parsed clause's structural facts (never the raw expression

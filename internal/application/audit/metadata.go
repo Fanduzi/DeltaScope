@@ -81,6 +81,16 @@ type MySQLSRSDependencyReader interface {
 	ResolveMySQLSRSDependencies(ctx context.Context, srid uint32, version *spec.VersionIdentity) (*spec.SRSDependencyFact, error)
 }
 
+// InboundForeignKeyLoader optionally supplies the parent-side inbound
+// foreign-key directory for one table: each catalog-visible child constraint
+// with its ordered referenced columns. It is consulted only while binding a
+// standalone DROP INDEX member, so a snapshot still never vouches its own
+// inbound set. A read failure propagates — a failed catalog read is never
+// degraded into an absence or into a positive finding (issue #88 F04).
+type InboundForeignKeyLoader interface {
+	LoadInboundForeignKeys(ctx context.Context, dialect spec.Dialect, schema string, table string) ([]spec.InboundForeignKey, error)
+}
+
 // MetadataRequest describes one optional metadata-aware audit invocation.
 type MetadataRequest struct {
 	Schema   string
@@ -974,7 +984,9 @@ func (state *batchState) enrichStatements(ctx context.Context, request *Metadata
 			enriched[i].Metadata.AlterInstance = &adjudication
 		}
 
-		state.bindDropIndexForeignKeyDependency(enriched[i])
+		if err := state.bindDropIndexForeignKeyDependency(ctx, enriched[i]); err != nil {
+			return nil, err
+		}
 
 		if state.afterBindObserve != nil {
 			state.afterBindObserve(i, &enriched[i])

@@ -40,7 +40,7 @@ func corpusMetadataFields(tc corpusExpected) (string, MetadataProvider) {
 	}
 	if tc.Metadata.Instance == nil && len(tc.Metadata.Tables) == 0 && len(tc.Metadata.IndexOwners) == 0 &&
 		len(tc.Metadata.PlacementPolicies) == 0 && len(tc.Metadata.Sequences) == 0 && len(tc.Metadata.ResourceGroups) == 0 &&
-		len(tc.Metadata.MySQLStoredObjects) == 0 && len(tc.Metadata.PGCheckNumericCasts) == 0 && len(tc.Metadata.MySQLResourceGroups) == 0 && len(tc.Metadata.Tablespaces) == 0 && len(tc.Metadata.SpatialReferences) == 0 && len(tc.Metadata.PGReplicaIndexes) == 0 && len(tc.Metadata.PGTableTablespaces) == 0 && len(tc.Metadata.PGTableAccessMethods) == 0 && len(tc.Metadata.PGTablePersistences) == 0 && len(tc.Metadata.PGTableNamespaces) == 0 && len(tc.Metadata.PGTableOwners) == 0 && len(tc.Metadata.PGBulkTablespaces) == 0 && len(tc.Metadata.PGColumnTypes) == 0 && len(tc.Metadata.PGConstraintIndexes) == 0 && len(tc.Metadata.PGForeignKeyDirectories) == 0 && len(tc.Metadata.PGDropConstraintReferences) == 0 && len(tc.Metadata.PGDropColumnDependencies) == 0 && len(tc.Metadata.PGColumnTraversals) == 0 && len(tc.Metadata.PGDestructiveReferences) == 0 && len(tc.Metadata.PGRefreshStates) == 0 && len(tc.Metadata.PGCreateStorage) == 0 && len(tc.Metadata.PGCreateTyped) == 0 && len(tc.Metadata.PGCreateCommits) == 0 && len(tc.Metadata.PGCreateLikes) == 0 && len(tc.Metadata.PGOperatorFamilies) == 0 && len(tc.Metadata.PGIndexIncludes) == 0 && len(tc.Metadata.PGReplicationTargets) == 0 && len(tc.Metadata.PGLanguages) == 0 && len(tc.Metadata.PGGrants) == 0 && len(tc.Metadata.PGIndexDestinations) == 0 && len(tc.Metadata.PGIndexOptions) == 0 && len(tc.Metadata.PGIndexAttachments) == 0 && len(tc.Metadata.PGOperatorChanges) == 0 && len(tc.Metadata.PGComposites) == 0 && len(tc.Metadata.PGEnums) == 0 && len(tc.Metadata.PGCollationChanges) == 0 && len(tc.Metadata.PGCollationRefreshes) == 0 && len(tc.Metadata.PGPolicies) == 0 && len(tc.Metadata.PGSequenceChanges) == 0 && len(tc.Metadata.PGForeignTables) == 0 && len(tc.Metadata.PGWrappers) == 0 && len(tc.Metadata.PGTextSearch) == 0 && len(tc.Metadata.PGCreateSchemas) == 0 && len(tc.Metadata.PGPartitionConstraints) == 0 && len(tc.Metadata.PGDropViewStates) == 0 && len(tc.Metadata.PGMaterializedViewExtensions) == 0 && len(tc.Metadata.PGViewDefaults) == 0 {
+		len(tc.Metadata.MySQLStoredObjects) == 0 && len(tc.Metadata.PGCheckNumericCasts) == 0 && len(tc.Metadata.MySQLResourceGroups) == 0 && len(tc.Metadata.Tablespaces) == 0 && len(tc.Metadata.SpatialReferences) == 0 && len(tc.Metadata.InboundForeignKeys) == 0 && len(tc.Metadata.PGReplicaIndexes) == 0 && len(tc.Metadata.PGTableTablespaces) == 0 && len(tc.Metadata.PGTableAccessMethods) == 0 && len(tc.Metadata.PGTablePersistences) == 0 && len(tc.Metadata.PGTableNamespaces) == 0 && len(tc.Metadata.PGTableOwners) == 0 && len(tc.Metadata.PGBulkTablespaces) == 0 && len(tc.Metadata.PGColumnTypes) == 0 && len(tc.Metadata.PGConstraintIndexes) == 0 && len(tc.Metadata.PGForeignKeyDirectories) == 0 && len(tc.Metadata.PGDropConstraintReferences) == 0 && len(tc.Metadata.PGDropColumnDependencies) == 0 && len(tc.Metadata.PGColumnTraversals) == 0 && len(tc.Metadata.PGDestructiveReferences) == 0 && len(tc.Metadata.PGRefreshStates) == 0 && len(tc.Metadata.PGCreateStorage) == 0 && len(tc.Metadata.PGCreateTyped) == 0 && len(tc.Metadata.PGCreateCommits) == 0 && len(tc.Metadata.PGCreateLikes) == 0 && len(tc.Metadata.PGOperatorFamilies) == 0 && len(tc.Metadata.PGIndexIncludes) == 0 && len(tc.Metadata.PGReplicationTargets) == 0 && len(tc.Metadata.PGLanguages) == 0 && len(tc.Metadata.PGGrants) == 0 && len(tc.Metadata.PGIndexDestinations) == 0 && len(tc.Metadata.PGIndexOptions) == 0 && len(tc.Metadata.PGIndexAttachments) == 0 && len(tc.Metadata.PGOperatorChanges) == 0 && len(tc.Metadata.PGComposites) == 0 && len(tc.Metadata.PGEnums) == 0 && len(tc.Metadata.PGCollationChanges) == 0 && len(tc.Metadata.PGCollationRefreshes) == 0 && len(tc.Metadata.PGPolicies) == 0 && len(tc.Metadata.PGSequenceChanges) == 0 && len(tc.Metadata.PGForeignTables) == 0 && len(tc.Metadata.PGWrappers) == 0 && len(tc.Metadata.PGTextSearch) == 0 && len(tc.Metadata.PGCreateSchemas) == 0 && len(tc.Metadata.PGPartitionConstraints) == 0 && len(tc.Metadata.PGDropViewStates) == 0 && len(tc.Metadata.PGMaterializedViewExtensions) == 0 && len(tc.Metadata.PGViewDefaults) == 0 {
 		return strings.TrimSpace(tc.Metadata.Schema), nil
 	}
 	return strings.TrimSpace(tc.Metadata.Schema), newCorpusMetadataProvider(tc.Metadata)
@@ -123,6 +123,11 @@ type corpusFixtureMetadataProvider struct {
 	// IDENTIFIED BY witness sets by scanning every seeded row against
 	// the request qualifiers (T26-SRS-CREATE-PUBLICATION-01).
 	spatialReferenceSeeds map[string]corpusSRSObject
+	// inboundForeignKeys is the parent-side DROP INDEX directory fixture
+	// (issue #88 F04) — each member carries the child identity plus that
+	// constraint's ordered referenced columns. An empty fixture leaves the
+	// directory unread, never proven-empty.
+	inboundForeignKeys []corpusInboundForeignKey
 }
 
 func newCorpusMetadataProvider(metadata *corpusMetadata) *corpusFixtureMetadataProvider {
@@ -173,6 +178,7 @@ func newCorpusMetadataProvider(metadata *corpusMetadata) *corpusFixtureMetadataP
 		pgTableAccessMethods:         metadata.PGTableAccessMethods,
 		pgTableTablespaces:           metadata.PGTableTablespaces,
 		pgReplicaIndexes:             metadata.PGReplicaIndexes,
+		inboundForeignKeys:           metadata.InboundForeignKeys,
 	}
 	if metadata.Instance != nil {
 		provider.instance = &spec.InstanceFacts{
@@ -456,6 +462,25 @@ func (p *corpusFixtureMetadataProvider) LoadTableSnapshot(_ context.Context, _ s
 
 func (p *corpusFixtureMetadataProvider) ResolveTableForIndex(_ context.Context, _ spec.Dialect, _ string, index string) (string, error) {
 	return p.indexOwners[strings.ToLower(strings.TrimSpace(index))], nil
+}
+
+// LoadInboundForeignKeys serves the fixture's parent-side directory for one
+// table — only the child constraints naming that (schema, table) — so a
+// standalone DROP INDEX binds against exactly what the fixture published.
+func (p *corpusFixtureMetadataProvider) LoadInboundForeignKeys(_ context.Context, _ spec.Dialect, schema, table string) ([]spec.InboundForeignKey, error) {
+	edges := make([]spec.InboundForeignKey, 0, len(p.inboundForeignKeys))
+	for _, edge := range p.inboundForeignKeys {
+		parentSchema := strings.TrimSpace(edge.ParentSchema)
+		if parentSchema == "" {
+			parentSchema = strings.TrimSpace(schema)
+		}
+		if !strings.EqualFold(parentSchema, strings.TrimSpace(schema)) ||
+			!strings.EqualFold(strings.TrimSpace(edge.ParentTable), strings.TrimSpace(table)) {
+			continue
+		}
+		edges = append(edges, spec.InboundForeignKey{Schema: edge.Schema, Table: edge.Table, ReferencedColumns: edge.ReferencedColumns})
+	}
+	return edges, nil
 }
 
 // LoadPlacementPolicies serves the fixture's proven policy catalog — nil

@@ -43,6 +43,13 @@ func (c mysqlClient) FindSchemasForTable(ctx context.Context, table string) ([]s
 	return c.provider.FindSchemasForTable(ctx, table)
 }
 
+// LoadInboundForeignKeys forwards the standalone DROP INDEX parent-side
+// directory seam (issue #88 F04): the visible child constraints naming this
+// table, each with its ordered referenced columns.
+func (c mysqlClient) LoadInboundForeignKeys(ctx context.Context, dialect spec.Dialect, schema, table string) ([]spec.InboundForeignKey, error) {
+	return c.provider.LoadInboundForeignKeys(ctx, dialect, schema, table)
+}
+
 func (c mysqlClient) ResolveObject(ctx context.Context, dialect spec.Dialect, request spec.ObjectLookupRequest) (*spec.ObjectSnapshot, error) {
 	return c.provider.ResolveObject(ctx, dialect, request)
 }
