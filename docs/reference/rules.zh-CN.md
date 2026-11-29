@@ -805,7 +805,7 @@ finding 仅携带例程名称、种类、操作、`security=definer`、`security
 | `ddl.pg.drop_sequence.cascade.warn` | `DROP SEQUENCE ... CASCADE` 使用级联删除，可能静默移除依赖对象 | warning | 否 |
 | `ddl.pg.drop_materialized_view.advisory` | `DROP MATERIALIZED VIEW` 移除物化视图，建议审查依赖查询 | notice | 否 |
 | `ddl.pg.drop_materialized_view.cascade.warn` | `DROP MATERIALIZED VIEW ... CASCADE` 使用级联删除，可能静默移除依赖对象 | warning | 否 |
-| `ddl.pg.refresh_materialized_view.concurrently.warn` | 非并发 `REFRESH MATERIALIZED VIEW`（默认或显式 `WITH DATA`）持有排他锁 | warning | 否 |
+| `ddl.pg.refresh_materialized_view.concurrently.warn` | 非并发刷新会阻塞读取。只有已填充且具有合适唯一索引的视图才可考虑并发刷新数据；`WITH NO DATA` 不能和 `CONCURRENTLY` 合用。 | warning | 否 |
 | `ddl.pg.refresh_materialized_view.no_data.notice` | `REFRESH MATERIALIZED VIEW ... WITH NO DATA` 清空物化视图——视图将标记为未填充，直到再次刷新并填充数据 | notice | 否 |
 | `ddl.pg.refresh_materialized_view.target.valid` | 检查 PostgreSQL 17 的精确限定目标。并发刷新要求物化视图已填充、具有可用的唯一 B-tree 索引，且未使用 WITH NO DATA。目录证据不足时报告证据缺口。 | blocker | 是 |
 

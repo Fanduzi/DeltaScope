@@ -2,6 +2,7 @@ package ddl
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"github.com/Fanduzi/DeltaScope/internal/domain/policy"
@@ -41,6 +42,19 @@ func TestPGRefreshMaterializedViewConcurrentlyWarn_NonConcurrentFiresWarning(t *
 	}
 	if findings[0].Level != rule.LevelWarning {
 		t.Errorf("expected warning, got %s", findings[0].Level)
+	}
+}
+
+func TestPGRefreshMaterializedViewAdviceMatchesDataOption(t *testing.T) {
+	r, err := newRefreshMaterializedViewConcurrentlyWarnRule(policy.RulePolicy{Enabled: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for noData, want := range map[string]string{"false": "already populated", "true": "WITH NO DATA cannot be combined with CONCURRENTLY"} {
+		fs, err := r.Evaluate(context.Background(), refreshMatViewStatement(map[string]string{"with_no_data": noData}))
+		if err != nil || len(fs) != 1 || fs[0].Explanation == nil || !strings.Contains(fs[0].Explanation.Suggestion, want) {
+			t.Errorf("with_no_data=%s: expected %q in advice, got %+v (%v)", noData, want, fs, err)
+		}
 	}
 }
 
