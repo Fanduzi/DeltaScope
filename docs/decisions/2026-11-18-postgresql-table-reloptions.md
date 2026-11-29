@@ -32,6 +32,14 @@ describes the requested configuration, including the absence of an immediate
 fillfactor rewrite. This does not assess permissions, table data, effective
 autovacuum behavior or arbitrary extension parameters.
 
+## Partition roots: retain the evidence gap
+
+Do not extend `ddl.pg.alter.reloptions.valid` to reject partition-root SET or valued RESET by default. The existing report already identifies an evidence gap. Confirming a native refusal explains what the server will do, but does not by itself justify changing a team's result from review to reject. The shipped ordinary-heap checks, configured rule level, and independent storage advice remain unchanged.
+
+To reproduce the distinction on PostgreSQL 17.7, create `CREATE TABLE p (id int) PARTITION BY RANGE (id)` in an empty schema. Run each ALTER separately: `ALTER TABLE p SET (fillfactor=80)` refuses with `42809`; `ALTER TABLE p RESET (fillfactor=80)` refuses with `42601`; `ALTER TABLE p RESET (fillfactor)` succeeds. On a childless root, `SET (autovacuum_enabled=false)` also refuses with `42809`. Do not generalize the refusal to all namespaces: `SET (toast.autovacuum_enabled=false)` succeeded in the native control. Live audits at `3cdcc879` retained `unproven_table_reloptions` without changing the fixture.
+
+Reopen if a team needs its configured storage-option rule to gate these exact root declarations before deployment. First compare the live report under warning and blocker profiles. The PG17 `SET/RESET storage parameters` inventory dimension stays partial; these native controls are not new finding coverage.
+
 ## Baseline evidence
 
 At `cb2e7c36`, 38 native PG17.7 statements gave 23 successes and 15 exact
