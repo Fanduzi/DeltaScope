@@ -39,8 +39,8 @@ ALL4 = tuple(VERSIONS)
 MYSQL3 = ('mysql57', 'mysql80', 'mysql84')
 VISIBLE = ('mysql80', 'mysql84', 'tidb85')  # anchors exposing STATISTICS.IS_VISIBLE
 
-FROZEN_REQUIRED_CASES = 157
-FROZEN_IDS_SHA256 = 'c154156aaf0f341e4f2f00c71aea33992a5c8993924590e2a157a6b0cf02937f'
+FROZEN_REQUIRED_CASES = 161
+FROZEN_IDS_SHA256 = '773aea7ee390f0625dcde4f077cbbbf7dc95e95feea44e8bf46164efdbac7ee9'
 
 FIXTURE_DEFS = {
     't9': 'CREATE TABLE t9 (a INT, b INT, c INT, d INT, e INT, f INT, g INT, h INT, i INT);',
@@ -817,7 +817,44 @@ def dependency_cases():
             meta.append(dict(id=cid,anchor=anchor,dialect=dialect,policy=profile,sql=sql,connect=connect,args=['--fail-on','none'],fixture={'cleanup':[cleanup]},
                              setup=setup,expect=expect,post_verify=checks,execute=[native],structure=structure,
                              teardown=[dict(cleanup,drops_fixture=True,expect_rc=0,verify=[absent])]))
-    assert len(meta) == 32
+    # A batch that drops the child's foreign key no longer blocks the parent
+    # index drop: the ordered state owns the loaded child, so the pre-batch
+    # directory edge must not fire. Native execution proves both statements
+    # succeed and the index is gone (F04 R2).
+    for anchor in ALL4:
+        dialect = DIALECTS[anchor]
+        ns = f'f04_{anchor}_b01'
+        sql = f'ALTER TABLE {ns}.c DROP FOREIGN KEY fk_c;DROP INDEX ref_key ON {ns}.p'
+        absent = check('owned schema absent',f"SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='{ns}'",0)
+        setup = [dict(name='prove namespace absent',fixture_key='schema',requires_absence=True,sql='SELECT 1',expect_rc=0,verify=[absent]),
+                 dict(name='create owned namespace',fixture_key='schema',creates_fixture=True,sql=f'CREATE DATABASE {ns}',expect_rc=0),
+                 dict(name='create local table and constraint witnesses',expect_rc=0,sql=';'.join([
+                     f'CREATE TABLE {ns}.p (id INT PRIMARY KEY,k INT,UNIQUE INDEX ref_key(k))',
+                     f'CREATE TABLE {ns}.c (id INT PRIMARY KEY,k INT,INDEX support_key(k),CONSTRAINT fk_c FOREIGN KEY(k) REFERENCES {ns}.p(k))',
+                     f'INSERT INTO {ns}.p VALUES (7,11)', f'INSERT INTO {ns}.c VALUES (7,11)']))]
+        cleanup = dict(name='remove owned namespace',fixture_key='schema',sql=f'DROP DATABASE {ns}',verify=absent)
+        before = [check('owned table data remain',f'SELECT id FROM {ns}.p',7),
+                  check('parent key presence before DDL',f"SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='{ns}' AND TABLE_NAME='p' AND INDEX_NAME='ref_key'",1),
+                  check('fixture foreign keys remain',f"SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='{ns}'",1)]
+        after = [check('child supporting index survives',f"SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='{ns}' AND TABLE_NAME='c' AND INDEX_NAME='support_key'",1),
+                 check('parent key removed',f"SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='{ns}' AND TABLE_NAME='p' AND INDEX_NAME='ref_key'",0),
+                 check('foreign key removed',f"SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='{ns}'",0)]
+        meta.append(dict(id=f'f04-{anchor}-batch-drop-fk-then-parent-index',anchor=anchor,dialect=dialect,policy=profile,sql=sql,
+                         connect=dict(host='127.0.0.1',port=PORTS[anchor],user='root',schema=ns,
+                                      **({'password_env':'T09_MYSQL_PASSWORD'} if dialect=='mysql' else {})),
+                         args=['--fail-on','none'],fixture={'cleanup':[cleanup]},
+                         setup=setup,
+                         expect=dict(exit=0,verdict='pass',statements=2,findings=0,diagnostics=0,unsupported=0,coverage='complete',
+                                     statement_coverage=['complete','complete'],statement_sql=[f'ALTER TABLE {ns}.c DROP FOREIGN KEY fk_c;',f'DROP INDEX ref_key ON {ns}.p'],
+                                     statement_indices=[0,1],evidence_gaps=0,evidence_gap_entries=[],unsupported_entries=[],finding_metadata=[],finding_entries=[],
+                                     version={'product':dialect,'version':VERSIONS[anchor].removeprefix('v')}),
+                         post_verify=before,
+                         execute=[dict(name='drop the child foreign key',sql=f'ALTER TABLE {ns}.c DROP FOREIGN KEY fk_c',expect_rc=0),
+                                  dict(name='drop the now-unused parent key',sql=f'DROP INDEX ref_key ON {ns}.p',expect_rc=0)],
+                         structure=after,
+                         teardown=[dict(cleanup,drops_fixture=True,expect_rc=0,verify=[absent])]))
+
+    assert len(meta) == 36
     return meta
 
 
