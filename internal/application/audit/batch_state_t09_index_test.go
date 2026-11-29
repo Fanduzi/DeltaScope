@@ -281,3 +281,50 @@ func TestT09InboundDirectoryReadErrorAbortsAudit(t *testing.T) {
 		t.Fatalf("err = %v, want the catalog failure", err)
 	}
 }
+
+// F04 R2: the provider directory is a pre-batch catalog read. Once the batch
+// itself removes the inbound foreign key, the directory is stale — the later
+// standalone drop must not report a dependency the batch already discharged
+// (nor keep the pre-state the native server would no longer refuse).
+func TestT09StandaloneDropIgnoresStaleCatalogDirectoryAfterBatchForeignKeyDrop(t *testing.T) {
+	t.Parallel()
+	const warning = "ddl.drop_index.foreign_key.warn"
+	parent := t09Table("p", spec.Index{Name: "ref_key", Kind: spec.IndexKindUnique, Columns: []string{"k"}})
+	parent.Constraints = []spec.Constraint{}
+	child := t09Table("c", spec.Index{Name: "support_key", Kind: spec.IndexKindSecondary, Columns: []string{"k"}})
+	child.Constraints = []spec.Constraint{{Name: "fk_c", Type: "foreign_key", Columns: []string{"k"}, ReferencedTable: "p", ReferencedColumns: []string{"k"}}}
+	provider := &t09InboundProvider{
+		t09Provider: &t09Provider{tables: map[string]*spec.TableSnapshot{"p": parent, "c": child}},
+		edges:       map[string][]spec.InboundForeignKey{"p": {{Schema: "golden", Table: "c", ReferencedColumns: []string{"k"}}}},
+	}
+	result := t09Audit(t, spec.DialectMySQL,
+		"ALTER TABLE c DROP FOREIGN KEY fk_c; DROP INDEX ref_key ON p;",
+		provider, map[string]string{warning: ""})
+	if got := t05FindingsByRule(result, 1, warning); len(got) != 0 {
+		t.Fatalf("stale catalog directory must not warn after the batch dropped the FK, got %+v", got)
+	}
+}
+
+// F04 R2 contrast: skipping the batch-owned child must not silence another
+// child whose pre-batch directory edge still proves the dependency.
+func TestT09StandaloneDropKeepsUntouchedChildDependency(t *testing.T) {
+	t.Parallel()
+	const warning = "ddl.drop_index.foreign_key.warn"
+	parent := t09Table("p", spec.Index{Name: "ref_key", Kind: spec.IndexKindUnique, Columns: []string{"k"}})
+	parent.Constraints = []spec.Constraint{}
+	dropped := t09Table("c", spec.Index{Name: "support_key", Kind: spec.IndexKindSecondary, Columns: []string{"k"}})
+	dropped.Constraints = []spec.Constraint{{Name: "fk_c", Type: "foreign_key", Columns: []string{"k"}, ReferencedTable: "p", ReferencedColumns: []string{"k"}}}
+	provider := &t09InboundProvider{
+		t09Provider: &t09Provider{tables: map[string]*spec.TableSnapshot{"p": parent, "c": dropped}},
+		edges: map[string][]spec.InboundForeignKey{"p": {
+			{Schema: "golden", Table: "c", ReferencedColumns: []string{"k"}},
+			{Schema: "golden", Table: "c2", ReferencedColumns: []string{"k"}},
+		}},
+	}
+	result := t09Audit(t, spec.DialectMySQL,
+		"ALTER TABLE c DROP FOREIGN KEY fk_c; DROP INDEX ref_key ON p;",
+		provider, map[string]string{warning: ""})
+	if got := t05FindingsByRule(result, 1, warning); len(got) != 1 {
+		t.Fatalf("untouched child c2 still depends on the key, got %+v", got)
+	}
+}
