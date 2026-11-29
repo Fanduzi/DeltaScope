@@ -34,6 +34,9 @@ func enrichPGDestructiveTableRelations(ctx context.Context, request *MetadataReq
 				continue
 			}
 			relations[i] = spec.PGDestructiveTableRelation{Schema: schema, Relation: snapshot.PGRelation}
+			if s.DDL.Operation == spec.DDLOperationTruncateTable && len(targets) > 1 && snapshot.Exists && snapshot.PGRelation.Kind == "r" {
+				relations[i].TableRows = snapshot.Options["table_rows"]
+			}
 		}
 		s.Metadata.PGDestructiveTableRelations = relations
 		lookupType := "truncate_references"

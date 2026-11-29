@@ -26,4 +26,6 @@ func (t PGDestructiveTableTarget) Qualified() bool {
 type PGDestructiveTableRelation struct {
 	Schema   string
 	Relation PGRelationState
+	// TableRows is the catalog estimate for an explicitly named ordinary TRUNCATE target.
+	TableRows string `json:"-"`
 }
