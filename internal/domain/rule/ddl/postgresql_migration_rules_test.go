@@ -1173,6 +1173,9 @@ func TestDropConstraintAdvisoryRule(t *testing.T) {
 	if f.Metadata["constraint"] != "chk_orders_amount" {
 		t.Fatalf("expected constraint metadata chk_orders_amount, got %v", f.Metadata["constraint"])
 	}
+	if f.Level != rule.LevelNotice || !strings.Contains(f.Explanation.Suggestion, "still checks new inserts and updates") {
+		t.Fatalf("expected a notice distinguishing NOT VALID from removal, got %+v", f)
+	}
 }
 
 func TestDropConstraintAdvisoryRuleSkipsNonDropAction(t *testing.T) {

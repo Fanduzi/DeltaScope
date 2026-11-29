@@ -471,8 +471,8 @@ func (r dropConstraintAdvisoryRule) Evaluate(ctx context.Context, statement spec
 			Message: fmt.Sprintf("DROP CONSTRAINT %q on PostgreSQL may break application assumptions", alter.Name),
 			Explanation: &rule.FindingExplanation{
 				Why:        "Dropping an existing constraint removes a data integrity guarantee that application logic or downstream consumers may depend on. A missing target with IF EXISTS is a no-op; without the guard it refuses.",
-				Risk:       "Data that previously satisfied the constraint is no longer validated, potentially leading to data quality issues that are difficult to detect and remediate.",
-				Suggestion: "Before dropping: 1) Verify no application code depends on the constraint guarantee. 2) Assess whether a softer deprecation (e.g., NOT VALID for CHECK) is safer. 3) Schedule the change during a maintenance window with monitoring.",
+				Risk:       "If the constraint is dropped, future writes may introduce data it would have rejected.",
+				Suggestion: "Check which writers and consumers rely on this constraint before removing it. Adding a CHECK with NOT VALID skips validation of existing rows; it still checks new inserts and updates.",
 			},
 			Metadata: map[string]any{
 				"action":     "drop_constraint",
