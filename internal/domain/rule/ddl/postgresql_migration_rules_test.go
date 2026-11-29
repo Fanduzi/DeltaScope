@@ -845,6 +845,9 @@ func TestAddColumnNonNullDefaultRewriteWarnRuleProvidesSaferMigrationSuggestion(
 		t.Fatal("expected non-nil explanation")
 	}
 	s := strings.ToLower(f.Explanation.Suggestion)
+	if !strings.Contains(f.Explanation.Why, "without rewriting existing rows") || !strings.Contains(f.Explanation.Why, "volatile default") || !strings.Contains(f.Explanation.Risk, "table lock") {
+		t.Fatalf("expected conditional rewrite and separate lock explanation, got %+v", f.Explanation)
+	}
 	if !strings.Contains(s, "nullable") {
 		t.Fatalf("expected suggestion to mention nullable, got %q", f.Explanation.Suggestion)
 	}

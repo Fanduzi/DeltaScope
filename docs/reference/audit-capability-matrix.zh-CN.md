@@ -337,7 +337,7 @@ ALTER 列载荷）。
 | 规则 ID | 检查描述 | 离线 | 元数据 | 默认级别 |
 |---------|---------|:----:|:------:|---------|
 | `ddl.pg.create_index.concurrently.require` | 普通建索引会阻塞写入，不阻塞普通读取。普通表可考虑使用 `CONCURRENTLY`；PostgreSQL 17 不支持直接在分区表上并发建索引。发现元数据：`index_kind`、`access_method`、`column_count`、`included_column_count`、`has_predicate`、`has_expression_keys`、`expression_count`（有界，不含 SQL 文本）。 | ✓ | ✗ | warning |
-| `ddl.pg.alter.add_column.non_null_default.rewrite.warn` | 添加带 volatile 默认值的 `NOT NULL` 列可能触发全表重写。发现元数据：`not_null`、`has_default`、`default_kind`（有界分类，不含表达式文本）。 | ✓ | ✗ | warning |
+| `ddl.pg.alter.add_column.non_null_default.rewrite.warn` | 添加带默认值的 `NOT NULL` 列时提醒，不判断表达式是否易变或表是否会重写。发现元数据：`not_null`、`has_default`、`default_kind`（有界分类，不含表达式文本）。 | ✓ | ✗ | warning |
 | `ddl.pg.alter.add_check.not_valid.require` | 不带 `NOT VALID` 的 `ADD CHECK` 需要持 `ACCESS EXCLUSIVE` 锁的全表扫描 | ✓ | ✗ | warning |
 | `ddl.pg.alter.set_data_type.rewrite.warn` | 更改列类型可能需要全表重写（取决于类型转换）。发现元数据：`has_using`（布尔值，不含 USING 表达式文本）。 | ✓ | ✗ | warning |
 | `ddl.pg.alter.not_valid_constraint.validate.require` | 命名 CHECK/FK `NOT VALID` 约束在同一次审计 SQL 批次中缺少后续匹配的 `VALIDATE CONSTRAINT` | ✓ | ✗ | warning |

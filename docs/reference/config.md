@@ -3438,7 +3438,7 @@ rules:
 
 ### `ddl.pg.alter.add_column.non_null_default.rewrite.warn`
 
-Warns when `ALTER TABLE … ADD COLUMN … NOT NULL DEFAULT …` may trigger a full table rewrite on PostgreSQL. Adding a non-null column with a volatile default (e.g. `gen_random_uuid()`) requires PostgreSQL to rewrite every row.
+Warns on `ADD COLUMN … NOT NULL DEFAULT …`; the warning is not a prediction that a rewrite will occur. On PostgreSQL 17 an ordinary table can add `bigint NOT NULL DEFAULT 7` without rewriting existing rows, whereas a volatile default such as `nextval(...)` is evaluated per row. Both paths require a table lock.
 
 - **Default**: enabled, level `warning`
 - **Params**: none
@@ -3450,7 +3450,7 @@ ALTER TABLE users ADD COLUMN uuid UUID NOT NULL DEFAULT gen_random_uuid();
 
 **Valid example:**
 
-Add the column as nullable first, backfill, then add the `NOT NULL` constraint in a separate migration.
+If a rewrite would hold the lock too long, consider a nullable column and a staged backfill. A constant default does not by itself justify a backfill.
 
 **Config example:**
 ```yaml
