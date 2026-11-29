@@ -2955,21 +2955,21 @@ rows:
             product_scope: registered
             parser_status: recognized
             audit_status: mixed
-            evidence: ["file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#DROP INDEX name ON table", "file:testdata/ddl-golden/T09.json#f04-mysql57-local-sole-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql57-parent-sole-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql57-local-alternate-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql57-drop-missing-index"]
+            evidence: ["file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#DROP INDEX name ON table", "file:testdata/ddl-golden/T09.json#f04-mysql57-local-sole-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql57-parent-sole-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql57-local-alternate-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql57-drop-missing-index", "file:testdata/ddl-golden/T09.json#f04-mysql57-batch-drop-fk-then-parent-index"]
           - anchor: mysql80
             version_range: "8.0"
             official_presence: documented
             product_scope: registered
             parser_status: recognized
             audit_status: mixed
-            evidence: ["file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#DROP INDEX name ON table", "file:testdata/ddl-golden/T09.json#f04-mysql80-local-sole-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql80-parent-sole-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql80-local-alternate-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql80-drop-missing-index"]
+            evidence: ["file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#DROP INDEX name ON table", "file:testdata/ddl-golden/T09.json#f04-mysql80-local-sole-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql80-parent-sole-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql80-local-alternate-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql80-drop-missing-index", "file:testdata/ddl-golden/T09.json#f04-mysql80-batch-drop-fk-then-parent-index"]
           - anchor: mysql84
             version_range: "8.4"
             official_presence: documented
             product_scope: registered
             parser_status: recognized
             audit_status: mixed
-            evidence: ["file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#DROP INDEX name ON table", "file:testdata/ddl-golden/T09.json#f04-mysql84-local-sole-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql84-parent-sole-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql84-local-alternate-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql84-drop-missing-index"]
+            evidence: ["file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#DROP INDEX name ON table", "file:testdata/ddl-golden/T09.json#f04-mysql84-local-sole-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql84-parent-sole-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql84-local-alternate-fk-backup", "file:testdata/ddl-golden/T09.json#f04-mysql84-drop-missing-index", "file:testdata/ddl-golden/T09.json#f04-mysql84-batch-drop-fk-then-parent-index"]
 
     status_evidence: "2026-09-22 CLI probe: only ddl.drop_index.notice fires. 2026-09-25 T03 rework (#82): parsed ALGORITHM=/LOCK= clauses on DROP INDEX record drop_index.option.lock_algorithm unaudited evidence. 2026-09-26 T03 rework (#82): parsed DROP HYPO INDEX records drop_index.option.hypo_index vendor-boundary evidence"
     targets: "index identity, host table, dependent-constraint effects"
@@ -6178,7 +6178,7 @@ rows:
             product_scope: registered
             parser_status: recognized
             audit_status: mixed
-            evidence: ["file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#DROP INDEX name ON table", "file:testdata/ddl-golden/T09.json#f04-tidb85-local-sole-fk-backup", "file:testdata/ddl-golden/T09.json#f04-tidb85-parent-sole-fk-backup", "file:testdata/ddl-golden/T09.json#f04-tidb85-local-alternate-fk-backup", "file:testdata/ddl-golden/T09.json#f04-tidb85-unrelated-member", "file:testdata/ddl-golden/T09.json#f04-tidb85-guarded-missing-member"]
+            evidence: ["file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#DROP INDEX name ON table", "file:testdata/ddl-golden/T09.json#f04-tidb85-local-sole-fk-backup", "file:testdata/ddl-golden/T09.json#f04-tidb85-parent-sole-fk-backup", "file:testdata/ddl-golden/T09.json#f04-tidb85-local-alternate-fk-backup", "file:testdata/ddl-golden/T09.json#f04-tidb85-unrelated-member", "file:testdata/ddl-golden/T09.json#f04-tidb85-guarded-missing-member", "file:testdata/ddl-golden/T09.json#f04-tidb85-batch-drop-fk-then-parent-index"]
 
     status_evidence: "2026-09-22 CLI probe: only ddl.drop_index.notice fires. 2026-09-25 T03 rework (#82): parsed ALGORITHM=/LOCK= clauses on DROP INDEX record drop_index.option.lock_algorithm unaudited evidence. 2026-09-26 T03 rework (#82): parsed DROP HYPO INDEX records drop_index.option.hypo_index unaudited evidence"
     targets: "index identity, host table"

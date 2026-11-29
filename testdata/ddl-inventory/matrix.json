@@ -3411,7 +3411,8 @@
                 "file:testdata/ddl-golden/T09.json#f04-mysql57-local-sole-fk-backup",
                 "file:testdata/ddl-golden/T09.json#f04-mysql57-parent-sole-fk-backup",
                 "file:testdata/ddl-golden/T09.json#f04-mysql57-local-alternate-fk-backup",
-                "file:testdata/ddl-golden/T09.json#f04-mysql57-drop-missing-index"
+                "file:testdata/ddl-golden/T09.json#f04-mysql57-drop-missing-index",
+                "file:testdata/ddl-golden/T09.json#f04-mysql57-batch-drop-fk-then-parent-index"
               ]
             },
             {
@@ -3426,7 +3427,8 @@
                 "file:testdata/ddl-golden/T09.json#f04-mysql80-local-sole-fk-backup",
                 "file:testdata/ddl-golden/T09.json#f04-mysql80-parent-sole-fk-backup",
                 "file:testdata/ddl-golden/T09.json#f04-mysql80-local-alternate-fk-backup",
-                "file:testdata/ddl-golden/T09.json#f04-mysql80-drop-missing-index"
+                "file:testdata/ddl-golden/T09.json#f04-mysql80-drop-missing-index",
+                "file:testdata/ddl-golden/T09.json#f04-mysql80-batch-drop-fk-then-parent-index"
               ]
             },
             {
@@ -3441,7 +3443,8 @@
                 "file:testdata/ddl-golden/T09.json#f04-mysql84-local-sole-fk-backup",
                 "file:testdata/ddl-golden/T09.json#f04-mysql84-parent-sole-fk-backup",
                 "file:testdata/ddl-golden/T09.json#f04-mysql84-local-alternate-fk-backup",
-                "file:testdata/ddl-golden/T09.json#f04-mysql84-drop-missing-index"
+                "file:testdata/ddl-golden/T09.json#f04-mysql84-drop-missing-index",
+                "file:testdata/ddl-golden/T09.json#f04-mysql84-batch-drop-fk-then-parent-index"
               ]
             }
           ]
@@ -7548,7 +7551,8 @@
                 "file:testdata/ddl-golden/T09.json#f04-tidb85-parent-sole-fk-backup",
                 "file:testdata/ddl-golden/T09.json#f04-tidb85-local-alternate-fk-backup",
                 "file:testdata/ddl-golden/T09.json#f04-tidb85-unrelated-member",
-                "file:testdata/ddl-golden/T09.json#f04-tidb85-guarded-missing-member"
+                "file:testdata/ddl-golden/T09.json#f04-tidb85-guarded-missing-member",
+                "file:testdata/ddl-golden/T09.json#f04-tidb85-batch-drop-fk-then-parent-index"
               ]
             }
           ]

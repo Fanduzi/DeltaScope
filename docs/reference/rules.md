@@ -812,6 +812,8 @@ These rules promote previously normalized-silent MySQL and TiDB DDL forms to fin
 | `ddl.alter.drop_index.notice` | `ALTER TABLE ... DROP INDEX` removes an index | notice | No |
 | `ddl.alter.drop_foreign_key.notice` | `ALTER TABLE ... DROP FOREIGN KEY` removes a foreign key | notice | No |
 
+For standalone `DROP INDEX`, `ddl.drop_index.foreign_key.warn` checks whether a foreign key still needs the index and has no eligible replacement. For a parent table, the audit uses the current batch state for children it has already loaded and visible catalog references for other children. Dropping the last referencing foreign key earlier in the batch clears that dependency. Another child can still require the index. [Decision and verification](../decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md)
+
 ### TiDB-Specific (7 rules)
 
 | Rule ID | Description | Default Level | Metadata Required |

@@ -290,6 +290,7 @@ ALTER 列载荷）。
 |---------|---------|:----:|:------:|---------|
 | `ddl.rename_table.notice` | `RENAME TABLE` 重命名表 | ✓ | ✗ | notice |
 | `ddl.create_index.notice` | 独立 `CREATE INDEX` 创建新索引 | ✓ | ✗ | notice |
+| `ddl.drop_index.foreign_key.warn` | 独立 `DROP INDEX` 的目标是本表外键或可见子表外键唯一可用的索引。审计会计入同批次中已加载子表的外键删除操作。 | ✗ | ✓ | warning |
 | `ddl.drop_index.notice` | 独立 `DROP INDEX` 删除索引 | ✓ | ✗ | notice |
 | `ddl.alter_database.notice` | `ALTER DATABASE` 修改数据库级别设置 | ✓ | ✗ | notice |
 | `ddl.create_procedure.notice` | `CREATE PROCEDURE` 定义存储过程 | ✓ | ✗ | notice |
