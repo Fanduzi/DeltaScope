@@ -18836,6 +18836,613 @@
           "expect_rc": 0
         }
       ]
+    },
+    {
+      "id": "f04-mysql57-batch-drop-fk-then-parent-index",
+      "anchor": "mysql57",
+      "dialect": "mysql",
+      "policy": "f04-index-declarations",
+      "sql": "ALTER TABLE f04_mysql57_b01.c DROP FOREIGN KEY fk_c;DROP INDEX ref_key ON f04_mysql57_b01.p",
+      "connect": {
+        "host": "127.0.0.1",
+        "port": 23357,
+        "user": "root",
+        "schema": "f04_mysql57_b01",
+        "password_env": "T09_MYSQL_PASSWORD"
+      },
+      "args": [
+        "--fail-on",
+        "none"
+      ],
+      "fixture": {
+        "cleanup": [
+          {
+            "name": "remove owned namespace",
+            "fixture_key": "schema",
+            "sql": "DROP DATABASE f04_mysql57_b01",
+            "verify": {
+              "assert": "owned schema absent",
+              "sql": "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='f04_mysql57_b01'",
+              "expect": "0"
+            }
+          }
+        ]
+      },
+      "setup": [
+        {
+          "name": "prove namespace absent",
+          "fixture_key": "schema",
+          "requires_absence": true,
+          "sql": "SELECT 1",
+          "expect_rc": 0,
+          "verify": [
+            {
+              "assert": "owned schema absent",
+              "sql": "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='f04_mysql57_b01'",
+              "expect": "0"
+            }
+          ]
+        },
+        {
+          "name": "create owned namespace",
+          "fixture_key": "schema",
+          "creates_fixture": true,
+          "sql": "CREATE DATABASE f04_mysql57_b01",
+          "expect_rc": 0
+        },
+        {
+          "name": "create local table and constraint witnesses",
+          "expect_rc": 0,
+          "sql": "CREATE TABLE f04_mysql57_b01.p (id INT PRIMARY KEY,k INT,UNIQUE INDEX ref_key(k));CREATE TABLE f04_mysql57_b01.c (id INT PRIMARY KEY,k INT,INDEX support_key(k),CONSTRAINT fk_c FOREIGN KEY(k) REFERENCES f04_mysql57_b01.p(k));INSERT INTO f04_mysql57_b01.p VALUES (7,11);INSERT INTO f04_mysql57_b01.c VALUES (7,11)"
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "verdict": "pass",
+        "statements": 2,
+        "findings": 0,
+        "diagnostics": 0,
+        "unsupported": 0,
+        "coverage": "complete",
+        "statement_coverage": [
+          "complete",
+          "complete"
+        ],
+        "statement_sql": [
+          "ALTER TABLE f04_mysql57_b01.c DROP FOREIGN KEY fk_c;",
+          "DROP INDEX ref_key ON f04_mysql57_b01.p"
+        ],
+        "statement_indices": [
+          0,
+          1
+        ],
+        "evidence_gaps": 0,
+        "evidence_gap_entries": [],
+        "unsupported_entries": [],
+        "finding_metadata": [],
+        "finding_entries": [],
+        "version": {
+          "product": "mysql",
+          "version": "5.7.44"
+        }
+      },
+      "post_verify": [
+        {
+          "assert": "owned table data remain",
+          "sql": "SELECT id FROM f04_mysql57_b01.p",
+          "expect": "7"
+        },
+        {
+          "assert": "parent key presence before DDL",
+          "sql": "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='f04_mysql57_b01' AND TABLE_NAME='p' AND INDEX_NAME='ref_key'",
+          "expect": "1"
+        },
+        {
+          "assert": "fixture foreign keys remain",
+          "sql": "SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='f04_mysql57_b01'",
+          "expect": "1"
+        }
+      ],
+      "execute": [
+        {
+          "name": "drop the child foreign key",
+          "sql": "ALTER TABLE f04_mysql57_b01.c DROP FOREIGN KEY fk_c",
+          "expect_rc": 0
+        },
+        {
+          "name": "drop the now-unused parent key",
+          "sql": "DROP INDEX ref_key ON f04_mysql57_b01.p",
+          "expect_rc": 0
+        }
+      ],
+      "structure": [
+        {
+          "assert": "child supporting index survives",
+          "sql": "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='f04_mysql57_b01' AND TABLE_NAME='c' AND INDEX_NAME='support_key'",
+          "expect": "1"
+        },
+        {
+          "assert": "parent key removed",
+          "sql": "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='f04_mysql57_b01' AND TABLE_NAME='p' AND INDEX_NAME='ref_key'",
+          "expect": "0"
+        },
+        {
+          "assert": "foreign key removed",
+          "sql": "SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='f04_mysql57_b01'",
+          "expect": "0"
+        }
+      ],
+      "teardown": [
+        {
+          "name": "remove owned namespace",
+          "fixture_key": "schema",
+          "sql": "DROP DATABASE f04_mysql57_b01",
+          "verify": [
+            {
+              "assert": "owned schema absent",
+              "sql": "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='f04_mysql57_b01'",
+              "expect": "0"
+            }
+          ],
+          "drops_fixture": true,
+          "expect_rc": 0
+        }
+      ]
+    },
+    {
+      "id": "f04-mysql80-batch-drop-fk-then-parent-index",
+      "anchor": "mysql80",
+      "dialect": "mysql",
+      "policy": "f04-index-declarations",
+      "sql": "ALTER TABLE f04_mysql80_b01.c DROP FOREIGN KEY fk_c;DROP INDEX ref_key ON f04_mysql80_b01.p",
+      "connect": {
+        "host": "127.0.0.1",
+        "port": 23380,
+        "user": "root",
+        "schema": "f04_mysql80_b01",
+        "password_env": "T09_MYSQL_PASSWORD"
+      },
+      "args": [
+        "--fail-on",
+        "none"
+      ],
+      "fixture": {
+        "cleanup": [
+          {
+            "name": "remove owned namespace",
+            "fixture_key": "schema",
+            "sql": "DROP DATABASE f04_mysql80_b01",
+            "verify": {
+              "assert": "owned schema absent",
+              "sql": "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='f04_mysql80_b01'",
+              "expect": "0"
+            }
+          }
+        ]
+      },
+      "setup": [
+        {
+          "name": "prove namespace absent",
+          "fixture_key": "schema",
+          "requires_absence": true,
+          "sql": "SELECT 1",
+          "expect_rc": 0,
+          "verify": [
+            {
+              "assert": "owned schema absent",
+              "sql": "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='f04_mysql80_b01'",
+              "expect": "0"
+            }
+          ]
+        },
+        {
+          "name": "create owned namespace",
+          "fixture_key": "schema",
+          "creates_fixture": true,
+          "sql": "CREATE DATABASE f04_mysql80_b01",
+          "expect_rc": 0
+        },
+        {
+          "name": "create local table and constraint witnesses",
+          "expect_rc": 0,
+          "sql": "CREATE TABLE f04_mysql80_b01.p (id INT PRIMARY KEY,k INT,UNIQUE INDEX ref_key(k));CREATE TABLE f04_mysql80_b01.c (id INT PRIMARY KEY,k INT,INDEX support_key(k),CONSTRAINT fk_c FOREIGN KEY(k) REFERENCES f04_mysql80_b01.p(k));INSERT INTO f04_mysql80_b01.p VALUES (7,11);INSERT INTO f04_mysql80_b01.c VALUES (7,11)"
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "verdict": "pass",
+        "statements": 2,
+        "findings": 0,
+        "diagnostics": 0,
+        "unsupported": 0,
+        "coverage": "complete",
+        "statement_coverage": [
+          "complete",
+          "complete"
+        ],
+        "statement_sql": [
+          "ALTER TABLE f04_mysql80_b01.c DROP FOREIGN KEY fk_c;",
+          "DROP INDEX ref_key ON f04_mysql80_b01.p"
+        ],
+        "statement_indices": [
+          0,
+          1
+        ],
+        "evidence_gaps": 0,
+        "evidence_gap_entries": [],
+        "unsupported_entries": [],
+        "finding_metadata": [],
+        "finding_entries": [],
+        "version": {
+          "product": "mysql",
+          "version": "8.0.46"
+        }
+      },
+      "post_verify": [
+        {
+          "assert": "owned table data remain",
+          "sql": "SELECT id FROM f04_mysql80_b01.p",
+          "expect": "7"
+        },
+        {
+          "assert": "parent key presence before DDL",
+          "sql": "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='f04_mysql80_b01' AND TABLE_NAME='p' AND INDEX_NAME='ref_key'",
+          "expect": "1"
+        },
+        {
+          "assert": "fixture foreign keys remain",
+          "sql": "SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='f04_mysql80_b01'",
+          "expect": "1"
+        }
+      ],
+      "execute": [
+        {
+          "name": "drop the child foreign key",
+          "sql": "ALTER TABLE f04_mysql80_b01.c DROP FOREIGN KEY fk_c",
+          "expect_rc": 0
+        },
+        {
+          "name": "drop the now-unused parent key",
+          "sql": "DROP INDEX ref_key ON f04_mysql80_b01.p",
+          "expect_rc": 0
+        }
+      ],
+      "structure": [
+        {
+          "assert": "child supporting index survives",
+          "sql": "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='f04_mysql80_b01' AND TABLE_NAME='c' AND INDEX_NAME='support_key'",
+          "expect": "1"
+        },
+        {
+          "assert": "parent key removed",
+          "sql": "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='f04_mysql80_b01' AND TABLE_NAME='p' AND INDEX_NAME='ref_key'",
+          "expect": "0"
+        },
+        {
+          "assert": "foreign key removed",
+          "sql": "SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='f04_mysql80_b01'",
+          "expect": "0"
+        }
+      ],
+      "teardown": [
+        {
+          "name": "remove owned namespace",
+          "fixture_key": "schema",
+          "sql": "DROP DATABASE f04_mysql80_b01",
+          "verify": [
+            {
+              "assert": "owned schema absent",
+              "sql": "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='f04_mysql80_b01'",
+              "expect": "0"
+            }
+          ],
+          "drops_fixture": true,
+          "expect_rc": 0
+        }
+      ]
+    },
+    {
+      "id": "f04-mysql84-batch-drop-fk-then-parent-index",
+      "anchor": "mysql84",
+      "dialect": "mysql",
+      "policy": "f04-index-declarations",
+      "sql": "ALTER TABLE f04_mysql84_b01.c DROP FOREIGN KEY fk_c;DROP INDEX ref_key ON f04_mysql84_b01.p",
+      "connect": {
+        "host": "127.0.0.1",
+        "port": 23384,
+        "user": "root",
+        "schema": "f04_mysql84_b01",
+        "password_env": "T09_MYSQL_PASSWORD"
+      },
+      "args": [
+        "--fail-on",
+        "none"
+      ],
+      "fixture": {
+        "cleanup": [
+          {
+            "name": "remove owned namespace",
+            "fixture_key": "schema",
+            "sql": "DROP DATABASE f04_mysql84_b01",
+            "verify": {
+              "assert": "owned schema absent",
+              "sql": "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='f04_mysql84_b01'",
+              "expect": "0"
+            }
+          }
+        ]
+      },
+      "setup": [
+        {
+          "name": "prove namespace absent",
+          "fixture_key": "schema",
+          "requires_absence": true,
+          "sql": "SELECT 1",
+          "expect_rc": 0,
+          "verify": [
+            {
+              "assert": "owned schema absent",
+              "sql": "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='f04_mysql84_b01'",
+              "expect": "0"
+            }
+          ]
+        },
+        {
+          "name": "create owned namespace",
+          "fixture_key": "schema",
+          "creates_fixture": true,
+          "sql": "CREATE DATABASE f04_mysql84_b01",
+          "expect_rc": 0
+        },
+        {
+          "name": "create local table and constraint witnesses",
+          "expect_rc": 0,
+          "sql": "CREATE TABLE f04_mysql84_b01.p (id INT PRIMARY KEY,k INT,UNIQUE INDEX ref_key(k));CREATE TABLE f04_mysql84_b01.c (id INT PRIMARY KEY,k INT,INDEX support_key(k),CONSTRAINT fk_c FOREIGN KEY(k) REFERENCES f04_mysql84_b01.p(k));INSERT INTO f04_mysql84_b01.p VALUES (7,11);INSERT INTO f04_mysql84_b01.c VALUES (7,11)"
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "verdict": "pass",
+        "statements": 2,
+        "findings": 0,
+        "diagnostics": 0,
+        "unsupported": 0,
+        "coverage": "complete",
+        "statement_coverage": [
+          "complete",
+          "complete"
+        ],
+        "statement_sql": [
+          "ALTER TABLE f04_mysql84_b01.c DROP FOREIGN KEY fk_c;",
+          "DROP INDEX ref_key ON f04_mysql84_b01.p"
+        ],
+        "statement_indices": [
+          0,
+          1
+        ],
+        "evidence_gaps": 0,
+        "evidence_gap_entries": [],
+        "unsupported_entries": [],
+        "finding_metadata": [],
+        "finding_entries": [],
+        "version": {
+          "product": "mysql",
+          "version": "8.4.10"
+        }
+      },
+      "post_verify": [
+        {
+          "assert": "owned table data remain",
+          "sql": "SELECT id FROM f04_mysql84_b01.p",
+          "expect": "7"
+        },
+        {
+          "assert": "parent key presence before DDL",
+          "sql": "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='f04_mysql84_b01' AND TABLE_NAME='p' AND INDEX_NAME='ref_key'",
+          "expect": "1"
+        },
+        {
+          "assert": "fixture foreign keys remain",
+          "sql": "SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='f04_mysql84_b01'",
+          "expect": "1"
+        }
+      ],
+      "execute": [
+        {
+          "name": "drop the child foreign key",
+          "sql": "ALTER TABLE f04_mysql84_b01.c DROP FOREIGN KEY fk_c",
+          "expect_rc": 0
+        },
+        {
+          "name": "drop the now-unused parent key",
+          "sql": "DROP INDEX ref_key ON f04_mysql84_b01.p",
+          "expect_rc": 0
+        }
+      ],
+      "structure": [
+        {
+          "assert": "child supporting index survives",
+          "sql": "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='f04_mysql84_b01' AND TABLE_NAME='c' AND INDEX_NAME='support_key'",
+          "expect": "1"
+        },
+        {
+          "assert": "parent key removed",
+          "sql": "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='f04_mysql84_b01' AND TABLE_NAME='p' AND INDEX_NAME='ref_key'",
+          "expect": "0"
+        },
+        {
+          "assert": "foreign key removed",
+          "sql": "SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='f04_mysql84_b01'",
+          "expect": "0"
+        }
+      ],
+      "teardown": [
+        {
+          "name": "remove owned namespace",
+          "fixture_key": "schema",
+          "sql": "DROP DATABASE f04_mysql84_b01",
+          "verify": [
+            {
+              "assert": "owned schema absent",
+              "sql": "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='f04_mysql84_b01'",
+              "expect": "0"
+            }
+          ],
+          "drops_fixture": true,
+          "expect_rc": 0
+        }
+      ]
+    },
+    {
+      "id": "f04-tidb85-batch-drop-fk-then-parent-index",
+      "anchor": "tidb85",
+      "dialect": "tidb",
+      "policy": "f04-index-declarations",
+      "sql": "ALTER TABLE f04_tidb85_b01.c DROP FOREIGN KEY fk_c;DROP INDEX ref_key ON f04_tidb85_b01.p",
+      "connect": {
+        "host": "127.0.0.1",
+        "port": 24000,
+        "user": "root",
+        "schema": "f04_tidb85_b01"
+      },
+      "args": [
+        "--fail-on",
+        "none"
+      ],
+      "fixture": {
+        "cleanup": [
+          {
+            "name": "remove owned namespace",
+            "fixture_key": "schema",
+            "sql": "DROP DATABASE f04_tidb85_b01",
+            "verify": {
+              "assert": "owned schema absent",
+              "sql": "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='f04_tidb85_b01'",
+              "expect": "0"
+            }
+          }
+        ]
+      },
+      "setup": [
+        {
+          "name": "prove namespace absent",
+          "fixture_key": "schema",
+          "requires_absence": true,
+          "sql": "SELECT 1",
+          "expect_rc": 0,
+          "verify": [
+            {
+              "assert": "owned schema absent",
+              "sql": "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='f04_tidb85_b01'",
+              "expect": "0"
+            }
+          ]
+        },
+        {
+          "name": "create owned namespace",
+          "fixture_key": "schema",
+          "creates_fixture": true,
+          "sql": "CREATE DATABASE f04_tidb85_b01",
+          "expect_rc": 0
+        },
+        {
+          "name": "create local table and constraint witnesses",
+          "expect_rc": 0,
+          "sql": "CREATE TABLE f04_tidb85_b01.p (id INT PRIMARY KEY,k INT,UNIQUE INDEX ref_key(k));CREATE TABLE f04_tidb85_b01.c (id INT PRIMARY KEY,k INT,INDEX support_key(k),CONSTRAINT fk_c FOREIGN KEY(k) REFERENCES f04_tidb85_b01.p(k));INSERT INTO f04_tidb85_b01.p VALUES (7,11);INSERT INTO f04_tidb85_b01.c VALUES (7,11)"
+        }
+      ],
+      "expect": {
+        "exit": 0,
+        "verdict": "pass",
+        "statements": 2,
+        "findings": 0,
+        "diagnostics": 0,
+        "unsupported": 0,
+        "coverage": "complete",
+        "statement_coverage": [
+          "complete",
+          "complete"
+        ],
+        "statement_sql": [
+          "ALTER TABLE f04_tidb85_b01.c DROP FOREIGN KEY fk_c;",
+          "DROP INDEX ref_key ON f04_tidb85_b01.p"
+        ],
+        "statement_indices": [
+          0,
+          1
+        ],
+        "evidence_gaps": 0,
+        "evidence_gap_entries": [],
+        "unsupported_entries": [],
+        "finding_metadata": [],
+        "finding_entries": [],
+        "version": {
+          "product": "tidb",
+          "version": "8.5.0"
+        }
+      },
+      "post_verify": [
+        {
+          "assert": "owned table data remain",
+          "sql": "SELECT id FROM f04_tidb85_b01.p",
+          "expect": "7"
+        },
+        {
+          "assert": "parent key presence before DDL",
+          "sql": "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='f04_tidb85_b01' AND TABLE_NAME='p' AND INDEX_NAME='ref_key'",
+          "expect": "1"
+        },
+        {
+          "assert": "fixture foreign keys remain",
+          "sql": "SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='f04_tidb85_b01'",
+          "expect": "1"
+        }
+      ],
+      "execute": [
+        {
+          "name": "drop the child foreign key",
+          "sql": "ALTER TABLE f04_tidb85_b01.c DROP FOREIGN KEY fk_c",
+          "expect_rc": 0
+        },
+        {
+          "name": "drop the now-unused parent key",
+          "sql": "DROP INDEX ref_key ON f04_tidb85_b01.p",
+          "expect_rc": 0
+        }
+      ],
+      "structure": [
+        {
+          "assert": "child supporting index survives",
+          "sql": "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='f04_tidb85_b01' AND TABLE_NAME='c' AND INDEX_NAME='support_key'",
+          "expect": "1"
+        },
+        {
+          "assert": "parent key removed",
+          "sql": "SELECT COUNT(*) FROM information_schema.STATISTICS WHERE TABLE_SCHEMA='f04_tidb85_b01' AND TABLE_NAME='p' AND INDEX_NAME='ref_key'",
+          "expect": "0"
+        },
+        {
+          "assert": "foreign key removed",
+          "sql": "SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA='f04_tidb85_b01'",
+          "expect": "0"
+        }
+      ],
+      "teardown": [
+        {
+          "name": "remove owned namespace",
+          "fixture_key": "schema",
+          "sql": "DROP DATABASE f04_tidb85_b01",
+          "verify": [
+            {
+              "assert": "owned schema absent",
+              "sql": "SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='f04_tidb85_b01'",
+              "expect": "0"
+            }
+          ],
+          "drops_fixture": true,
+          "expect_rc": 0
+        }
+      ]
     }
   ],
   "error_cases": [
@@ -19033,6 +19640,10 @@
     "T09.meta.f04-tidb85-local-alternate-fk-backup",
     "T09.meta.f04-tidb85-parent-sole-fk-backup",
     "T09.meta.f04-tidb85-unrelated-member",
-    "T09.meta.f04-tidb85-guarded-missing-member"
+    "T09.meta.f04-tidb85-guarded-missing-member",
+    "T09.meta.f04-mysql57-batch-drop-fk-then-parent-index",
+    "T09.meta.f04-mysql80-batch-drop-fk-then-parent-index",
+    "T09.meta.f04-mysql84-batch-drop-fk-then-parent-index",
+    "T09.meta.f04-tidb85-batch-drop-fk-then-parent-index"
   ]
 }
