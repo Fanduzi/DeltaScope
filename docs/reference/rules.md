@@ -537,7 +537,7 @@ On MySQL/TiDB, the enabled DROP existence rule emits one `unknown_table_state` g
 | `ddl.table.truncate.forbid` | TRUNCATE TABLE is forbidden | blocker | No |
 | `ddl.table.truncate.exists.require` | Checks TRUNCATE target existence and PostgreSQL relation eligibility, including a partitioned ONLY target that no earlier member selected. | blocker | **Yes** |
 | `ddl.table.truncate.adaptive_hash.warn` | TRUNCATE warns when adaptive hash index is active | warning | **Yes** |
-| `ddl.table.truncate.rows.max_count` | TRUNCATE warns when table has too many rows | warning | **Yes** |
+| `ddl.table.truncate.rows.max_count` | Checks the row estimate against the limit per table; PostgreSQL 17 includes explicitly qualified ordinary targets, not an aggregate or a cascade estimate. | warning | **Yes** |
 
 ---
 

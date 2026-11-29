@@ -3001,7 +3001,7 @@ rules:
 
 > **Metadata-aware mode only.**
 
-Warns when `TRUNCATE TABLE` targets a table whose `table_rows` exceeds a configured limit.
+Warns when the target's estimated row count exceeds `limit`. For PostgreSQL 17 multi-table `TRUNCATE`, each explicitly schema-qualified ordinary table with a fresh estimate is compared separately. Estimates are not summed; repeated targets do not repeat the warning. This is not a count of rows reached by `CASCADE`.
 
 **Default:** `enabled: true`, `level: warning`
 

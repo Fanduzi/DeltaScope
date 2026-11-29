@@ -512,7 +512,7 @@ PostgreSQL `ALTER TABLE IF EXISTS` 的既有存在性规则在已证明限定名
 | `ddl.table.truncate.forbid` | 禁止 TRUNCATE TABLE | blocker | 否 |
 | `ddl.table.truncate.exists.require` | 检查 TRUNCATE 目标是否存在及 PostgreSQL 关系资格。分区表使用 ONLY 时，检查它是否已被前面的目标纳入。 | blocker | **是** |
 | `ddl.table.truncate.adaptive_hash.warn` | 当自适应哈希索引激活时，TRUNCATE 给出警告 | warning | **是** |
-| `ddl.table.truncate.rows.max_count` | 当表行数过多时，TRUNCATE 给出警告 | warning | **是** |
+| `ddl.table.truncate.rows.max_count` | 逐表比较估算行数和阈值；PG17 包含显式指定 schema 的普通目标表，不累加或推算级联行数。 | warning | **是** |
 
 ---
 

@@ -549,7 +549,7 @@ For PostgreSQL 17, the DROP and TRUNCATE target rules check exact qualified targ
 |---------|-------------------|:-------:|:--------:|---------------|
 | `ddl.table.truncate.forbid` | TRUNCATE TABLE is not permitted | ✓ | ✗ | blocker |
 | `ddl.table.truncate.exists` | Table being truncated does not exist in the current schema | ✗ | ✓ | warning |
-| `ddl.table.truncate.row_count` | Table has more rows than the configured safety threshold | ✗ | ✓ | warning |
+| `ddl.table.truncate.rows.max_count` | Estimated rows exceed the configured limit. PG17 checks explicitly qualified ordinary targets independently. | ✗ | ✓ | warning |
 | `ddl.table.truncate.adaptive_hash` | Table has `innodb_adaptive_hash_index` enabled; truncating it may cause latency spikes | ✗ | ✓ | notice |
 
 ---

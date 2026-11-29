@@ -12306,7 +12306,12 @@
                 "file:testdata/ddl-golden/T38.json#pg-destructive-truncate-tree-recursive-partial",
                 "file:testdata/ddl-golden/T38.json#pg-destructive-truncate-tree-partition-root",
                 "file:testdata/ddl-golden/T38.json#pg-destructive-truncate-tree-partition-leaf",
-                "file:testdata/ddl-golden/T38.json#pg-destructive-truncate-tree-partition-leaf-with-referencer"
+                "file:testdata/ddl-golden/T38.json#pg-destructive-truncate-tree-partition-leaf-with-referencer",
+                "file:testdata/ddl-golden/T38.json#pg-truncate-row-limit-later",
+                "file:testdata/ddl-golden/T38.json#pg-truncate-row-limit-first",
+                "file:testdata/ddl-golden/T38.json#pg-truncate-row-limit-per-table",
+                "file:testdata/ddl-golden/T38.json#pg-truncate-row-limit-disabled",
+                "file:testdata/sql-corpus/postgresql/ddl/findings/truncate_explicit_target_row_limit.expected.yaml#ddl.table.truncate.rows.max_count"
               ]
             }
           ]

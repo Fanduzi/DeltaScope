@@ -249,7 +249,7 @@ ALTER 列载荷）。
 |---------|---------|:----:|:------:|---------|
 | `ddl.table.truncate.forbid` | 不允许使用 TRUNCATE TABLE | ✓ | ✗ | blocker |
 | `ddl.table.truncate.exists` | 待截断的表在当前 Schema 中不存在 | ✗ | ✓ | warning |
-| `ddl.table.truncate.row_count` | 表的行数超过配置的安全阈值 | ✗ | ✓ | warning |
+| `ddl.table.truncate.rows.max_count` | 估算行数超过配置阈值。PG17 对显式指定 schema 的普通目标表分别比较。 | ✗ | ✓ | warning |
 | `ddl.table.truncate.adaptive_hash` | 表启用了 `innodb_adaptive_hash_index`，截断可能导致延迟抖动 | ✗ | ✓ | notice |
 
 ---

@@ -1,0 +1,15 @@
+name: truncate_explicit_target_row_limit
+dialect: postgresql
+category: ddl
+metadata:
+  schema: app
+  instance: {version: PostgreSQL 17.7}
+  tables:
+    small: {exists: true, pg_relation: {name: small, kind: r}, options: {table_rows: "1"}}
+    big: {exists: true, pg_relation: {name: big, kind: r}, options: {table_rows: "130"}}
+expect:
+  parse_ok: true
+  statements: {count: 1}
+  unsupported: {count: 0}
+  findings:
+    include: [ddl.table.truncate.rows.max_count]
