@@ -749,6 +749,8 @@ finding 仅携带例程名称、种类、操作、`security=definer`、`security
 | `ddl.alter.drop_index.notice` | `ALTER TABLE ... DROP INDEX` 删除索引 | notice | 否 |
 | `ddl.alter.drop_foreign_key.notice` | `ALTER TABLE ... DROP FOREIGN KEY` 删除外键 | notice | 否 |
 
+对于独立的 `DROP INDEX`，当外键仍依赖目标索引且没有合格的替代索引时，`ddl.drop_index.foreign_key.warn` 发出告警。删除父表索引时，审计按批次中的当前状态检查已加载子表，并从目录读取其他可见子表的引用。如果前一条语句已删除最后一个引用该索引的外键，这项依赖就已解除。如果其他子表仍需要该索引，告警依然适用。[决策与验证](../decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md)
+
 ### TiDB 专属（7 条）
 
 | 规则 ID | 描述 | 默认级别 | 是否需要元数据 |
