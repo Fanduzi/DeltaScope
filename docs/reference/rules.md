@@ -845,7 +845,7 @@ These rules guard against common PostgreSQL migration patterns that can cause ta
 | `ddl.pg.alter.not_valid_constraint.validate.require` | Named CHECK/FK `NOT VALID` constraint lacks a later matching `VALIDATE CONSTRAINT` in the same audited SQL batch | warning | No |
 | `ddl.pg.drop_index.advisory` | `DROP INDEX` removes an index — advises review of dependent queries | notice | No |
 | `ddl.pg.alter.add_column.non_null_no_default.warn` | Adding a `NOT NULL` column without a `DEFAULT` can cause a full table rewrite on large tables. Findings include: `not_null`, `has_default`. | warning | No |
-| `ddl.pg.alter.add_unique_constraint.concurrent_index.advisory` | `ADD UNIQUE CONSTRAINT` without `NOT VALID` and no subsequent `CREATE UNIQUE INDEX CONCURRENTLY` — advises concurrent index creation for zero-downtime deployments | notice | No |
+| `ddl.pg.alter.add_unique_constraint.concurrent_index.advisory` | Adding a `UNIQUE` constraint without `USING INDEX` can block table access. On ordinary tables, consider building an eligible unique index concurrently before attaching it. PostgreSQL 17 does not support either step directly on a partitioned table. | notice | No |
 | `ddl.pg.alter.drop_constraint.advisory` | `DROP CONSTRAINT` removes a CHECK, UNIQUE, or FOREIGN KEY constraint — advises review of dependent queries and data integrity | notice | No |
 
 ---

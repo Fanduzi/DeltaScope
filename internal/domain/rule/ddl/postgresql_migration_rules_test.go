@@ -1110,6 +1110,9 @@ func TestAddUniqueConstraintAdvisoryRule(t *testing.T) {
 	if f.Explanation == nil {
 		t.Fatal("expected non-nil explanation")
 	}
+	if strings.Contains(f.Message, "CONCURRENTLY") || !strings.Contains(f.Explanation.Suggestion, "neither step directly on a partitioned table") {
+		t.Fatalf("expected a lock warning with a qualified migration suggestion, got %+v", f)
+	}
 	if f.Metadata["constraint"] != "uniq_users_email" {
 		t.Fatalf("expected constraint metadata uniq_users_email, got %v", f.Metadata["constraint"])
 	}
