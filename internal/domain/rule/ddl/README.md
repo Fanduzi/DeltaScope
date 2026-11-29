@@ -366,7 +366,7 @@ Expanded DDL rule catalog for create-table governance, table options/object shap
 - `ddl.table.truncate.forbid`
 - `ddl.table.truncate.exists.require`
 - `ddl.table.truncate.adaptive_hash.warn`
-- `ddl.table.truncate.rows.max_count`
+- `ddl.table.truncate.rows.max_count`: PostgreSQL 17 checks each explicitly qualified ordinary table against the configured estimate limit; it does not total targets or follow cascades.
 - `ddl.alter.merge.mysql.require`
 - `ddl.alter.merge.tidb.require`
 - `ddl.table.denylist.forbid`

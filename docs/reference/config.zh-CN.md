@@ -3063,7 +3063,7 @@ rules:
 
 ### `ddl.table.truncate.rows.max_count`
 
-当表的数据行数超过阈值时，对 `TRUNCATE TABLE` 发出警告（需元数据感知模式）。
+目标表的估算行数超过 `limit` 时告警。PG17 多表 `TRUNCATE` 对每个明确指定 schema 且有新鲜估算的普通表分别比较，不累加；重复目标不重复告警。此规则不统计 `CASCADE` 间接清空的行。
 
 > **需要元数据感知模式。** 离线审计时本规则不生效（no-op）。
 
