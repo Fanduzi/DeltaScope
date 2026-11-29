@@ -239,31 +239,58 @@ func (r tableRowCountRiskRule) Evaluate(ctx context.Context, statement spec.Stat
 	if !r.AppliesTo(statement) {
 		return nil, nil
 	}
-	snapshot, ok := targetTableSnapshot(statement)
-	if !ok || !snapshot.Exists {
-		return nil, nil
+	var findings []rule.Finding
+	if snapshot, ok := targetTableSnapshot(statement); ok && snapshot.Exists {
+		var err error
+		findings, err = r.appendEstimate(findings, statement.DDL.Table.Name, snapshot.Options["table_rows"])
+		if err != nil {
+			return nil, err
+		}
 	}
-	rowCountText := snapshot.Options["table_rows"]
+	d := statement.DDL.PGDestructiveTable
+	if statement.Dialect != spec.DialectPostgreSQL || r.operation != spec.DDLOperationTruncateTable || statement.Unsupported != nil || d == nil || len(d.Targets) < 2 || statement.Metadata == nil || !spec.PG17Observed(statement.Metadata.Instance) || len(statement.Metadata.PGDestructiveTableRelations) != len(d.Targets) {
+		return findings, nil
+	}
+	first := d.Targets[0].Table
+	seen := map[[2]string]bool{{first.Schema, first.Name}: true}
+	for i := 1; i < len(d.Targets); i++ {
+		t := d.Targets[i]
+		observed := statement.Metadata.PGDestructiveTableRelations[i]
+		key := [2]string{t.Table.Schema, t.Table.Name}
+		if seen[key] || !t.Qualified() || observed.Schema != t.Table.Schema || observed.Relation.Name != t.Table.Name || observed.Relation.Kind != "r" {
+			continue
+		}
+		seen[key] = true
+		var err error
+		findings, err = r.appendEstimate(findings, t.Table.Name, observed.TableRows)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return findings, nil
+}
+
+func (r tableRowCountRiskRule) appendEstimate(findings []rule.Finding, name, rowCountText string) ([]rule.Finding, error) {
 	if rowCountText == "" {
-		return nil, nil
+		return findings, nil
 	}
 	rowCount, err := strconv.Atoi(rowCountText)
 	if err != nil {
-		return nil, fmt.Errorf("parse table_rows for %s: %w", statement.DDL.Table.Name, err)
+		return nil, fmt.Errorf("parse table_rows for %s: %w", name, err)
 	}
 	if rowCount <= r.limit {
-		return nil, nil
+		return findings, nil
 	}
-	return []rule.Finding{{
+	return append(findings, rule.Finding{
 		RuleID:     r.ruleID,
 		Level:      r.level,
-		Message:    fmt.Sprintf("%s on %q exceeds the configured table-row risk threshold", r.label, statement.DDL.Table.Name),
+		Message:    fmt.Sprintf("%s on %q exceeds the configured table-row risk threshold", r.label, name),
 		Suggestion: fmt.Sprintf("split cleanup work first or only proceed after manual review when row count is above %d", r.limit),
 		Metadata: map[string]any{
-			"table":      statement.DDL.Table.Name,
-			"operation":  string(statement.DDL.Operation),
+			"table":      name,
+			"operation":  string(r.operation),
 			"table_rows": rowCount,
 			"limit":      r.limit,
 		},
-	}}, nil
+	}), nil
 }

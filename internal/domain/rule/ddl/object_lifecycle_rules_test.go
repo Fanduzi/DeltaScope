@@ -176,6 +176,44 @@ func TestLifecycleRowCountRules(t *testing.T) {
 	}
 }
 
+func TestPGMultiTruncateRowLimit(t *testing.T) {
+	r, err := newTableRowCountRiskRule(ruleIDTableTruncateRowsMaxCount, spec.DDLOperationTruncateTable, "truncate table", rule.LevelWarning, policy.RulePolicy{Level: rule.LevelBlocker, Params: map[string]any{"limit": 10}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		tables []string
+		want   int
+	}{
+		{"large second", []string{"small", "big"}, 1},
+		{"large first", []string{"big", "small"}, 1},
+		{"not a sum", []string{"small", "at_limit"}, 0},
+		{"repeated target", []string{"small", "big", "big"}, 1},
+		{"unobserved estimates", []string{"small", "unknown", "unset"}, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			counts := map[string]string{"small": "7", "at_limit": "10", "big": "30", "unknown": "-1"}
+			d := &spec.PGDestructiveTable{}
+			m := &spec.Metadata{Instance: &spec.InstanceFacts{Version: "PostgreSQL 17.7"}, TargetTable: &spec.TableSnapshot{Exists: true, Options: map[string]string{"table_rows": counts[tc.tables[0]]}}}
+			for _, name := range tc.tables {
+				d.Targets = append(d.Targets, spec.PGDestructiveTableTarget{Table: spec.Table{Schema: "app", Name: name}})
+				m.PGDestructiveTableRelations = append(m.PGDestructiveTableRelations, spec.PGDestructiveTableRelation{Schema: "app", Relation: spec.PGRelationState{Name: name, Kind: "r"}, TableRows: counts[name]})
+			}
+			s := spec.Statement{Dialect: spec.DialectPostgreSQL, Kind: spec.KindDDL, DDL: &spec.DDL{Operation: spec.DDLOperationTruncateTable, Table: &d.Targets[0].Table, PGDestructiveTable: d}, Metadata: m}
+			fs, err := r.Evaluate(context.Background(), s)
+			if err != nil || len(fs) != tc.want {
+				t.Fatalf("findings=%+v err=%v", fs, err)
+			}
+			for _, f := range fs {
+				if f.Metadata["table"] != "big" || f.Metadata["limit"] != 10 || f.Metadata["table_rows"] != 30 || f.Level != rule.LevelBlocker {
+					t.Fatalf("unexpected finding: %+v", f)
+				}
+			}
+		})
+	}
+}
+
 func TestDropTableExistenceRuleEvidenceGaps(t *testing.T) {
 	t.Parallel()
 	dropRule, err := newTableOperationExistenceRule(ruleIDTableDropExistsRequire, spec.DDLOperationDropTable, "drop table", rule.LevelBlocker, policy.RulePolicy{
