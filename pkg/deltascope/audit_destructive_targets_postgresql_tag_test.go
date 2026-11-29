@@ -18,6 +18,10 @@ type pgDestructiveSDKProvider struct {
 
 func (p *pgDestructiveSDKProvider) LoadTableSnapshot(_ context.Context, _ Dialect, schema, table string) (*TableSnapshot, error) {
 	p.tableCalls = append(p.tableCalls, schema+"/"+table)
+	if table == "small" || table == "big" {
+		rows := map[string]string{"small": "1", "big": "130"}
+		return &TableSnapshot{Schema: schema, Exists: true, Table: &Table{Name: table}, PGRelation: PGRelationState{Name: table, Kind: "r"}, Options: map[string]string{"table_rows": rows[table]}}, nil
+	}
 	if table == "absent" {
 		return &TableSnapshot{Schema: schema, PGRelation: PGRelationState{Name: table}}, nil
 	}
@@ -54,6 +58,26 @@ func TestAuditPGDestructiveOrderedExactTargets(t *testing.T) {
 	body, err := json.Marshal(result)
 	if err != nil || count != 1 || strings.Contains(string(body), "PGDestructiveTableRelations") {
 		t.Fatalf("result=%s count=%d err=%v", body, count, err)
+	}
+}
+
+func TestAuditPGTruncateSecondTargetRowLimit(t *testing.T) {
+	p := &pgDestructiveSDKProvider{fakeMetadataProvider: fakeMetadataProvider{instance: &InstanceFacts{Version: "PostgreSQL 17.7"}}}
+	result, err := Audit(context.Background(), Request{SQL: "TRUNCATE app.small, app.big, app.big", Dialect: DialectPostgreSQL, MetadataProvider: p})
+	if err != nil || !slices.Equal(p.tableCalls, []string{"app/small", "app/big"}) {
+		t.Fatalf("calls=%v err=%v", p.tableCalls, err)
+	}
+	count := 0
+	for _, f := range result.Statements[0].Findings {
+		if f.RuleID == "ddl.table.truncate.rows.max_count" {
+			count++
+			if f.Metadata["table"] != "big" || f.Metadata["table_rows"] != 130 || f.Metadata["limit"] != 100 {
+				t.Fatal(f)
+			}
+		}
+	}
+	if count != 1 {
+		t.Fatalf("expected one threshold finding, got %d", count)
 	}
 }
 
