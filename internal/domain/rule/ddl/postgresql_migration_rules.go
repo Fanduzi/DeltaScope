@@ -127,9 +127,9 @@ func (r addColumnNonNullDefaultRewriteWarnRule) Evaluate(ctx context.Context, st
 			Level:   r.level,
 			Message: fmt.Sprintf("Adding NOT NULL column %q with a default may trigger a table rewrite on PostgreSQL", alter.Name),
 			Explanation: &rule.FindingExplanation{
-				Why:        "PostgreSQL must rewrite every row to evaluate and store the default value when a new column is both NOT NULL and has a default.",
-				Risk:       "Large tables may experience significant downtime during the rewrite, blocking concurrent reads and writes.",
-				Suggestion: "Split into safe steps: 1) ADD COLUMN as nullable with no default. 2) Backfill existing rows. 3) SET DEFAULT for new rows. 4) SET NOT NULL once all rows are populated.",
+				Why:        "On PostgreSQL 17, a plain column with a constant default can be added without rewriting existing rows. A volatile default must be evaluated for each row.",
+				Risk:       "ADD COLUMN still needs a table lock. If it rewrites a large table, reads and writes can be blocked for the duration.",
+				Suggestion: "Check the default and target before planning a backfill. If a rewrite would block traffic for too long, consider adding a nullable column and migrating existing rows in batches.",
 			},
 			Metadata: map[string]any{
 				"action":       "add_column",

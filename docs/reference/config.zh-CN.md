@@ -3178,7 +3178,7 @@ rules:
 
 ### `ddl.pg.alter.add_column.non_null_default.rewrite.warn`
 
-警告 `ALTER TABLE … ADD COLUMN … NOT NULL DEFAULT …` 可能触发 PostgreSQL 全表重写。添加带有 volatile 默认值（如 `gen_random_uuid()`）的非空列需要 PostgreSQL 重写每一行。
+遇到 `ADD COLUMN … NOT NULL DEFAULT …` 时提醒，并不表示一定会重写表。PostgreSQL 17 普通表可以添加 `bigint NOT NULL DEFAULT 7` 而不重写已有行；`nextval(...)` 这类易变默认值则需要逐行求值。两种路径都需要表锁。
 
 - **默认**：已启用，级别 `warning`
 - **参数**：无
@@ -3189,7 +3189,7 @@ ALTER TABLE users ADD COLUMN uuid UUID NOT NULL DEFAULT gen_random_uuid();
 ```
 
 **通过示例：**
-先添加可为空的列，回填数据，然后在单独的迁移中添加 `NOT NULL` 约束。
+如果重写会导致持锁过久，可以考虑先添加可空列，再分批回填。不能仅凭常量默认值就认定需要回填。
 
 **YAML 配置示例：**
 ```yaml
