@@ -329,6 +329,18 @@ type corpusMySQLStoredObject struct {
 	Name   string `yaml:"name"`
 }
 
+// corpusInboundForeignKey is one catalog-visible child constraint the
+// parent-side DROP INDEX directory reports: the parent it names, the child
+// identity that declares it, and that constraint's ordered referenced
+// columns (issue #88 F04).
+type corpusInboundForeignKey struct {
+	ParentSchema      string   `yaml:"parent_schema,omitempty"`
+	ParentTable       string   `yaml:"parent_table"`
+	Schema            string   `yaml:"schema,omitempty"`
+	Table             string   `yaml:"table"`
+	ReferencedColumns []string `yaml:"referenced_columns"`
+}
+
 type corpusMetadata struct {
 	MySQLStoredObjects           []corpusMySQLStoredObject                `yaml:"mysql_stored_objects,omitempty"`
 	PGCheckNumericCasts          map[string]bool                          `yaml:"pg_check_numeric_casts,omitempty"`
@@ -403,6 +415,11 @@ type corpusMetadata struct {
 	// bounded bound-table occupancy read (T25/#104). Omit the key to
 	// leave every tablespace identity unvouched.
 	Tablespaces map[string]corpusTablespaceObject `yaml:"tablespaces,omitempty"`
+	// InboundForeignKeys is the parent-side directory a standalone
+	// DROP INDEX binds against (issue #88 F04) — the catalog-visible child
+	// constraints with their ordered referenced columns. Omit the key to
+	// leave the directory unread, never proven-empty.
+	InboundForeignKeys []corpusInboundForeignKey `yaml:"inbound_foreign_keys,omitempty"`
 	// SpatialReferences is the proven MySQL SRS object set keyed by the
 	// decimal SRID — the st_spatial_reference_systems existence answer
 	// plus the bounded st_geometry_columns dependency witness set

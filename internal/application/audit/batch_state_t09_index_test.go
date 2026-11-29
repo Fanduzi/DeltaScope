@@ -3,6 +3,7 @@ package audit
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -205,5 +206,78 @@ func TestT09IndexNamesAreTableScoped(t *testing.T) {
 				t.Fatalf("idx_a on t must not collide with idx_a on u, got %+v", got)
 			}
 		})
+	}
+}
+
+// t09InboundProvider adds the F04 parent-side directory seam to the fixed
+// snapshot provider: the snapshot loader stays child-side, so only this read
+// can prove a parent-only inbound dependency.
+type t09InboundProvider struct {
+	*t09Provider
+	edges map[string][]spec.InboundForeignKey
+	err   error
+}
+
+func (p *t09InboundProvider) LoadInboundForeignKeys(_ context.Context, _ spec.Dialect, _, table string) ([]spec.InboundForeignKey, error) {
+	if p.err != nil {
+		return nil, p.err
+	}
+	return p.edges[strings.ToLower(table)], nil
+}
+
+// A parent-only catalog read proves the inbound dependency when the target is
+// the sole eligible referenced key — the native 1553 binding — and stays
+// silent when an alternate member covers the same columns.
+func TestT09StandaloneDropReportsParentOnlyDependency(t *testing.T) {
+	t.Parallel()
+	const warning = "ddl.drop_index.foreign_key.warn"
+	sole := t09Table("p", spec.Index{Name: "ref_key", Kind: spec.IndexKindUnique, Columns: []string{"k"}})
+	sole.Constraints = []spec.Constraint{}
+	alternate := t09Table("p", spec.Index{Name: "ref_key", Kind: spec.IndexKindUnique, Columns: []string{"k"}},
+		spec.Index{Name: "spare_key", Kind: spec.IndexKindSecondary, Columns: []string{"k", "id"}})
+	alternate.Constraints = []spec.Constraint{}
+	cases := []struct {
+		name  string
+		table *spec.TableSnapshot
+		want  int
+	}{
+		{name: "sole referenced key", table: sole, want: 1},
+		{name: "alternate coverer", table: alternate, want: 0},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			provider := &t09InboundProvider{
+				t09Provider: &t09Provider{tables: map[string]*spec.TableSnapshot{"p": tc.table}},
+				edges:       map[string][]spec.InboundForeignKey{"p": {{Schema: "golden", Table: "c", ReferencedColumns: []string{"k"}}}},
+			}
+			result := t09Audit(t, spec.DialectMySQL, "DROP INDEX ref_key ON p;", provider, map[string]string{warning: ""})
+			if got := t05FindingsByRule(result, 0, warning); len(got) != tc.want {
+				t.Fatalf("findings = %+v, want %d dependency warning(s)", got, tc.want)
+			}
+		})
+	}
+}
+
+// The directory read is not degraded into a silent pass: a failed catalog read
+// aborts the audit like every other provider read.
+func TestT09InboundDirectoryReadErrorAbortsAudit(t *testing.T) {
+	t.Parallel()
+	sentinel := errors.New("inbound directory unavailable")
+	table := t09Table("p", spec.Index{Name: "ref_key", Kind: spec.IndexKindUnique, Columns: []string{"k"}})
+	table.Constraints = []spec.Constraint{}
+	provider := &t09InboundProvider{
+		t09Provider: &t09Provider{tables: map[string]*spec.TableSnapshot{"p": table}},
+		err:         sentinel,
+	}
+	if _, err := AuditSQL(context.Background(), Request{
+		SQL:              "DROP INDEX ref_key ON p;",
+		Dialect:          spec.DialectMySQL,
+		Schema:           "golden",
+		ConfigPath:       t05A7Policy(t, map[string]string{"ddl.drop_index.foreign_key.warn": ""}),
+		MetadataProvider: provider,
+	}); !errors.Is(err, sentinel) {
+		t.Fatalf("err = %v, want the catalog failure", err)
 	}
 }

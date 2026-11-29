@@ -122,6 +122,12 @@ type ViewDefinition = spec.ViewDefinition
 type ViewColumnBinding = spec.ViewColumnBinding
 
 // Table mirrors the domain table shape used inside metadata snapshots.
+// InboundForeignKey is one catalog-visible child constraint other tables
+// declare on a target table — the child identity plus that constraint's
+// ordered referenced columns. It is the parent-side evidence a standalone
+// `DROP INDEX` bind evaluates (issue #88 F04).
+type InboundForeignKey = spec.InboundForeignKey
+
 type Table = spec.Table
 
 // Column mirrors the domain column shape used inside metadata snapshots.
@@ -706,6 +712,22 @@ func (p publicMetadataProvider) ResolveTableForIndex(ctx context.Context, dialec
 		return "", nil
 	}
 	return resolver.ResolveTableForIndex(ctx, Dialect(dialect), schema, index)
+}
+
+// LoadInboundForeignKeys forwards the optional standalone DROP INDEX
+// parent-side directory seam; a provider without it leaves the directory
+// unread rather than proving it empty (issue #88 F04).
+func (p publicMetadataProvider) LoadInboundForeignKeys(ctx context.Context, dialect spec.Dialect, schema, table string) ([]spec.InboundForeignKey, error) {
+	if p.provider == nil {
+		return nil, nil
+	}
+	loader, ok := p.provider.(interface {
+		LoadInboundForeignKeys(context.Context, Dialect, string, string) ([]InboundForeignKey, error)
+	})
+	if !ok {
+		return nil, nil
+	}
+	return loader.LoadInboundForeignKeys(ctx, Dialect(dialect), schema, table)
 }
 
 func (p publicMetadataProvider) LoadPlanEstimate(ctx context.Context, statement spec.Statement) (*spec.ImpactEstimate, error) {

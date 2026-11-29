@@ -1,0 +1,25 @@
+name: drop_index_parent_foreign_key_alternate
+dialect: mysql
+category: ddl
+metadata:
+  schema: app
+  instance: {version: "8.0.46"}
+  inbound_foreign_keys:
+    - {parent_schema: app, parent_table: parent, schema: app, table: child, referenced_columns: [k]}
+  tables:
+    parent:
+      exists: true
+      options: {engine: InnoDB}
+      columns:
+        - {name: k, type: int}
+        - {name: id, type: int}
+      indexes:
+        - {name: ref_key, kind: unique, columns: [k]}
+        - {name: spare_key, kind: secondary, columns: [k, id]}
+      constraints: []
+expect:
+  parse_ok: true
+  statements: {count: 1}
+  unsupported: {count: 0}
+  findings:
+    exclude: [ddl.drop_index.foreign_key.warn]

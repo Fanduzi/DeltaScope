@@ -618,6 +618,17 @@ type TableSnapshot struct {
 	ReferencedByUnknown bool `json:"-"`
 }
 
+// InboundForeignKey is one catalog-visible foreign key another table
+// declares on this table: the child identity plus that constraint's
+// ordered referenced columns. It carries exactly the facts a standalone
+// DROP INDEX needs to prove the member is the sole eligible referenced
+// key (issue #88 F04 parent-side read) — never the child's other facts.
+type InboundForeignKey struct {
+	Schema            string   `json:"-"`
+	Table             string   `json:"-"`
+	ReferencedColumns []string `json:"-"`
+}
+
 // HasColumn reports whether the snapshot contains a column by name, case-insensitively.
 func (s TableSnapshot) HasColumn(name string) bool {
 	return s.FindColumn(name) != nil

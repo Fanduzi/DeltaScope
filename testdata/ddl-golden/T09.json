@@ -14238,9 +14238,9 @@
       ],
       "expect": {
         "exit": 0,
-        "verdict": "pass",
+        "verdict": "review",
         "statements": 1,
-        "findings": 0,
+        "findings": 1,
         "diagnostics": 0,
         "unsupported": 0,
         "coverage": "complete",
@@ -14257,7 +14257,13 @@
         "evidence_gap_entries": [],
         "unsupported_entries": [],
         "finding_metadata": [],
-        "finding_entries": [],
+        "finding_entries": [
+          {
+            "index": 0,
+            "rule_id": "ddl.drop_index.foreign_key.warn",
+            "level": "warning"
+          }
+        ],
         "version": {
           "product": "mysql",
           "version": "5.7.44"
@@ -15592,9 +15598,9 @@
       ],
       "expect": {
         "exit": 0,
-        "verdict": "pass",
+        "verdict": "review",
         "statements": 1,
-        "findings": 0,
+        "findings": 1,
         "diagnostics": 0,
         "unsupported": 0,
         "coverage": "complete",
@@ -15611,7 +15617,13 @@
         "evidence_gap_entries": [],
         "unsupported_entries": [],
         "finding_metadata": [],
-        "finding_entries": [],
+        "finding_entries": [
+          {
+            "index": 0,
+            "rule_id": "ddl.drop_index.foreign_key.warn",
+            "level": "warning"
+          }
+        ],
         "version": {
           "product": "mysql",
           "version": "8.0.46"
@@ -16946,9 +16958,9 @@
       ],
       "expect": {
         "exit": 0,
-        "verdict": "pass",
+        "verdict": "review",
         "statements": 1,
-        "findings": 0,
+        "findings": 1,
         "diagnostics": 0,
         "unsupported": 0,
         "coverage": "complete",
@@ -16965,7 +16977,13 @@
         "evidence_gap_entries": [],
         "unsupported_entries": [],
         "finding_metadata": [],
-        "finding_entries": [],
+        "finding_entries": [
+          {
+            "index": 0,
+            "rule_id": "ddl.drop_index.foreign_key.warn",
+            "level": "warning"
+          }
+        ],
         "version": {
           "product": "mysql",
           "version": "8.4.10"
@@ -18441,9 +18459,9 @@
       ],
       "expect": {
         "exit": 0,
-        "verdict": "pass",
+        "verdict": "review",
         "statements": 1,
-        "findings": 0,
+        "findings": 1,
         "diagnostics": 0,
         "unsupported": 0,
         "coverage": "complete",
@@ -18460,7 +18478,13 @@
         "evidence_gap_entries": [],
         "unsupported_entries": [],
         "finding_metadata": [],
-        "finding_entries": [],
+        "finding_entries": [
+          {
+            "index": 0,
+            "rule_id": "ddl.drop_index.foreign_key.warn",
+            "level": "warning"
+          }
+        ],
         "version": {
           "product": "tidb",
           "version": "8.5.0"

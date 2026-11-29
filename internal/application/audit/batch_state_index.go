@@ -2,6 +2,7 @@
 package audit
 
 import (
+	"context"
 	"strings"
 
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
@@ -300,27 +301,76 @@ func (s *batchState) publishPrimaryKeyDrop(key batchTableKey, entry *batchTableE
 }
 
 // bindDropIndexForeignKeyDependency publishes positive evidence from the ordered pre-state.
-func (s *batchState) bindDropIndexForeignKeyDependency(statement spec.Statement) {
+// A loaded child can prove the referenced-side binding; when none is loaded, the
+// provider's inbound directory is the only read that can prove it (issue #88 F04).
+func (s *batchState) bindDropIndexForeignKeyDependency(ctx context.Context, statement spec.Statement) error {
 	d := statement.DDL
 	if statement.Metadata == nil || statement.Unsupported != nil || d == nil || d.Operation != spec.DDLOperationDropIndex ||
 		!fullyAuditedStatement(s.dialect, statement) {
-		return
+		return nil
 	}
 	targets := d.TableTargets()
 	name := indexDropTargetName(indexSubjectAlter(d, "drop_index"))
 	if len(targets) != 1 || name == "" || strings.EqualFold(name, "primary") {
-		return
+		return nil
 	}
 	key := s.keyFor(s.schema, targets[0])
 	entry := s.entries[key]
 	if !indexSetKnown(entry) || s.resolveEntryNameBinding(entry, name) != spec.IndexNameBindsMember {
-		return
+		return nil
 	}
 	position, matches := provenIndexMatch(entry.shape.Indexes, name)
-	if matches == 1 {
-		needed, _ := s.foreignKeyMemberDependency(key, entry.shape, position)
-		statement.Metadata.DropIndexForeignKeyDependency = needed
+	if matches != 1 {
+		return nil
 	}
+	needed, _ := s.foreignKeyMemberDependency(key, entry.shape, position)
+	if !needed {
+		inbound, err := s.inboundForeignKeys(ctx, targets[0])
+		if err != nil {
+			return err
+		}
+		needed = s.inboundSoleIndexDependency(inbound, entry.shape, position)
+	}
+	statement.Metadata.DropIndexForeignKeyDependency = needed
+	return nil
+}
+
+// inboundForeignKeys reads the parent-side directory through the optional
+// provider seam. A provider without that seam, or a contaminated batch,
+// leaves the set unread — never an empty proof.
+func (s *batchState) inboundForeignKeys(ctx context.Context, table spec.Table) ([]spec.InboundForeignKey, error) {
+	loader, ok := s.provider.(InboundForeignKeyLoader)
+	if !ok || loader == nil || s.contaminated {
+		return nil, nil
+	}
+	return loader.LoadInboundForeignKeys(ctx, s.dialect, s.effectiveSchema(s.schema, table), table.Name)
+}
+
+// inboundSoleIndexDependency reports whether the member at indexPos is the
+// sole eligible referenced key of a catalog-visible inbound foreign key —
+// the parent-side 1553 binding. Only proven coverage with a proven absence
+// of any alternative counts; an unreadable member shape stays outside the
+// positive finding.
+func (s *batchState) inboundSoleIndexDependency(edges []spec.InboundForeignKey, shape *spec.TableSnapshot, indexPos int) bool {
+	if len(edges) == 0 || shape == nil || indexPos < 0 || indexPos >= len(shape.Indexes) {
+		return false
+	}
+	member := shape.Indexes[indexPos]
+	eligible, eligibleProvable := supportingIndexCandidate(member.Kind)
+	if !eligibleProvable || !eligible {
+		return false
+	}
+	for _, edge := range edges {
+		covers, provable := indexCoversColumns(member, edge.ReferencedColumns)
+		if !provable || !covers {
+			continue
+		}
+		remains, remainsProvable := s.referencedAlternativeCoverer(shape, indexPos, false, edge.ReferencedColumns, true)
+		if remainsProvable && !remains {
+			return true
+		}
+	}
+	return false
 }
 
 // applyStandaloneDropIndex publishes the DROP INDEX operation's bounded
@@ -686,6 +736,12 @@ func (s *batchState) applyDropIndex(statement spec.Statement, alter *spec.Alter,
 		return
 	}
 	if needed {
+		return
+	}
+	if statement.Metadata != nil && statement.Metadata.DropIndexForeignKeyDependency {
+		// The bind already proved a catalog-visible inbound foreign key
+		// binds this member as its sole eligible referenced key (1553) —
+		// the drop is a provable native refusal, so the pre-state stands.
 		return
 	}
 	s.dropIndexMemberAt(key, entry, indexPos)
