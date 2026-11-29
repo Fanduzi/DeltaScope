@@ -1173,7 +1173,7 @@ These five F09 rows have 40 authored labels and 40 normalized records at `d8ccee
 
 | Dimension | Covered premise or reproduced boundary | Remaining premise and evidence needed |
 | --- | --- | --- |
-| SET/RESET storage parameters | D10 bounded heap option declarations and verified native ranges | Additional access methods, relation kinds, version/namespace options and operational outcomes need independent evidence. |
+| SET/RESET storage parameters | D10 bounded heap option declarations and verified native ranges | PG17 partition-root SET and valued RESET remain an [evidence gap, not new default blockers](../decisions/2026-11-18-postgresql-table-reloptions.md#partition-roots-retain-the-evidence-gap). Additional access methods, relation kinds, version/namespace options and operational outcomes remain open. |
 | SET TABLESPACE | D11 exact target existence/global restriction and existing observed same space | The [partitioned destination decision](../decisions/2026-11-27-postgresql-partitioned-table-destinations.md) covers missing destinations and `pg_global` for qualified persistent partitioned tables. Physical move, space, privileges and partition/index/TOAST effects require new facts. |
 | ALL IN TABLESPACE SET TABLESPACE | D17 exact endpoint, ordered-role and pg_global premise, same-space context | `OWNED BY` member resolution, lock availability under NOWAIT, space and physical movement are separate. |
 | SET ACCESS METHOD | D12 ordinary exact method identity/support and selected same method | The same partitioned destination decision covers missing or index access methods. Moving physical storage, extension method behavior, other relation kinds and dependencies need separate evidence. |
