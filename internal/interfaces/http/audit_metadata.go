@@ -295,14 +295,14 @@ func (p publicMetadataProvider) ResolveTableForIndex(ctx context.Context, dialec
 
 // LoadInboundForeignKeys forwards the standalone DROP INDEX parent-side
 // directory seam; absent support keeps the directory unread (issue #88 F04).
-func (p publicMetadataProvider) LoadInboundForeignKeys(ctx context.Context, dialect spec.Dialect, schema, table string) ([]spec.InboundForeignKey, error) {
+func (p publicMetadataProvider) LoadInboundForeignKeys(ctx context.Context, dialect deltascope.Dialect, schema, table string) ([]spec.InboundForeignKey, error) {
 	loader, ok := p.client.(interface {
 		LoadInboundForeignKeys(context.Context, spec.Dialect, string, string) ([]spec.InboundForeignKey, error)
 	})
 	if !ok {
 		return nil, nil
 	}
-	return loader.LoadInboundForeignKeys(ctx, dialect, schema, table)
+	return loader.LoadInboundForeignKeys(ctx, toMetadataDialect(dialect), schema, table)
 }
 
 func (p publicMetadataProvider) LoadPlanEstimate(ctx context.Context, statement spec.Statement) (*spec.ImpactEstimate, error) {
