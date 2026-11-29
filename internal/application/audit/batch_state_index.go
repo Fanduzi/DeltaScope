@@ -361,6 +361,13 @@ func (s *batchState) inboundSoleIndexDependency(edges []spec.InboundForeignKey, 
 		return false
 	}
 	for _, edge := range edges {
+		// A child the batch already loaded is owned by the ordered state:
+		// its pre-batch directory edge may predate a same-batch foreign-key
+		// drop or table identity change, so the ordered arm answers instead.
+		childKey := batchTableKey{dialect: s.dialect, schema: strings.ToLower(strings.TrimSpace(edge.Schema)), table: strings.ToLower(strings.TrimSpace(edge.Table))}
+		if _, loaded := s.entries[childKey]; loaded {
+			continue
+		}
 		covers, provable := indexCoversColumns(member, edge.ReferencedColumns)
 		if !provable || !covers {
 			continue
