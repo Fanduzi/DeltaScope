@@ -18,6 +18,9 @@ type destructiveTargetClient struct{ *mcpMetadataAuditTestClient }
 func (c *destructiveTargetClient) LoadTableSnapshot(_ context.Context, _ spec.Dialect, schema, table string) (*spec.TableSnapshot, error) {
 	c.tableCalls = append(c.tableCalls, table)
 	switch table {
+	case "small", "big":
+		rows := map[string]string{"small": "1", "big": "130"}
+		return &spec.TableSnapshot{Schema: schema, Exists: true, Table: &spec.Table{Name: table}, PGRelation: spec.PGRelationState{Name: table, Kind: "r"}, Options: map[string]string{"table_rows": rows[table]}}, nil
 	case "absent":
 		return &spec.TableSnapshot{Schema: schema, PGRelation: spec.PGRelationState{Name: table}}, nil
 	case "partition_root":
@@ -66,6 +69,15 @@ func TestMCPPGDestructiveTargets(t *testing.T) {
 	}
 	body, err = json.Marshal(out.StructuredContent)
 	if err != nil || !strings.Contains(string(body), `"truncate_referenced_by_external_foreign_key"`) || strings.Contains(string(body), "IneligibleOnlyPosition") {
+		t.Fatalf("result=%s err=%v", body, err)
+	}
+
+	out, err = session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "audit_sql", Arguments: map[string]any{"sql": "TRUNCATE app.small, app.big, app.big", "dialect": "postgresql", "connection": map[string]any{"host": "127.0.0.1", "user": "auditor", "schema": "app"}}})
+	if err != nil || out.IsError {
+		t.Fatalf("result=%+v err=%v", out, err)
+	}
+	body, err = json.Marshal(out.StructuredContent)
+	if err != nil || strings.Count(string(body), `"ddl.table.truncate.rows.max_count"`) != 1 || !strings.Contains(string(body), `"table_rows":130`) || strings.Contains(string(body), "PGDestructiveTableRelations") {
 		t.Fatalf("result=%s err=%v", body, err)
 	}
 }

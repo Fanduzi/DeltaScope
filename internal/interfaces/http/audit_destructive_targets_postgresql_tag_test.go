@@ -20,6 +20,9 @@ type destructiveTargetClient struct{ *metadataAuditTestClient }
 func (c *destructiveTargetClient) LoadTableSnapshot(_ context.Context, _ spec.Dialect, schema, table string) (*spec.TableSnapshot, error) {
 	c.tableCalls = append(c.tableCalls, table)
 	switch table {
+	case "small", "big":
+		rows := map[string]string{"small": "1", "big": "130"}
+		return &spec.TableSnapshot{Schema: schema, Exists: true, Table: &spec.Table{Name: table}, PGRelation: spec.PGRelationState{Name: table, Kind: "r"}, Options: map[string]string{"table_rows": rows[table]}}, nil
 	case "absent":
 		return &spec.TableSnapshot{Schema: schema, PGRelation: spec.PGRelationState{Name: table}}, nil
 	case "partition_root":
@@ -64,5 +67,15 @@ func TestHTTPPGDestructiveTargets(t *testing.T) {
 	h.ServeHTTP(out, request)
 	if out.Code != http.StatusOK || !strings.Contains(out.Body.String(), `"truncate_referenced_by_external_foreign_key"`) || strings.Contains(out.Body.String(), "IneligibleOnlyPosition") {
 		t.Fatalf("code=%d body=%s", out.Code, out.Body.String())
+	}
+
+	request = httptest.NewRequest(http.MethodPost, "/v1/audit", strings.NewReader(`{"sql":"TRUNCATE app.small, app.big, app.big","dialect":"postgresql","connection_id":"test-pg"}`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-API-Key", "test-key-value")
+	out = httptest.NewRecorder()
+	h.ServeHTTP(out, request)
+	body = out.Body.String()
+	if out.Code != http.StatusOK || strings.Count(body, `"ddl.table.truncate.rows.max_count"`) != 1 || !strings.Contains(body, `"table_rows":130`) || strings.Contains(body, "PGDestructiveTableRelations") {
+		t.Fatalf("code=%d body=%s", out.Code, body)
 	}
 }
