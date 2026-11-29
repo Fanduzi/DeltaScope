@@ -868,7 +868,7 @@ These rules guard against risky PostgreSQL object lifecycle DDL operations — s
 | `ddl.pg.drop_sequence.cascade.warn` | `DROP SEQUENCE ... CASCADE` uses cascading deletion — may silently drop dependent objects | warning | No |
 | `ddl.pg.drop_materialized_view.advisory` | `DROP MATERIALIZED VIEW` removes a materialized view — advises review of dependent queries | notice | No |
 | `ddl.pg.drop_materialized_view.cascade.warn` | `DROP MATERIALIZED VIEW ... CASCADE` uses cascading deletion — may silently drop dependent objects | warning | No |
-| `ddl.pg.refresh_materialized_view.concurrently.warn` | Non-concurrent `REFRESH MATERIALIZED VIEW` (default or explicit `WITH DATA`) holds an exclusive lock | warning | No |
+| `ddl.pg.refresh_materialized_view.concurrently.warn` | Non-concurrent refresh blocks reads. Consider a concurrent data refresh only for a populated view with a suitable unique index; `WITH NO DATA` cannot use `CONCURRENTLY`. | warning | No |
 | `ddl.pg.refresh_materialized_view.no_data.notice` | `REFRESH MATERIALIZED VIEW ... WITH NO DATA` empties the view — PostgreSQL marks the view unpopulated until a refresh with data | notice | No |
 | `ddl.pg.refresh_materialized_view.target.valid` | Checks exact PostgreSQL 17 refresh targets. Concurrent refresh requires a populated materialized view and a usable unique B-tree index. WITH NO DATA conflicts with CONCURRENTLY. Missing catalog facts produce an evidence gap. | blocker | Yes |
 

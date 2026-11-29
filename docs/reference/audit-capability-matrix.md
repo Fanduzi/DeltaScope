@@ -698,7 +698,7 @@ These rules guard against common PostgreSQL migration patterns that can cause ta
 | `ddl.pg.drop_sequence.cascade.warn` | `DROP SEQUENCE ... CASCADE` uses cascading deletion — may silently drop dependent objects | ✓ | ✗ | warning |
 | `ddl.pg.drop_materialized_view.advisory` | `DROP MATERIALIZED VIEW` removes a materialized view — advises review of dependent queries | ✓ | ✗ | notice |
 | `ddl.pg.drop_materialized_view.cascade.warn` | `DROP MATERIALIZED VIEW ... CASCADE` uses cascading deletion — may silently drop dependent objects | ✓ | ✗ | warning |
-| `ddl.pg.refresh_materialized_view.concurrently.warn` | Non-concurrent `REFRESH MATERIALIZED VIEW` holds an exclusive lock — warns on default or explicit `WITH DATA` refreshes | ✓ | ✗ | warning |
+| `ddl.pg.refresh_materialized_view.concurrently.warn` | Warns about the read lockout on non-concurrent refreshes. `WITH NO DATA` cannot use `CONCURRENTLY`; scans fail until the view is repopulated. | ✓ | ✗ | warning |
 | `ddl.pg.refresh_materialized_view.no_data.notice` | `REFRESH MATERIALIZED VIEW ... WITH NO DATA` empties the view — PostgreSQL marks the view unpopulated until a refresh with data | ✓ | ✗ | notice |
 | `ddl.pg.refresh_materialized_view.target.valid` | Checks exact PostgreSQL 17 target identity, population, usable unique B-tree index and the WITH NO DATA conflict for concurrent refresh | Gap | ✓ | blocker |
 
