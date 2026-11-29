@@ -411,11 +411,11 @@ func (r addUniqueConstraintAdvisoryRule) Evaluate(ctx context.Context, statement
 		}
 		findings = append(findings, rule.Finding{
 			Level:   r.level,
-			Message: fmt.Sprintf("ADD UNIQUE CONSTRAINT %q builds a unique index — consider CREATE UNIQUE INDEX CONCURRENTLY instead", alter.Name),
+			Message: fmt.Sprintf("Adding UNIQUE constraint %q can block table access while PostgreSQL builds the index", alter.Name),
 			Explanation: &rule.FindingExplanation{
 				Why:        "PostgreSQL ADD CONSTRAINT ... UNIQUE without USING INDEX builds the underlying unique index under an ACCESS EXCLUSIVE lock, which can block concurrent table access.",
 				Risk:       "On large tables, the index build can take significant time, blocking concurrent writes throughout.",
-				Suggestion: "Consider CREATE UNIQUE INDEX CONCURRENTLY followed by ADD CONSTRAINT ... USING INDEX where supported; index eligibility and attachment locks still need review.",
+				Suggestion: "On an ordinary table, consider CREATE UNIQUE INDEX CONCURRENTLY outside a transaction block, then ADD CONSTRAINT ... USING INDEX. Check index eligibility and allow for the attachment lock. PostgreSQL 17 supports neither step directly on a partitioned table.",
 			},
 			Metadata: map[string]any{
 				"action":          "add_constraint",
