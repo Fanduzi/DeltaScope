@@ -1681,6 +1681,18 @@
    "expect_rc": 0,
    "verify": []
   },
+ {
+  "name": "create index invalid fillfactor",
+  "sql": "CREATE INDEX t39_docs_ff500 ON t39.docs (id) WITH (fillfactor = 500)",
+  "expect_rc": 1,
+  "verify": [{"assert": "index absent", "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE relname = 't39_docs_ff500'", "expect": "0"}]
+ }  ,
+ {
+  "name": "create index missing tablespace",
+  "sql": "CREATE INDEX t39_docs_ts ON t39.docs (id) TABLESPACE t39_no_such_space",
+  "expect_rc": 1,
+  "verify": [{"assert": "index absent", "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE relname = 't39_docs_ts'", "expect": "0"}]
+ },
   {
    "name": "create index if not exists",
    "sql": "CREATE INDEX IF NOT EXISTS t39_docs_body ON t39.docs USING btree (body)",
@@ -2230,6 +2242,13 @@
       "rule_id": "ddl.pg.create_index.concurrently.require",
       "level": "warning"
      }
+    ],
+    "finding_metadata": [
+     {
+      "index": 0,
+      "rule_id": "ddl.pg.create_index.concurrently.require",
+      "metadata": {"index_kind": "secondary", "access_method": "btree", "has_expression_keys": false, "has_predicate": false}
+     }
     ]
    }
   },
@@ -2261,6 +2280,13 @@
       "index": 0,
       "rule_id": "ddl.pg.create_index.concurrently.require",
       "level": "warning"
+     }
+    ],
+    "finding_metadata": [
+     {
+      "index": 0,
+      "rule_id": "ddl.pg.create_index.concurrently.require",
+      "metadata": {"index_kind": "unique", "access_method": "btree", "has_predicate": false}
      }
     ]
    }
@@ -2321,6 +2347,13 @@
       "rule_id": "ddl.pg.create_index.concurrently.require",
       "level": "warning"
      }
+    ],
+    "finding_metadata": [
+     {
+      "index": 0,
+      "rule_id": "ddl.pg.create_index.concurrently.require",
+      "metadata": {"access_method": "gin", "index_kind": "secondary", "has_expression_keys": false}
+     }
     ]
    }
   },
@@ -2353,6 +2386,13 @@
       "rule_id": "ddl.pg.create_index.concurrently.require",
       "level": "warning"
      }
+    ],
+    "finding_metadata": [
+     {
+      "index": 0,
+      "rule_id": "ddl.pg.create_index.concurrently.require",
+      "metadata": {"has_expression_keys": true, "expression_count": 1}
+     }
     ]
    }
   },
@@ -2384,6 +2424,13 @@
       "index": 0,
       "rule_id": "ddl.pg.create_index.concurrently.require",
       "level": "warning"
+     }
+    ],
+    "finding_metadata": [
+     {
+      "index": 0,
+      "rule_id": "ddl.pg.create_index.concurrently.require",
+      "metadata": {"has_predicate": true, "has_expression_keys": false}
      }
     ]
    }
@@ -2481,9 +2528,39 @@
       "rule_id": "ddl.pg.create_index.concurrently.require",
       "level": "warning"
      }
+    ],
+    "finding_metadata": [
+     {
+      "index": 0,
+      "rule_id": "ddl.pg.create_index.concurrently.require",
+      "metadata": {"has_predicate": false, "has_expression_keys": false, "index_kind": "secondary"}
+     }
     ]
    }
   },
+ {
+  "id": "create-index-with-tablespace-no-storage-verdict",
+  "dialect": "postgresql",
+  "sql": "CREATE INDEX idx ON users (email) WITH (fillfactor = 500) TABLESPACE fast",
+  "expect": {
+   "exit": 0,
+   "verdict": "review",
+   "statements": 1,
+   "findings": 2,
+   "diagnostics": 0,
+   "unsupported": 0,
+   "coverage": "complete",
+   "statement_coverage": ["complete"],
+   "statement_sql": ["CREATE INDEX idx ON users (email) WITH (fillfactor = 500) TABLESPACE fast"],
+   "finding_entries": [
+    {"index": 0, "rule_id": "ddl.index.secondary.prefix.require", "level": "warning"},
+    {"index": 0, "rule_id": "ddl.pg.create_index.concurrently.require", "level": "warning"}
+   ],
+   "finding_metadata": [
+    {"index": 0, "rule_id": "ddl.pg.create_index.concurrently.require", "metadata": {"index_kind": "secondary", "access_method": "btree"}}
+   ]
+  }
+ },
   {
    "id": "alter-index",
    "dialect": "postgresql",
@@ -22545,5 +22622,6 @@
   "T39.cli.drop-cast-drop-cast",
   "T39.cli.drop-cast-if-exists-cascade",
   "T39.meta.pg-live-index-metadata"
- ]
+ ,
+  "T39.cli.create-index-with-tablespace-no-storage-verdict"]
 }

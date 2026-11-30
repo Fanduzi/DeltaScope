@@ -4390,21 +4390,21 @@ rows:
             product_scope: registered
             parser_status: recognized
             audit_status: mixed
-            evidence: ["file:docs/decisions/2026-11-21-mysql-trigger-event-identities.md#DO body", "file:testdata/ddl-golden/T30.json#f02-mysql57-event-create-duplicate"]
+            evidence: ["file:docs/decisions/2026-11-21-mysql-trigger-event-identities.md#DO body", "file:testdata/ddl-golden/T30.json#mysql57-event-lifecycle"]
           - anchor: mysql80
             version_range: "8.0"
             official_presence: documented
             product_scope: registered
             parser_status: recognized
             audit_status: mixed
-            evidence: ["file:docs/decisions/2026-11-21-mysql-trigger-event-identities.md#DO body", "file:testdata/ddl-golden/T30.json#f02-mysql80-event-create-duplicate"]
+            evidence: ["file:docs/decisions/2026-11-21-mysql-trigger-event-identities.md#DO body", "file:testdata/ddl-golden/T30.json#mysql80-event-lifecycle"]
           - anchor: mysql84
             version_range: "8.4"
             official_presence: documented
             product_scope: registered
             parser_status: recognized
             audit_status: mixed
-            evidence: ["file:docs/decisions/2026-11-21-mysql-trigger-event-identities.md#DO body", "file:testdata/ddl-golden/T30.json#f02-mysql84-event-create-duplicate"]
+            evidence: ["file:docs/decisions/2026-11-21-mysql-trigger-event-identities.md#DO body", "file:testdata/ddl-golden/T30.json#mysql84-event-lifecycle"]
 
     status_evidence: "2026-11-15 T30 (#109): CREATE EVENT claimed — DEFINER (shape only), ON SCHEDULE AT/EVERY with interval and STARTS/ENDS bounds, ON COMPLETION PRESERVE/NOT PRESERVE, ENABLE/DISABLE/DISABLE ON SLAVE, and the DO body are modeled in the declaration; the body audits through the shared routine-member machinery with event-scoped evidence and metadata (event/event_member). A DISABLED body still audits — disabled means not-scheduled, never not-analysed. ENABLED schedules emit ddl.event.enabled_execution.warn with schedule shape metadata; scheduler execution is never predicted or awaited. Audited members and explicit boundaries coexist, so the cell stays mixed. Golden: T30.json 16 cli cases + 3 anchor receipts"
     targets: "event identity, schedule shape, completion policy, enablement, static body members"
@@ -9348,15 +9348,15 @@ rows:
             evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-index.opclass-parameters.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T39.json#create-index-opclass-parameters, file:testdata/ddl-golden/T39.json#pg-index-opclass-offline, file:testdata/ddl-golden/T39.json#pg-index-opclass-btree, file:testdata/ddl-golden/T39.json#pg-index-opclass-hash, file:testdata/ddl-golden/T39.json#pg-index-opclass-wrong-method, file:testdata/ddl-golden/T39.json#pg-index-opclass-quoted-absent, file:testdata/ddl-golden/T39.json#pg-index-opclass-existing-index-guard, file:testdata/ddl-golden/T39.json#pg-index-opclass-type-boundary, file:testdata/sql-corpus/postgresql/ddl/findings/index_opclass_wrong_method.expected.yaml#ddl.pg.create_index.opclass.valid, file:testdata/ddl-golden/T39.json#pg-index-opclass-input-binary-cast, file:testdata/ddl-golden/T39.json#pg-index-opclass-input-function-cast, file:testdata/ddl-golden/T39.json#pg-index-opclass-input-guard, file:testdata/ddl-golden/T39.json#pg-index-opclass-input-domain, file:testdata/ddl-golden/T39.json#pg-index-opclass-input-polymorphic, file:testdata/ddl-golden/T39.json#pg-index-opclass-input-stale, file:testdata/sql-corpus/postgresql/ddl/findings/index_opclass_input_type.expected.yaml#ddl.pg.create_index.opclass.valid, file:testdata/ddl-golden/T39.json#pg-index-opclass-params-btree-absent, file:testdata/ddl-golden/T39.json#pg-index-opclass-params-brin-vacant-guard, file:testdata/ddl-golden/T39.json#pg-index-opclass-params-occupied-guard, file:testdata/ddl-golden/T39.json#pg-index-opclass-params-quoted-vacant, file:testdata/ddl-golden/T39.json#pg-index-opclass-params-occupied-unguarded, file:testdata/ddl-golden/T39.json#pg-index-opclass-params-absent-class-guard, file:testdata/ddl-golden/T39.json#pg-index-opclass-params-input-mismatch-guard, file:testdata/ddl-golden/T39.json#pg-index-opclass-params-callback-present, file:testdata/ddl-golden/T39.json#pg-index-opclass-params-anonymous, file:testdata/ddl-golden/T39.json#pg-index-opclass-shape-predicate, file:testdata/ddl-golden/T39.json#pg-index-opclass-shape-storage-options, file:testdata/ddl-golden/T39.json#pg-index-opclass-missing-namespace, file:testdata/sql-corpus/postgresql/ddl/findings/index_opclass_no_parameters.expected.yaml#ddl.pg.create_index.opclass.valid]
       - subaction_id: WITH/TABLESPACE
         parser_status: recognized
-        audit_status: audited
+        audit_status: mixed
         applicability:
           - anchor: postgresql17
             version_range: "17"
             official_presence: documented
             product_scope: registered
             parser_status: recognized
-            audit_status: audited
-            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-index.with-tablespace.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T39.json#create-index-with-tablespace]
+            audit_status: mixed
+            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-index.with-tablespace.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T39.json#create-index-with-tablespace, file:testdata/ddl-golden/T39.json#create-index-with-tablespace-no-storage-verdict]
     acceptance:
       dimensions: official inventory denominator + observed per-shape classification evidence
       refs: [file:testdata/ddl-inventory/evidence/postgresql.create-index.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json]
