@@ -1173,7 +1173,7 @@ These rules guard selected PostgreSQL ALTER object operations for schema, index,
 | `ddl.pg.create_index.opclass.valid` | Checks PostgreSQL 17 qualified operator-class membership, bounded plain index-key input compatibility, and proven lack of key-parameter support. | blocker | Yes |
 | `ddl.pg.alter_index.destination.valid` | Checks qualified PostgreSQL 17 ALTER INDEX rename and tablespace destinations. | blocker | Yes |
 | `ddl.pg.alter_index.options.valid` | Checks exact PostgreSQL 17 ALTER INDEX SET/RESET targets, integer fillfactor and B-tree deduplicate_items. | blocker | Yes |
-| `ddl.pg.alter_index.attach_partition.valid` | Checks qualified PostgreSQL 17 index partition attachment identities and direct parent relationships. | blocker | Yes |
+| `ddl.pg.alter_index.attach_partition.valid` | Checks qualified PostgreSQL 17 index attachment prerequisites and bounded definitions, including a single scalar integer null test for ordinary B-tree children on 17.7. | blocker | Yes |
 | `ddl.pg.alter_index.set_tablespace.notice` | `ALTER INDEX ... SET TABLESPACE` moves the index to a different tablespace — informational notice | notice | No |
 | `ddl.pg.alter_materialized_view.rename.notice` | `ALTER MATERIALIZED VIEW ... RENAME TO` changes the materialized view name — informational notice | notice | No |
 | `ddl.pg.alter_materialized_view.set_schema.notice` | `ALTER MATERIALIZED VIEW ... SET SCHEMA` moves the materialized view to a different schema — informational notice | notice | No |

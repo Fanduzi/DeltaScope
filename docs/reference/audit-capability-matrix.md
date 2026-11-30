@@ -1120,7 +1120,7 @@ The CREATE VIEW option check needs an observed PostgreSQL 17 version. CHECK OPTI
 | `ddl.pg.create_index.opclass.valid` | Checks PostgreSQL 17 qualified operator-class membership, bounded plain index-key input compatibility, and proven lack of key-parameter support | Gap | ✓ | blocker |
 | `ddl.pg.alter_index.destination.valid` | Checks qualified PostgreSQL 17 ALTER INDEX rename and tablespace destinations | Gap | ✓ | blocker |
 | `ddl.pg.alter_index.options.valid` | Checks exact PostgreSQL 17 index option targets and selected B-tree and hash options | Gap | ✓ | blocker |
-| `ddl.pg.alter_index.attach_partition.valid` | Checks exact PostgreSQL 17 index attachment targets and partition premises | Gap | ✓ | blocker |
+| `ddl.pg.alter_index.attach_partition.valid` | Checks exact PostgreSQL 17 index attachment prerequisites and bounded definitions (including a single scalar integer null test on 17.7 ordinary B-tree children) | Gap | ✓ | blocker |
 | `ddl.pg.alter_index.set_tablespace.notice` | `ALTER INDEX ... SET TABLESPACE` moves the index to a different tablespace — informational notice | ✓ | ✗ | notice |
 | `ddl.pg.alter_materialized_view.rename.notice` | `ALTER MATERIALIZED VIEW ... RENAME TO` changes the materialized view name — informational notice | ✓ | ✗ | notice |
 | `ddl.pg.alter_materialized_view.set_schema.notice` | `ALTER MATERIALIZED VIEW ... SET SCHEMA` moves the materialized view to a different schema — informational notice | ✓ | ✗ | notice |

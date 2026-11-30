@@ -71,7 +71,7 @@ comparisons for the member and scope binding.
 | index_opclass.go | One snapshot observes exact PostgreSQL 17 index operator-class membership, opcintype compatibility through a directed implicit binary cast, destination-name occupancy, and built-in btree/brin slot-5 support presence for a qualified plain key on a persistent ordinary table. |
 | index_destination.go | Observes PostgreSQL index rename occupancy and tablespace destinations. |
 | index_options.go | Observes exact PostgreSQL index kind and built-in B-tree or hash method. |
-| index_attachment.go | Observes PostgreSQL index kinds, attachment occupancy and direct table partition membership. |
+| index_attachment.go | Observes PostgreSQL index kinds, attachment occupancy, direct table partition membership and definition compatibility. The PostgreSQL 17.7 B-tree slice compares a single scalar `int4` null test in keys or predicates by mapped column and test kind. A combination of keys with expressions and a predicate cannot prove a match. Raw nodes and catalog identifiers stay in the query. |
 | operator_family_member.go | Observes the exact B-tree family and the operator and member-slot premises in one PostgreSQL catalog read. |
 | operator_family_change.go | Observes exact operator family namespace and role facts for PostgreSQL. |
 | operator_family.go | Observes the exact PostgreSQL schema, access method kind and operator family identity. |
