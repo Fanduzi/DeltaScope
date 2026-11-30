@@ -2003,6 +2003,8 @@ and [Pages](https://github.com/Fanduzi/DeltaScope/runs/137223871615) passed at t
 
 ## F11 exact T39 evidence bindings
 
+The qualified operator-class checks and bounded scalar null-test attachment comparisons were integrated on `milestone/pg-index-opclass-attachment`. Verified membership, input-type and parameter-support refusals use the configured rule level. A qualified class with unverified extra clauses retains `index.opclass_shape`. Callback behavior and general expression equivalence require separate evidence. At `19a440dee5c24d44d58dd8f742528189857e5160`, T39 passed 197 cases and 5,204 assertions. All 50 canonical tasks passed 5,261 cases and 126,115 assertions. The artifact validator, fixture cleanup, merged-main gates and required CI checks passed. [Lint](https://github.com/Fanduzi/DeltaScope/actions/runs/46387860128) · [CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46387860274) · [Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/141742812566)
+
 Eight CREATE INDEX cells now point directly to their existing PostgreSQL 17 normalization and audit controls. The retained `AS members` form links the exact parser refusal. Index eligibility, method behavior and expression semantics retain their earlier boundaries. The inventory and cell classifications retain their values. [T39](../../testdata/ddl-golden/T39.json)
 
 Delivered at `98c056e5cc82133abc4dfaaa682a143f23ea2cd8`. All 50 canonical tasks passed with 5,110 cases and
