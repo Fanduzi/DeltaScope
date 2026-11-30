@@ -1975,6 +1975,8 @@ and [Pages](https://github.com/Fanduzi/DeltaScope/runs/137191501388) passed at t
 
 ## F08 exact T36 evidence bindings
 
+The qualified DEFAULT and RANGE key checks were integrated on `milestone/pg-create-partition-prerequisites`. The six F08 rows have 37 PostgreSQL 17 dimensions linked to 187 distinct passing cases. A second DEFAULT or a RANGE key whose only coverage is in INCLUDE produces a blocker. Free DEFAULT slots and covering keys retain their separate definition gaps. At `d33ccb972a382ba8cac7d4ff3fb639ebb9c8ff1c`, T36 passed 231 cases and 6,379 assertions. All 50 canonical tasks passed 5,226 cases and 124,916 assertions. The artifact validator, fixture cleanup, merged-main gates and required CI checks passed. [Lint](https://github.com/Fanduzi/DeltaScope/actions/runs/46377889496) · [CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46377889644) · [Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/141709784471)
+
 Nineteen selectors bind twelve PostgreSQL 17 subactions across four CREATE TABLE rows. The identity cells point to exact positive or refusal cases with native catalog witnesses. The EXCLUDE and partition cases preserve their explicit unsupported outcomes, and the PostgreSQL 17 table-level named NOT NULL form retains its parser boundary. The selectors reuse the T36 receipt at `10354d2b`, which passed 214 cases and 5,903 assertions. Row and cell classifications retain their earlier values. [T36](../../testdata/ddl-golden/T36.json)
 
 Delivered at `fa051151f86e13ea91d86bf02c07e917abc8fd4f`. All 50 canonical tasks passed with 5,110 cases and
