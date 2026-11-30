@@ -27,14 +27,11 @@ The isolated preview passed T27 99 cases and 2,286 assertions. Added 114 exact c
 
 ### parameters
 
-- MySQL 5.7 cases `mysql-params-modeled`, `mysql-shadowing`.
-- MySQL 8.0 cases `mysql-params-modeled`, `mysql-shadowing`.
-- MySQL 8.4 cases `mysql-params-modeled`, `mysql-shadowing`.
-- Declaration facts: `TestMySQLRoutineParameterModeling` in the TiDB parser package.
+- Native T27 catalog checks: `mysql57-proc-lifecycle`, `mysql80-proc-lifecycle` and `mysql84-proc-lifecycle`.
+- Shared parser facts: `TestMySQLRoutineParameterModeling` checks parameter order, names, `IN`/`OUT`/`INOUT`, omission of a direction, type text and `ParamsPresent`.
+- Shared offline audit: T28 `mysql-shadowing` asserts `ddl.routine.variable_shadowing.warn` when a local declaration reuses a parameter name.
 
-`mysql-params-modeled` only asserts that a declared parameter list produces no finding and complete coverage, so on its own it stays green if direction, name or type extraction regresses. The declaration facts are therefore pinned separately: `TestMySQLRoutineParameterModeling` asserts `IN`/`OUT`/`INOUT`, an omitted direction, and the type text with its length and precision (`int`, `varchar(32)`, `decimal(10,2)`) together with `ParamsPresent`. `mysql-shadowing` proves the name reaches a consumer, because `ddl.routine.variable_shadowing.warn` can only fire when the parameter name is retained.
-
-Direction and type are declaration facts with no audit consumer today: no rule decides whether a direction or type is legal, so the cells record modeling, not adjudication. Default charset and conversion behavior require additional declaration facts.
+T27 reads `information_schema.PARAMETERS` in ordinal order on each MySQL server. The fixture checks the names, modes, integer type, character length, decimal precision and scale. Native MySQL records the omitted direction as `IN`. The parser preserves the omission. The audit uses names for shadowing and binding. Direction and type remain declaration facts. Charset defaults and conversion behavior require separate evidence.
 
 ### CREATE PROCEDURE ... BEGIN..END
 

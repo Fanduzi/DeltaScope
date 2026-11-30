@@ -3830,7 +3830,7 @@
               "evidence": [
                 "file:docs/decisions/2026-11-21-mysql-routine-targets.md#parameters",
                 "file:internal/infrastructure/parser/tidb/mysql_routine_parameter_test.go#TestMySQLRoutineParameterModeling",
-                "file:testdata/ddl-golden/T27.json#mysql-params-modeled",
+                "file:testdata/ddl-golden/T27.json#mysql57-proc-lifecycle",
                 "file:testdata/ddl-golden/T28.json#mysql-shadowing"
               ]
             },
@@ -3844,7 +3844,7 @@
               "evidence": [
                 "file:docs/decisions/2026-11-21-mysql-routine-targets.md#parameters",
                 "file:internal/infrastructure/parser/tidb/mysql_routine_parameter_test.go#TestMySQLRoutineParameterModeling",
-                "file:testdata/ddl-golden/T27.json#mysql-params-modeled",
+                "file:testdata/ddl-golden/T27.json#mysql80-proc-lifecycle",
                 "file:testdata/ddl-golden/T28.json#mysql-shadowing"
               ]
             },
@@ -3858,7 +3858,7 @@
               "evidence": [
                 "file:docs/decisions/2026-11-21-mysql-routine-targets.md#parameters",
                 "file:internal/infrastructure/parser/tidb/mysql_routine_parameter_test.go#TestMySQLRoutineParameterModeling",
-                "file:testdata/ddl-golden/T27.json#mysql-params-modeled",
+                "file:testdata/ddl-golden/T27.json#mysql84-proc-lifecycle",
                 "file:testdata/ddl-golden/T28.json#mysql-shadowing"
               ]
             }
@@ -5602,7 +5602,9 @@
                 "file:testdata/ddl-golden/T30.json#f02-mysql57-event-rename-case-variant",
                 "file:testdata/ddl-golden/T30.json#f02-mysql57-event-rename-success",
                 "file:testdata/ddl-golden/T30.json#mysql-alter-do-only",
-                "file:testdata/ddl-golden/T30.json#mysql-alter-schedule-gap"
+                "file:testdata/ddl-golden/T30.json#mysql-alter-schedule-gap",
+                "file:testdata/ddl-golden/T30.json#mysql-alter-disable",
+                "file:testdata/ddl-golden/T30.json#mysql-disable-on-slave-warn"
               ]
             },
             {
@@ -5620,7 +5622,9 @@
                 "file:testdata/ddl-golden/T30.json#f02-mysql80-event-rename-case-variant",
                 "file:testdata/ddl-golden/T30.json#f02-mysql80-event-rename-success",
                 "file:testdata/ddl-golden/T30.json#mysql-alter-do-only",
-                "file:testdata/ddl-golden/T30.json#mysql-alter-schedule-gap"
+                "file:testdata/ddl-golden/T30.json#mysql-alter-schedule-gap",
+                "file:testdata/ddl-golden/T30.json#mysql-alter-disable",
+                "file:testdata/ddl-golden/T30.json#mysql-disable-on-slave-warn"
               ]
             },
             {
@@ -5638,7 +5642,9 @@
                 "file:testdata/ddl-golden/T30.json#f02-mysql84-event-rename-case-variant",
                 "file:testdata/ddl-golden/T30.json#f02-mysql84-event-rename-success",
                 "file:testdata/ddl-golden/T30.json#mysql-alter-do-only",
-                "file:testdata/ddl-golden/T30.json#mysql-alter-schedule-gap"
+                "file:testdata/ddl-golden/T30.json#mysql-alter-schedule-gap",
+                "file:testdata/ddl-golden/T30.json#mysql-alter-disable",
+                "file:testdata/ddl-golden/T30.json#mysql-disable-on-slave-warn"
               ]
             }
           ]
@@ -12796,7 +12802,9 @@
                 "file:testdata/ddl-inventory/evidence/postgresql.create-index.with-tablespace.probes.txt",
                 "file:internal/application/audit/catalogdata/ddl-coverage-catalog.json",
                 "file:testdata/ddl-golden/T39.json#create-index-with-tablespace",
-                "file:testdata/ddl-golden/T39.json#create-index-with-tablespace-no-storage-verdict"
+                "file:testdata/ddl-golden/T39.json#create-index-with-tablespace-no-storage-verdict",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-shape-storage-options",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-shape-tablespace"
               ]
             }
           ]

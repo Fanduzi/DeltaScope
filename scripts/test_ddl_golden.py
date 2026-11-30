@@ -115,7 +115,7 @@ def make_artifact(tmp: pathlib.Path) -> dict:
                 "kind": "db_ddl",
                 "anchor": "mysqlX",
                 "input_sql": [s["sql"] for s in MANIFEST["ddl_steps"]],
-                "expected": {"steps": [{"name": "create", "rc": 0, "verify": [{"assert": "table exists", "sql": "SELECT COUNT(*)", "expect": "1"}], "stderr_contains": []}]},
+                "expected": {"steps": [{"name": "create", "rc": 0, "verify": [{"assert": "table exists", "sql": "SELECT COUNT(*)", "expect": "1"}]}]},
                 "actual": {
                     "database": fixture_database(MANIFEST["anchors"]["mysqlX"], "mysqlX", BASELINE),
                     "steps": [{"name": "create", "sql": "CREATE TABLE golden_t (id INT PRIMARY KEY)", "rc": 0, "stdout": "", "stderr": "", "verify": [{"assert": "table exists", "sql": "SELECT COUNT(*)", "rc": 0, "output": "1", "stderr": ""}]}],
@@ -174,6 +174,19 @@ def main():
         base = make_artifact(tmp)
 
         results.append(check("valid control artifact passes", copy.deepcopy(base), ""))
+
+        # An unchanged driver exit code and a number in DETAIL cannot substitute for the error class.
+        m = copy.deepcopy(MANIFEST)
+        m["ddl_steps"][0].update(expect_rc=1, error_class="1060")
+        a = copy.deepcopy(base)
+        a["cases"][0]["expected"]["steps"][0].update(rc=1, error_class="1060")
+        step = a["cases"][0]["actual"]["steps"][0]
+        step.update(rc=1, stderr="ERROR 1060 (42S21): Duplicate column")
+        results.append(check("DDL step with expected error class passes", a, "", manifest=m))
+        step["stderr"] = "ERROR 1045 (28000): Access denied for user '1060'"
+        results.append(check("DDL step with expected digits only in message rejected", a, "error class", manifest=m))
+        del step["stderr"]
+        results.append(check("DDL step with missing error output rejected", a, "error class", manifest=m))
 
         a = copy.deepcopy(base)
         a["cases"] = a["cases"][:2]
@@ -3034,7 +3047,7 @@ def t06_contract_tests(tmp):
         artifact["cases"].append({
             "case_id": f"T06.db.{key}.ddl", "kind": "db_ddl", "anchor": key,
             "input_sql": [s["sql"] for s in manifest["ddl_steps"]],
-            "expected": {"steps": [{"name": s["name"], "rc": s["expect_rc"], "verify": s["verify"], "stderr_contains": s.get("stderr_contains") or []} for s in manifest["ddl_steps"]]},
+            "expected": {"steps": [{"name": s["name"], "rc": s["expect_rc"], "verify": s["verify"]} for s in manifest["ddl_steps"]]},
             "actual": {"database": database, "steps": step_records(manifest["ddl_steps"])},
             "assertions": [{"name": "synthetic", "ok": True, "detail": "fixture"}],
             "status": "pass"})
