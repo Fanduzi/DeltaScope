@@ -12740,7 +12740,14 @@
                 "file:testdata/ddl-golden/T39.json#pg-index-opclass-quoted-absent",
                 "file:testdata/ddl-golden/T39.json#pg-index-opclass-existing-index-guard",
                 "file:testdata/ddl-golden/T39.json#pg-index-opclass-type-boundary",
-                "file:testdata/sql-corpus/postgresql/ddl/findings/index_opclass_wrong_method.expected.yaml#ddl.pg.create_index.opclass.valid"
+                "file:testdata/sql-corpus/postgresql/ddl/findings/index_opclass_wrong_method.expected.yaml#ddl.pg.create_index.opclass.valid",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-input-binary-cast",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-input-function-cast",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-input-guard",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-input-domain",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-input-polymorphic",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-input-stale",
+                "file:testdata/sql-corpus/postgresql/ddl/findings/index_opclass_input_type.expected.yaml#ddl.pg.create_index.opclass.valid"
               ]
             }
           ]

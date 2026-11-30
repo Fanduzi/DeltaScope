@@ -285,13 +285,14 @@ type corpusPGIndexInclude struct {
 }
 
 type corpusPGIndexOpclass struct {
-	Schema        string `yaml:"schema"`
-	Name          string `yaml:"name"`
-	Column        string `yaml:"column"`
-	Method        string `yaml:"method"`
-	OpclassSchema string `yaml:"opclass_schema"`
-	Opclass       string `yaml:"opclass"`
-	Exists        bool   `yaml:"exists"`
+	Schema             string `yaml:"schema"`
+	Name               string `yaml:"name"`
+	Column             string `yaml:"column"`
+	Method             string `yaml:"method"`
+	OpclassSchema      string `yaml:"opclass_schema"`
+	Opclass            string `yaml:"opclass"`
+	Exists             bool   `yaml:"exists"`
+	InputCompatibility string `yaml:"input_compatibility"`
 }
 
 type corpusPGIndexOptions struct {

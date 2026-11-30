@@ -278,7 +278,7 @@ func descriptionForRule(ruleID string, policy domainpolicy.RulePolicy) string {
 	case "ddl.pg.create_index.include.valid":
 		return "Checks exact PostgreSQL 17 CREATE INDEX INCLUDE targets, bounded access-method eligibility and user-column names."
 	case "ddl.pg.create_index.opclass.valid":
-		return "Checks exact PostgreSQL 17 operator-class membership for a qualified plain CREATE INDEX key."
+		return "Checks PostgreSQL 17 qualified operator-class membership and bounded plain index-key input compatibility."
 	case "ddl.pg.alter_index.destination.valid":
 		return "Checks qualified PostgreSQL 17 ALTER INDEX rename and tablespace source and destination premises."
 	case "ddl.pg.alter_index.options.valid":
