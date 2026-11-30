@@ -1,7 +1,7 @@
 # Rule-backlog execution ledger
 
 Date: 2026-11-17
-Status: Active — no whole family closed by this ledger
+Status: Closed for the planned 19 families — every authored dimension carries a per-dimension conclusion; residual boundaries stay recorded below
 Scope source: [2026-11-16 family plan](2026-11-16-next-rule-family-scope.md#family-ledger-all-63-residual-rows)
 Implementation baseline: `d8cceea6b71e6ebe76ee0aaabcf3f95c76c665d0`
 Authoritative facts: [inventory.yaml](../../testdata/ddl-inventory/inventory.yaml)
@@ -1031,10 +1031,10 @@ new default behavior is approved per family before implementation.
 | F05 | MySQL/TiDB ALTER options/online DDL | 3 | T15 | Bounded ALTER option and INSTANT table premises delivered at `07f4aca5`. |
 | F06 | TiDB recovery/flashback | 1 | T16 | Exact TiDB 8.5 recovery boundaries verified and delivered at `0b485f88`. |
 | F07 | PostgreSQL schema/collation | 2 | T35 | Qualified schema creation and collation checks delivered at `3eba78f6`. Embedded schema elements and wider provider and execution facts remain open. |
-| F08 | PostgreSQL CREATE TABLE | 6 | T36 | Qualified declaration checks delivered at `10354d2b` alongside D2. The exact dimension review lists remaining catalog, parser and execution premises. |
-| F09 | PostgreSQL ALTER TABLE | 5 | T37 | D2–D47 bounded ALTER checks delivered; authored and normalized dimensions remain open where catalog or expression facts are incomplete |
-| F10 | PostgreSQL DROP/TRUNCATE | 2 | T38 | Qualified target and RESTRICT dependency slice delivered at `b5cf88ce`. Wider boundaries remain in the dimension review. |
-| F11 | PostgreSQL indexes/operator families | 4 | T39 | Qualified index and operator-family checks delivered at `47cf3020`. Wider key expressions, predicates and method-specific members remain open. |
+| F08 | PostgreSQL CREATE TABLE | 6 | T36 | Qualified declaration checks integrated at `d33ccb97` and recorded at `c4a7fe9a`. All 37 PostgreSQL 17 dimensions bind exact passing cases; catalog, parser and execution premises remain in the dimension review. |
+| F09 | PostgreSQL ALTER TABLE | 5 | T37 | Bounded ALTER checks through D55 integrated at `a5b7cfef` and recorded at `f97e3202`. All 40 PostgreSQL 17 dimensions bind exact passing cases; three newer constraint grammar forms keep their parser boundary. |
+| F10 | PostgreSQL DROP/TRUNCATE | 2 | T38 | Qualified target, RESTRICT and counted CASCADE behavior integrated at `970a4688` and recorded at `6e2a5d14`. Wider dependency classes, runtime effects and session binding remain in the dimension review. |
+| F11 | PostgreSQL indexes/operator families | 4 | T39 | Qualified index, operator-class and attachment checks integrated at `19a440de` and recorded at `fe5ec133`. Wider key expressions, predicates and method-specific members remain open. |
 | F12 | PostgreSQL views/materialized views | 5 | T40 | Qualified lifecycle, options, refresh and bounded view output and dependency checks delivered through `919f1d17`. Remaining premises below. |
 | F13 | PostgreSQL types/operators | 3 | T41 | Qualified declaration checks delivered at `fd6b2792`. The exact dimension review records remaining catalog and execution premises. |
 | F14 | PostgreSQL row-security policy | 1 | T42 | Qualified policy target, role and clause checks delivered at `9308fb4c`. General predicate and effective access facts remain open. |
@@ -2432,6 +2432,27 @@ Receipts: `/private/tmp/ds-r2-opclass.CUubqR/f09-partition-replica-shape-3cdcc87
 [Pages](https://github.com/Fanduzi/DeltaScope/runs/141028876487) passed at
 `3cdcc879`. Golden results belong to the implementation SHA, not this
 ledger-only entry. F09 remains open.
+
+## Program closeout for the 19 planned families
+
+The queue in the [2026-11-16 family plan](2026-11-16-next-rule-family-scope.md#family-ledger-all-63-residual-rows) names 19 families covering 63 inventory rows. At fixed baseline `d8cceea6` those rows declare 255 authored subactions and 203 normalized records; the per-row name union is 258 because three security-bearing MySQL routine rows carry an extra normalized `sql-security` name. Across the four version anchors this ledger binds 379 version cells.
+
+Final accounting at implementation `a5b7cfef` re-derives that denominator from the plan table, the baseline inventory and the final matrix, then resolves every cell's evidence selectors against the `TASK=all` receipt of the same SHA:
+
+- 19 families, 63 rows, 255 authored subactions, 203 normalized records, 379 version cells.
+- 370 cells select at least one exact passing case at that SHA. The remaining 9 cells rest on independent evidence instead: the three MySQL procedure `DETERMINISTIC` declaration cells, and the six MySQL `ORDER BY`, `CONVERT TO CHARACTER SET` and `FORCE` cells whose probe and corpus records cover both tested versions.
+- 0 unbound cells, 0 literal-selector mismatches, 0 structural gaps against the plan table or the inventory.
+- 50 canonical tasks, 5,262 cases and 126,147 assertions at that SHA, all passing.
+- The 301-row inventory classifies 163 `semantically_checked`, 63 `mixed_coverage` (the 18 baseline `generic_notice` rows are reclassified here), 41 `explicit_unsupported`, 11 `vendor_not_supported`, 8 `parser_unsupported` and 15 `parse_only`.
+
+Every authored dimension reached one of the four ledger conclusions. What stays is recorded, not claimed:
+
+- Catalog, expression, data, permission, dependency-closure and runtime-effect premises remain evidence gaps where the dimension review names them; each row states the exact missing fact.
+- Parser boundaries stay unsupported rather than inferred: five TiDB trigger/event statements, the bare TiDB `FLASHBACK CLUSTER` form, the three newer PostgreSQL `ALTER CONSTRAINT` spellings, and the empty PostgreSQL `RANGE` type.
+- `boundary-accepted` describes a characterized limit. It never means supported behavior, and no adjacent version or generic rule was used to upgrade one.
+- The external dependency is unchanged. `pganalyze/pg_query_go` publishes no v7 module or tag (`v6.2.5` is newest, the v7 proxy path returns `404`), the repository keeps `v6.2.2`, and issue #149 stays open. Promoting a parser candidate needs a published binding plus approval of that version anchor.
+
+This closeout changes no rule, policy default, parser, corpus, manifest or inventory classification. It records the delivered state and the residual boundaries.
 
 ## Evidence required for each dimension review
 
