@@ -1,0 +1,14 @@
+name: index_opclass_no_parameters
+dialect: postgresql
+category: ddl
+metadata:
+  schema: app
+  instance: {version: PostgreSQL 17.7}
+  pg_index_opclasses:
+    - {schema: app, name: t, column: n, method: btree, opclass_schema: pg_catalog, opclass: int4_ops, exists: true, input_compatibility: compatible, has_parameters: true, index_name: probe, destination_status: vacant, parameter_support: absent}
+expect:
+  parse_ok: true
+  statements: {count: 1}
+  unsupported: {count: 0}
+  findings:
+    include: [ddl.pg.create_index.opclass.valid]

@@ -12747,7 +12747,17 @@
                 "file:testdata/ddl-golden/T39.json#pg-index-opclass-input-domain",
                 "file:testdata/ddl-golden/T39.json#pg-index-opclass-input-polymorphic",
                 "file:testdata/ddl-golden/T39.json#pg-index-opclass-input-stale",
-                "file:testdata/sql-corpus/postgresql/ddl/findings/index_opclass_input_type.expected.yaml#ddl.pg.create_index.opclass.valid"
+                "file:testdata/sql-corpus/postgresql/ddl/findings/index_opclass_input_type.expected.yaml#ddl.pg.create_index.opclass.valid",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-params-btree-absent",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-params-brin-vacant-guard",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-params-occupied-guard",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-params-quoted-vacant",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-params-occupied-unguarded",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-params-absent-class-guard",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-params-input-mismatch-guard",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-params-callback-present",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-params-anonymous",
+                "file:testdata/sql-corpus/postgresql/ddl/findings/index_opclass_no_parameters.expected.yaml#ddl.pg.create_index.opclass.valid"
               ]
             }
           ]

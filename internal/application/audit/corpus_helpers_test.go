@@ -705,14 +705,17 @@ func (p *corpusFixtureMetadataProvider) ResolveObject(_ context.Context, _ spec.
 	}
 	if request.Type == "pg_index_opclass" {
 		for _, seed := range p.pgIndexOpclasses {
-			if seed.Schema == request.Schema && seed.Name == request.Name && seed.Column == request.Qualifiers["column"] && seed.Method == request.Qualifiers["method"] && seed.OpclassSchema == request.Qualifiers["opclass_schema"] && seed.Opclass == request.Qualifiers["opclass"] {
+			if seed.Schema == request.Schema && seed.Name == request.Name && seed.Column == request.Qualifiers["column"] && seed.Method == request.Qualifiers["method"] && seed.OpclassSchema == request.Qualifiers["opclass_schema"] && seed.Opclass == request.Qualifiers["opclass"] && seed.HasParameters == (request.Qualifiers["has_parameters"] == "true") && seed.IndexName == request.Qualifiers["index_name"] && seed.IfNotExists == (request.Qualifiers["if_not_exists"] == "true") {
 				return &spec.ObjectSnapshot{PGIndexOpclass: &spec.PGIndexOpclassState{
 					Target: spec.PGIndexOpclassTarget{
 						Table:  spec.PGDestructiveTableTarget{Table: spec.Table{Schema: seed.Schema, Name: seed.Name}},
 						Column: seed.Column, Method: seed.Method, Schema: seed.OpclassSchema, Name: seed.Opclass,
+						HasParameters: seed.HasParameters, IndexName: seed.IndexName, IfNotExists: seed.IfNotExists,
 					},
 					Exists:             seed.Exists,
 					InputCompatibility: seed.InputCompatibility,
+					DestinationStatus:  seed.DestinationStatus,
+					ParameterSupport:   seed.ParameterSupport,
 				}}, nil
 			}
 		}

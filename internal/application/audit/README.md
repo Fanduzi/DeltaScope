@@ -136,7 +136,7 @@ Application orchestration for parsing and, later, evaluating SQL audit requests.
 | postgresql_check_qualified_metadata.go | Binds current PostgreSQL database and fallback evidence to scoped CHECK references. |
 | postgresql_collation_refresh_metadata.go | Binds fresh collation refresh target facts. |
 | postgresql_index_include_metadata.go | Binds fresh qualified CREATE INDEX INCLUDE relation, method and column facts. |
-| postgresql_index_opclass_metadata.go | Binds fresh-proof-only PostgreSQL 17 CREATE INDEX operator-class membership and bounded input compatibility without projecting earlier DDL. |
+| postgresql_index_opclass_metadata.go | Binds fresh-proof-only PostgreSQL 17 CREATE INDEX operator-class membership, bounded input compatibility, and parameter premises without projecting earlier DDL. |
 | postgresql_index_destination_metadata.go | Binds observed source and destination facts to a qualified PostgreSQL index change. |
 | postgresql_index_options_metadata.go | Binds index kind and access method to the exact qualified storage target. |
 | postgresql_index_attachment_metadata.go | Binds fresh PostgreSQL index attach facts to both exact authored names. |

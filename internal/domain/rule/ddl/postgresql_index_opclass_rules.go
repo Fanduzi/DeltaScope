@@ -38,12 +38,24 @@ func assessPGIndexOpclass(s spec.Statement) (reason, fact string) {
 	}
 	switch state.InputCompatibility {
 	case "compatible":
-		return "", ""
 	case "incompatible":
 		return "index_opclass_input_type_mismatch", ""
 	default:
 		return "", "index.opclass_input_type"
 	}
+	if !target.HasParameters {
+		return "", ""
+	}
+	if state.DestinationStatus == "occupied" && target.IfNotExists {
+		return "", ""
+	}
+	if state.DestinationStatus != "vacant" {
+		return "", "index.opclass_parameter_destination"
+	}
+	if state.ParameterSupport == "absent" {
+		return "index_opclass_parameters_unsupported", ""
+	}
+	return "", "index.opclass_parameters"
 }
 
 func (r pgIndexOpclassRule) Evaluate(ctx context.Context, s spec.Statement) ([]rule.Finding, error) {
@@ -60,6 +72,8 @@ func (r pgIndexOpclassRule) Evaluate(ctx context.Context, s spec.Statement) ([]r
 		message = "The PostgreSQL index operator class does not exist for the selected access method"
 	case "index_opclass_input_type_mismatch":
 		message = "The PostgreSQL index operator class does not accept the index column type"
+	case "index_opclass_parameters_unsupported":
+		message = "The PostgreSQL index operator class does not accept key parameters"
 	default:
 		return nil, nil
 	}
