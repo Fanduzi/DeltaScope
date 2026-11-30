@@ -3638,6 +3638,1325 @@
  ],
  "metadata_cases": [
    {
+     "id": "pg-index-opclass-params-btree-absent",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2opcp_btree_absent"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2opcp_btree_absent CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_btree_absent'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX probe ON r2opcp_btree_absent.t USING btree (i pg_catalog.int4_ops(fillfactor=80))",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_btree_absent'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2opcp_btree_absent",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed integer key and optional same-name table",
+         "sql": "CREATE TABLE r2opcp_btree_absent.t(i integer); INSERT INTO r2opcp_btree_absent.t VALUES(17)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "metadata": {
+             "reason_code": "index_opclass_parameters_unsupported"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "HasParameters",
+         "ParameterSupport",
+         "DestinationStatus",
+         "amprocnum",
+         "amprocfamily",
+         "attoptions"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit created no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_btree_absent.t'::pg_catalog.regclass",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX probe ON r2opcp_btree_absent.t USING btree (i pg_catalog.int4_ops(fillfactor=80))",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  22023:",
+           "has no options"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native execution left no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_btree_absent.t'::pg_catalog.regclass",
+         "expect": "0"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2opcp_btree_absent CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_btree_absent'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-params-brin-vacant-guard",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2opcp_brin_vacant_guard"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2opcp_brin_vacant_guard CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_brin_vacant_guard'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX IF NOT EXISTS probe ON r2opcp_brin_vacant_guard.t USING brin (i pg_catalog.int4_minmax_ops(values_per_range=32))",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_brin_vacant_guard'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2opcp_brin_vacant_guard",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed integer key and optional same-name table",
+         "sql": "CREATE TABLE r2opcp_brin_vacant_guard.t(i integer); INSERT INTO r2opcp_brin_vacant_guard.t VALUES(17)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "metadata": {
+             "reason_code": "index_opclass_parameters_unsupported"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "HasParameters",
+         "ParameterSupport",
+         "DestinationStatus",
+         "amprocnum",
+         "amprocfamily",
+         "attoptions"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit created no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_brin_vacant_guard.t'::pg_catalog.regclass",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX IF NOT EXISTS probe ON r2opcp_brin_vacant_guard.t USING brin (i pg_catalog.int4_minmax_ops(values_per_range=32))",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  22023:",
+           "has no options"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native execution left no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_brin_vacant_guard.t'::pg_catalog.regclass",
+         "expect": "0"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2opcp_brin_vacant_guard CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_brin_vacant_guard'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-params-occupied-guard",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2opcp_occupied_guard"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2opcp_occupied_guard CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_occupied_guard'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX IF NOT EXISTS probe ON r2opcp_occupied_guard.t USING btree (i pg_catalog.int4_ops(fillfactor=80))",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_occupied_guard'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2opcp_occupied_guard",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed integer key and optional same-name table",
+         "sql": "CREATE TABLE r2opcp_occupied_guard.t(i integer); INSERT INTO r2opcp_occupied_guard.t VALUES(17); CREATE TABLE r2opcp_occupied_guard.probe(other text)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "pass",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "HasParameters",
+         "ParameterSupport",
+         "DestinationStatus",
+         "amprocnum",
+         "amprocfamily",
+         "attoptions"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit created no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_occupied_guard.t'::pg_catalog.regclass",
+         "expect": "0"
+       },
+       {
+         "assert": "same-name table unchanged",
+         "sql": "SELECT relkind FROM pg_catalog.pg_class WHERE oid='r2opcp_occupied_guard.probe'::pg_catalog.regclass",
+         "expect": "r"
+       }
+     ],
+     "execute": [
+       {
+         "name": "native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX IF NOT EXISTS probe ON r2opcp_occupied_guard.t USING btree (i pg_catalog.int4_ops(fillfactor=80))",
+         "via": "stdin",
+         "expect_rc": 0,
+         "stderr_contains": [
+           "NOTICE:  42P07:",
+           "already exists, skipping"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native execution left no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_occupied_guard.t'::pg_catalog.regclass",
+         "expect": "0"
+       },
+       {
+         "assert": "same-name table unchanged",
+         "sql": "SELECT relkind FROM pg_catalog.pg_class WHERE oid='r2opcp_occupied_guard.probe'::pg_catalog.regclass",
+         "expect": "r"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2opcp_occupied_guard CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_occupied_guard'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-params-quoted-vacant",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2opcp_quoted_vacant"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2opcp_quoted_vacant CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_quoted_vacant'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX IF NOT EXISTS \"Probe\" ON r2opcp_quoted_vacant.t USING btree (i pg_catalog.int4_ops(fillfactor=80))",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_quoted_vacant'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2opcp_quoted_vacant",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed integer key and optional same-name table",
+         "sql": "CREATE TABLE r2opcp_quoted_vacant.t(i integer); INSERT INTO r2opcp_quoted_vacant.t VALUES(17); CREATE TABLE r2opcp_quoted_vacant.probe(other text)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "metadata": {
+             "reason_code": "index_opclass_parameters_unsupported"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "HasParameters",
+         "ParameterSupport",
+         "DestinationStatus",
+         "amprocnum",
+         "amprocfamily",
+         "attoptions"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit created no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_quoted_vacant.t'::pg_catalog.regclass",
+         "expect": "0"
+       },
+       {
+         "assert": "same-name table unchanged",
+         "sql": "SELECT relkind FROM pg_catalog.pg_class WHERE oid='r2opcp_quoted_vacant.probe'::pg_catalog.regclass",
+         "expect": "r"
+       }
+     ],
+     "execute": [
+       {
+         "name": "native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX IF NOT EXISTS \"Probe\" ON r2opcp_quoted_vacant.t USING btree (i pg_catalog.int4_ops(fillfactor=80))",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  22023:",
+           "has no options"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native execution left no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_quoted_vacant.t'::pg_catalog.regclass",
+         "expect": "0"
+       },
+       {
+         "assert": "same-name table unchanged",
+         "sql": "SELECT relkind FROM pg_catalog.pg_class WHERE oid='r2opcp_quoted_vacant.probe'::pg_catalog.regclass",
+         "expect": "r"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2opcp_quoted_vacant CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_quoted_vacant'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-params-occupied-unguarded",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2opcp_occupied_unguarded"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2opcp_occupied_unguarded CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_occupied_unguarded'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX probe ON r2opcp_occupied_unguarded.t USING btree (i pg_catalog.int4_ops(fillfactor=80))",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_occupied_unguarded'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2opcp_occupied_unguarded",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed integer key and optional same-name table",
+         "sql": "CREATE TABLE r2opcp_occupied_unguarded.t(i integer); INSERT INTO r2opcp_occupied_unguarded.t VALUES(17); CREATE TABLE r2opcp_occupied_unguarded.probe(other text)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "review",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "unverified",
+       "statement_coverage": [
+         "unverified"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 1,
+       "evidence_gap_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "reason_code": "unproven_pg_index_opclass",
+           "required_facts": [
+             "index.opclass_parameter_destination"
+           ]
+         }
+       ],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "HasParameters",
+         "ParameterSupport",
+         "DestinationStatus",
+         "amprocnum",
+         "amprocfamily",
+         "attoptions"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit created no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_occupied_unguarded.t'::pg_catalog.regclass",
+         "expect": "0"
+       },
+       {
+         "assert": "same-name table unchanged",
+         "sql": "SELECT relkind FROM pg_catalog.pg_class WHERE oid='r2opcp_occupied_unguarded.probe'::pg_catalog.regclass",
+         "expect": "r"
+       }
+     ],
+     "execute": [
+       {
+         "name": "native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX probe ON r2opcp_occupied_unguarded.t USING btree (i pg_catalog.int4_ops(fillfactor=80))",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  42P07:"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native execution left no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_occupied_unguarded.t'::pg_catalog.regclass",
+         "expect": "0"
+       },
+       {
+         "assert": "same-name table unchanged",
+         "sql": "SELECT relkind FROM pg_catalog.pg_class WHERE oid='r2opcp_occupied_unguarded.probe'::pg_catalog.regclass",
+         "expect": "r"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2opcp_occupied_unguarded CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_occupied_unguarded'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-params-absent-class-guard",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2opcp_absent_class_guard"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2opcp_absent_class_guard CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_absent_class_guard'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX IF NOT EXISTS probe ON r2opcp_absent_class_guard.t USING brin (i pg_catalog.r2_nonexistent_ops(values_per_range=32))",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_absent_class_guard'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2opcp_absent_class_guard",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed integer key and optional same-name table",
+         "sql": "CREATE TABLE r2opcp_absent_class_guard.t(i integer); INSERT INTO r2opcp_absent_class_guard.t VALUES(17); CREATE TABLE r2opcp_absent_class_guard.probe(other text)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "metadata": {
+             "reason_code": "index_opclass_absent"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "HasParameters",
+         "ParameterSupport",
+         "DestinationStatus",
+         "amprocnum",
+         "amprocfamily",
+         "attoptions"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit created no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_absent_class_guard.t'::pg_catalog.regclass",
+         "expect": "0"
+       },
+       {
+         "assert": "same-name table unchanged",
+         "sql": "SELECT relkind FROM pg_catalog.pg_class WHERE oid='r2opcp_absent_class_guard.probe'::pg_catalog.regclass",
+         "expect": "r"
+       }
+     ],
+     "execute": [
+       {
+         "name": "native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX IF NOT EXISTS probe ON r2opcp_absent_class_guard.t USING brin (i pg_catalog.r2_nonexistent_ops(values_per_range=32))",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  42704:"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native execution left no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_absent_class_guard.t'::pg_catalog.regclass",
+         "expect": "0"
+       },
+       {
+         "assert": "same-name table unchanged",
+         "sql": "SELECT relkind FROM pg_catalog.pg_class WHERE oid='r2opcp_absent_class_guard.probe'::pg_catalog.regclass",
+         "expect": "r"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2opcp_absent_class_guard CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_absent_class_guard'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-params-input-mismatch-guard",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2opcp_input_mismatch_guard"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2opcp_input_mismatch_guard CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_input_mismatch_guard'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX IF NOT EXISTS probe ON r2opcp_input_mismatch_guard.t USING btree (i pg_catalog.text_pattern_ops(fillfactor=80))",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_input_mismatch_guard'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2opcp_input_mismatch_guard",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed integer key and optional same-name table",
+         "sql": "CREATE TABLE r2opcp_input_mismatch_guard.t(i integer); INSERT INTO r2opcp_input_mismatch_guard.t VALUES(17); CREATE TABLE r2opcp_input_mismatch_guard.probe(other text)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "metadata": {
+             "reason_code": "index_opclass_input_type_mismatch"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "HasParameters",
+         "ParameterSupport",
+         "DestinationStatus",
+         "amprocnum",
+         "amprocfamily",
+         "attoptions"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit created no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_input_mismatch_guard.t'::pg_catalog.regclass",
+         "expect": "0"
+       },
+       {
+         "assert": "same-name table unchanged",
+         "sql": "SELECT relkind FROM pg_catalog.pg_class WHERE oid='r2opcp_input_mismatch_guard.probe'::pg_catalog.regclass",
+         "expect": "r"
+       }
+     ],
+     "execute": [
+       {
+         "name": "native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX IF NOT EXISTS probe ON r2opcp_input_mismatch_guard.t USING btree (i pg_catalog.text_pattern_ops(fillfactor=80))",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  42804:"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native execution left no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_input_mismatch_guard.t'::pg_catalog.regclass",
+         "expect": "0"
+       },
+       {
+         "assert": "same-name table unchanged",
+         "sql": "SELECT relkind FROM pg_catalog.pg_class WHERE oid='r2opcp_input_mismatch_guard.probe'::pg_catalog.regclass",
+         "expect": "r"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2opcp_input_mismatch_guard CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_input_mismatch_guard'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-params-callback-present",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2opcp_callback_present"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2opcp_callback_present CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_callback_present'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX probe ON r2opcp_callback_present.t USING brin (i pg_catalog.int4_minmax_multi_ops(values_per_range=32))",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_callback_present'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2opcp_callback_present",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed integer key and optional same-name table",
+         "sql": "CREATE TABLE r2opcp_callback_present.t(i integer); INSERT INTO r2opcp_callback_present.t VALUES(17)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "review",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "unverified",
+       "statement_coverage": [
+         "unverified"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 1,
+       "evidence_gap_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "reason_code": "unproven_pg_index_opclass",
+           "required_facts": [
+             "index.opclass_parameters"
+           ]
+         }
+       ],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "HasParameters",
+         "ParameterSupport",
+         "DestinationStatus",
+         "amprocnum",
+         "amprocfamily",
+         "attoptions"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit created no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_callback_present.t'::pg_catalog.regclass",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX probe ON r2opcp_callback_present.t USING brin (i pg_catalog.int4_minmax_multi_ops(values_per_range=32))",
+         "via": "stdin",
+         "expect_rc": 0
+       }
+     ],
+     "structure": [
+       {
+         "assert": "installed key has exact attoptions",
+         "sql": "SELECT attoptions::text FROM pg_catalog.pg_attribute WHERE attrelid='r2opcp_callback_present.probe'::pg_catalog.regclass AND attnum=1",
+         "expect": "{values_per_range=32}"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2opcp_callback_present CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_callback_present'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-params-anonymous",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2opcp_anonymous"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2opcp_anonymous CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_anonymous'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX ON r2opcp_anonymous.t USING btree (i pg_catalog.int4_ops(fillfactor=80))",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_anonymous'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2opcp_anonymous",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed integer key and optional same-name table",
+         "sql": "CREATE TABLE r2opcp_anonymous.t(i integer); INSERT INTO r2opcp_anonymous.t VALUES(17)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "review",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "unverified",
+       "statement_coverage": [
+         "unverified"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 1,
+       "evidence_gap_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "reason_code": "unproven_pg_index_opclass",
+           "required_facts": [
+             "index.opclass_parameter_destination"
+           ]
+         }
+       ],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "HasParameters",
+         "ParameterSupport",
+         "DestinationStatus",
+         "amprocnum",
+         "amprocfamily",
+         "attoptions"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit created no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_anonymous.t'::pg_catalog.regclass",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX ON r2opcp_anonymous.t USING btree (i pg_catalog.int4_ops(fillfactor=80))",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  22023:",
+           "has no options"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native execution left no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indrelid='r2opcp_anonymous.t'::pg_catalog.regclass",
+         "expect": "0"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2opcp_anonymous CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opcp_anonymous'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
      "id": "pg-index-opclass-input-binary-cast",
      "anchor": "postgres17",
      "dialect": "postgresql",
@@ -20826,6 +22145,15 @@
   }
  ],
  "required_case_ids": [
+  "T39.meta.pg-index-opclass-params-btree-absent",
+  "T39.meta.pg-index-opclass-params-brin-vacant-guard",
+  "T39.meta.pg-index-opclass-params-occupied-guard",
+  "T39.meta.pg-index-opclass-params-quoted-vacant",
+  "T39.meta.pg-index-opclass-params-occupied-unguarded",
+  "T39.meta.pg-index-opclass-params-absent-class-guard",
+  "T39.meta.pg-index-opclass-params-input-mismatch-guard",
+  "T39.meta.pg-index-opclass-params-callback-present",
+  "T39.meta.pg-index-opclass-params-anonymous",
   "T39.meta.pg-index-opclass-input-binary-cast",
   "T39.meta.pg-index-opclass-input-function-cast",
   "T39.meta.pg-index-opclass-input-guard",

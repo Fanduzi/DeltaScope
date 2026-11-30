@@ -1170,7 +1170,7 @@ These rules guard selected PostgreSQL ALTER object operations for schema, index,
 | `ddl.pg.alter_schema.owner.notice` | `ALTER SCHEMA ... OWNER TO` changes the schema owner — informational notice | notice | No |
 | `ddl.pg.alter_index.rename.notice` | `ALTER INDEX ... RENAME TO` changes the index name — informational notice | notice | No |
 | `ddl.pg.create_index.include.valid` | Checks qualified PostgreSQL 17 index INCLUDE targets, method support and exact included columns. | blocker | Yes |
-| `ddl.pg.create_index.opclass.valid` | Checks PostgreSQL 17 qualified operator-class membership and bounded plain index-key input compatibility. | blocker | Yes |
+| `ddl.pg.create_index.opclass.valid` | Checks PostgreSQL 17 qualified operator-class membership, bounded plain index-key input compatibility, and proven lack of key-parameter support. | blocker | Yes |
 | `ddl.pg.alter_index.destination.valid` | Checks qualified PostgreSQL 17 ALTER INDEX rename and tablespace destinations. | blocker | Yes |
 | `ddl.pg.alter_index.options.valid` | Checks exact PostgreSQL 17 ALTER INDEX SET/RESET targets, integer fillfactor and B-tree deduplicate_items. | blocker | Yes |
 | `ddl.pg.alter_index.attach_partition.valid` | Checks qualified PostgreSQL 17 index partition attachment identities and direct parent relationships. | blocker | Yes |

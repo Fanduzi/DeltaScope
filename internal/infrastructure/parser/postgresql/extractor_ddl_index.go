@@ -49,17 +49,31 @@ func extractIndexStmt(statement spec.Statement, stmt *pg_query.IndexStmt) spec.S
 		},
 	}
 	if table := statement.DDL.Table; table != nil && !stmt.GetConcurrent() && len(stmt.GetIndexParams()) == 1 {
-		if key := stmt.GetIndexParams()[0].GetIndexElem(); key != nil && key.GetName() != "" && key.GetExpr() == nil && len(key.GetOpclassopts()) == 0 {
-			if names := key.GetOpclass(); len(names) == 2 {
-				statement.DDL.PGIndexOpclass = &spec.PGIndexOpclassTarget{
+		if key := stmt.GetIndexParams()[0].GetIndexElem(); key != nil && key.GetName() != "" && key.GetExpr() == nil {
+			hasParameters := len(key.GetOpclassopts()) != 0
+			if names := key.GetOpclass(); len(names) == 2 && (!hasParameters || pgPlainIndexParameterShape(stmt, key)) {
+				target := &spec.PGIndexOpclassTarget{
 					Table:  spec.PGDestructiveTableTarget{Table: *table, CatalogQualified: stmt.GetRelation().GetCatalogname() != ""},
 					Column: key.GetName(), Method: accessMethod,
 					Schema: stringNodeValue(names[0]), Name: stringNodeValue(names[1]),
 				}
+				if hasParameters {
+					target.HasParameters = true
+					target.IndexName = stmt.GetIdxname()
+					target.IfNotExists = stmt.GetIfNotExists()
+				}
+				statement.DDL.PGIndexOpclass = target
 			}
 		}
 	}
 	return statement
+}
+
+func pgPlainIndexParameterShape(stmt *pg_query.IndexStmt, key *pg_query.IndexElem) bool {
+	return !stmt.GetUnique() && !stmt.GetNullsNotDistinct() && len(stmt.GetIndexIncludingParams()) == 0 &&
+		stmt.GetWhereClause() == nil && len(stmt.GetOptions()) == 0 && stmt.GetTableSpace() == "" &&
+		len(key.GetCollation()) == 0 && key.GetOrdering() == pg_query.SortByDir_SORTBY_DEFAULT &&
+		key.GetNullsOrdering() == pg_query.SortByNulls_SORTBY_NULLS_DEFAULT
 }
 
 func extractRefreshMatViewStmt(statement spec.Statement, stmt *pg_query.RefreshMatViewStmt) spec.Statement {

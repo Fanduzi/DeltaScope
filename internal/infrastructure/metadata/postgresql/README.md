@@ -68,7 +68,7 @@ comparisons for the member and scope binding.
 | grant.go | Reads PostgreSQL object, column and role identities for privilege declarations. |
 | collation_refresh.go | Observes the exact qualified collation for the database encoding and keeps provider versions private. |
 | index_include.go | Observes the qualified relation kind, column directories and bounded access-method identity. |
-| index_opclass.go | One snapshot observes exact PostgreSQL 17 index operator-class membership and opcintype compatibility through a directed implicit binary cast for a qualified plain key on a persistent ordinary table. |
+| index_opclass.go | One snapshot observes exact PostgreSQL 17 index operator-class membership, opcintype compatibility through a directed implicit binary cast, destination-name occupancy, and built-in btree/brin slot-5 support presence for a qualified plain key on a persistent ordinary table. |
 | index_destination.go | Observes PostgreSQL index rename occupancy and tablespace destinations. |
 | index_options.go | Observes exact PostgreSQL index kind and built-in B-tree or hash method. |
 | index_attachment.go | Observes PostgreSQL index kinds, attachment occupancy and direct table partition membership. |

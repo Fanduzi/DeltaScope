@@ -293,6 +293,11 @@ type corpusPGIndexOpclass struct {
 	Opclass            string `yaml:"opclass"`
 	Exists             bool   `yaml:"exists"`
 	InputCompatibility string `yaml:"input_compatibility"`
+	HasParameters      bool   `yaml:"has_parameters"`
+	IndexName          string `yaml:"index_name"`
+	IfNotExists        bool   `yaml:"if_not_exists"`
+	DestinationStatus  string `yaml:"destination_status"`
+	ParameterSupport   string `yaml:"parameter_support"`
 }
 
 type corpusPGIndexOptions struct {
