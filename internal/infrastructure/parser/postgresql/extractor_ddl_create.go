@@ -4,6 +4,7 @@ package postgresql
 
 import (
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -18,6 +19,10 @@ func extractCreateStmt(statement spec.Statement, stmt *pg_query.CreateStmt) spec
 	if stmt.GetPartspec() != nil || stmt.GetPartbound() != nil {
 		if decl := pgCreateDefaultPartition(stmt); decl != nil {
 			statement.DDL = &spec.DDL{Operation: spec.DDLOperationCreateDefaultPartition, Table: &decl.Target.Table, PGCreateDefaultPartition: decl}
+			return statement
+		}
+		if ddl := pgCreateRangeKeys(stmt); ddl != nil {
+			statement.DDL = ddl
 			return statement
 		}
 		return unsupportedStatement(statement, "partitioning", "postgresql partitioning features are unsupported in v1")
@@ -162,6 +167,58 @@ func pgCreateDefaultPartition(stmt *pg_query.CreateStmt) *spec.PGCreateDefaultPa
 		return nil
 	}
 	return decl
+}
+
+func pgCreateRangeKeys(stmt *pg_query.CreateStmt) *spec.DDL {
+	part, rel := stmt.GetPartspec(), stmt.GetRelation()
+	if part.GetStrategy() != pg_query.PartitionStrategy_PARTITION_STRATEGY_RANGE || stmt.GetPartbound() != nil ||
+		rel.GetRelpersistence() != "p" || len(stmt.GetInhRelations()) != 0 || stmt.GetOfTypename() != nil ||
+		len(stmt.GetConstraints()) != 0 || len(stmt.GetOptions()) != 0 || stmt.GetTablespacename() != "" ||
+		stmt.GetAccessMethod() != "" || stmt.GetOncommit() != pg_query.OnCommitAction_ONCOMMIT_NOOP {
+		return nil
+	}
+	target := spec.PGDestructiveTableTarget{
+		Table: spec.Table{Schema: rel.GetSchemaname(), Name: rel.GetRelname()}, CatalogQualified: rel.GetCatalogname() != "",
+	}
+	if !target.Qualified() || target.Table.Schema == "pg_toast_temp" || len(part.GetPartParams()) == 0 {
+		return nil
+	}
+	ddl := &spec.DDL{Operation: spec.DDLOperationCreatePartitionedTable, Table: &target.Table}
+	for _, item := range stmt.GetTableElts() {
+		if column := item.GetColumnDef(); column != nil {
+			if len(column.GetConstraints()) != 0 || column.GetCollClause() != nil || column.GetCompression() != "" || column.GetStorageName() != "" {
+				return nil
+			}
+			ddl.Columns = append(ddl.Columns, columnFromDef(column))
+			continue
+		}
+		constraint := item.GetConstraint()
+		if constraint == nil || (constraint.GetContype() != pg_query.ConstrType_CONSTR_PRIMARY && constraint.GetContype() != pg_query.ConstrType_CONSTR_UNIQUE) ||
+			constraint.GetIndexname() != "" || constraint.GetDeferrable() || constraint.GetInitdeferred() ||
+			len(constraint.GetOptions()) != 0 || constraint.GetIndexspace() != "" || constraint.GetAccessMethod() != "" {
+			return nil
+		}
+		members := stringValuesFromNodes(constraint.GetKeys())
+		if len(members) == 0 || len(members) != len(constraint.GetKeys()) {
+			return nil
+		}
+		retainPGCreateKey(ddl, constraint, members)
+	}
+	keys := ddl.PGCreateKeys
+	if keys == nil {
+		return nil
+	}
+	for _, item := range part.GetPartParams() {
+		elem := item.GetPartitionElem()
+		name := elem.GetName()
+		if name == "" || elem.GetExpr() != nil || len(elem.GetCollation()) != 0 || len(elem.GetOpclass()) != 0 ||
+			spec.PGSystemColumnName(name) || !slices.ContainsFunc(ddl.Columns, func(c spec.Column) bool { return c.Name == name }) {
+			return nil
+		}
+		keys.PartitionKeys = append(keys.PartitionKeys, name)
+	}
+	keys.Target, keys.IfNotExists = target, stmt.GetIfNotExists()
+	return ddl
 }
 
 func extractViewStmt(statement spec.Statement, stmt *pg_query.ViewStmt) spec.Statement {

@@ -1764,6 +1764,45 @@
  },
  "cli_cases": [
    {
+     "id": "pg-range-key-offline",
+     "dialect": "postgresql",
+     "policy": "pg-create-keys",
+     "sql": "CREATE TABLE app.probe (a int, b int, PRIMARY KEY(a) INCLUDE(b)) PARTITION BY RANGE(b)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "review",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "unverified",
+       "statement_coverage": [
+         "unverified"
+       ],
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 1,
+       "evidence_gap_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.keys.valid",
+           "reason_code": "unproven_pg_create_keys",
+           "required_facts": [
+             "instance.version"
+           ]
+         }
+       ],
+       "serialized_not_contains": [
+         "PGCreateKeys",
+         "PartitionKeys"
+       ]
+     }
+   },
+   {
      "id": "pg-default-partition-offline",
      "dialect": "postgresql",
      "policy": "pg-create-default-partition",
@@ -4314,6 +4353,881 @@
   }
  ],
  "metadata_cases": [
+   {
+     "id": "pg-range-key-pk-include-only",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-keys",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2pk_pk_include_only"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2pk_pk_include_only CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_pk_include_only'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE TABLE r2pk_pk_include_only.probe (a int, b int, PRIMARY KEY(a) INCLUDE(b)) PARTITION BY RANGE(b)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_pk_include_only'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2pk_pk_include_only",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.keys.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.keys.valid",
+           "metadata": {
+             "reason_code": "create_keys_partition_column_missing"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGCreateKeys",
+         "PartitionKeys"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit leaves target unchanged",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2pk_pk_include_only.probe')",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native CREATE TABLE",
+         "sql": "\\set VERBOSITY verbose\nCREATE TABLE r2pk_pk_include_only.probe (a int, b int, PRIMARY KEY(a) INCLUDE(b)) PARTITION BY RANGE(b)",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  0A000:",
+           "must include all partitioning columns"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native reject leaves no relation",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2pk_pk_include_only.probe')",
+         "expect": "0"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2pk_pk_include_only CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_pk_include_only'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-range-key-nnd-include-only",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-keys",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2pk_nnd_include_only"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2pk_nnd_include_only CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_nnd_include_only'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE TABLE r2pk_nnd_include_only.probe (a int, b int, UNIQUE NULLS NOT DISTINCT(a) INCLUDE(b)) PARTITION BY RANGE(b)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_nnd_include_only'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2pk_nnd_include_only",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.keys.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.keys.valid",
+           "metadata": {
+             "reason_code": "create_keys_partition_column_missing"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGCreateKeys",
+         "PartitionKeys"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit leaves target unchanged",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2pk_nnd_include_only.probe')",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native CREATE TABLE",
+         "sql": "\\set VERBOSITY verbose\nCREATE TABLE r2pk_nnd_include_only.probe (a int, b int, UNIQUE NULLS NOT DISTINCT(a) INCLUDE(b)) PARTITION BY RANGE(b)",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  0A000:",
+           "must include all partitioning columns"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native reject leaves no relation",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2pk_nnd_include_only.probe')",
+         "expect": "0"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2pk_nnd_include_only CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_nnd_include_only'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-range-key-quoted-identity",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-keys",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2pk_quoted_identity"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2pk_quoted_identity CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_quoted_identity'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE TABLE r2pk_quoted_identity.probe (\"A\" int, a int, PRIMARY KEY(a)) PARTITION BY RANGE(\"A\")",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_quoted_identity'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2pk_quoted_identity",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.keys.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.keys.valid",
+           "metadata": {
+             "reason_code": "create_keys_partition_column_missing"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGCreateKeys",
+         "PartitionKeys"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit leaves target unchanged",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2pk_quoted_identity.probe')",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native CREATE TABLE",
+         "sql": "\\set VERBOSITY verbose\nCREATE TABLE r2pk_quoted_identity.probe (\"A\" int, a int, PRIMARY KEY(a)) PARTITION BY RANGE(\"A\")",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  0A000:",
+           "must include all partitioning columns"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native reject leaves no relation",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2pk_quoted_identity.probe')",
+         "expect": "0"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2pk_quoted_identity CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_quoted_identity'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-range-key-pk-reordered",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-keys",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2pk_pk_reordered"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2pk_pk_reordered CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_pk_reordered'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE TABLE r2pk_pk_reordered.probe (a int, b int, c int, PRIMARY KEY(b,a) INCLUDE(c)) PARTITION BY RANGE(a,b)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_pk_reordered'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2pk_pk_reordered",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "review",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "unverified",
+       "statement_coverage": [
+         "unverified"
+       ],
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 1,
+       "evidence_gap_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.keys.valid",
+           "reason_code": "unproven_pg_create_keys",
+           "required_facts": [
+             "create_table.partition_definition"
+           ]
+         }
+       ],
+       "serialized_not_contains": [
+         "PGCreateKeys",
+         "PartitionKeys"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit leaves target unchanged",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2pk_pk_reordered.probe')",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native CREATE TABLE",
+         "sql": "\\set VERBOSITY verbose\nCREATE TABLE r2pk_pk_reordered.probe (a int, b int, c int, PRIMARY KEY(b,a) INCLUDE(c)) PARTITION BY RANGE(a,b)",
+         "via": "stdin",
+         "expect_rc": 0
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native key count, INCLUDE count, and NULL policy",
+         "sql": "SELECT indnkeyatts||'|'||indnatts||'|'||indnullsnotdistinct::text FROM pg_catalog.pg_index WHERE indrelid=to_regclass('r2pk_pk_reordered.probe')",
+         "expect": "2|3|false"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2pk_pk_reordered CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_pk_reordered'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-range-key-nnd-covered",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-keys",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2pk_nnd_covered"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2pk_nnd_covered CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_nnd_covered'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE TABLE r2pk_nnd_covered.probe (a int, b int, UNIQUE NULLS NOT DISTINCT(a,b)) PARTITION BY RANGE(b)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_nnd_covered'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2pk_nnd_covered",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "review",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "unverified",
+       "statement_coverage": [
+         "unverified"
+       ],
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 1,
+       "evidence_gap_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.keys.valid",
+           "reason_code": "unproven_pg_create_keys",
+           "required_facts": [
+             "create_table.partition_definition"
+           ]
+         }
+       ],
+       "serialized_not_contains": [
+         "PGCreateKeys",
+         "PartitionKeys"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit leaves target unchanged",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2pk_nnd_covered.probe')",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native CREATE TABLE",
+         "sql": "\\set VERBOSITY verbose\nCREATE TABLE r2pk_nnd_covered.probe (a int, b int, UNIQUE NULLS NOT DISTINCT(a,b)) PARTITION BY RANGE(b)",
+         "via": "stdin",
+         "expect_rc": 0
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native key count, INCLUDE count, and NULL policy",
+         "sql": "SELECT indnkeyatts||'|'||indnatts||'|'||indnullsnotdistinct::text FROM pg_catalog.pg_index WHERE indrelid=to_regclass('r2pk_nnd_covered.probe')",
+         "expect": "2|2|true"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2pk_nnd_covered CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_nnd_covered'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-range-key-guard",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-keys",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2pk_guard"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2pk_guard CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_guard'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE TABLE IF NOT EXISTS r2pk_guard.probe (a int, b int, PRIMARY KEY(a) INCLUDE(b)) PARTITION BY RANGE(b)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_guard'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2pk_guard",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed existing ordinary relation",
+         "sql": "CREATE TABLE r2pk_guard.probe(untouched int)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "pass",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGCreateKeys",
+         "PartitionKeys"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit leaves target unchanged",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2pk_guard.probe')",
+         "expect": "1"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native CREATE TABLE",
+         "sql": "\\set VERBOSITY verbose\nCREATE TABLE IF NOT EXISTS r2pk_guard.probe (a int, b int, PRIMARY KEY(a) INCLUDE(b)) PARTITION BY RANGE(b)",
+         "via": "stdin",
+         "expect_rc": 0,
+         "stderr_contains": [
+           "NOTICE:  42P07:"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "guard left the old ordinary relation intact",
+         "sql": "SELECT relkind FROM pg_catalog.pg_class WHERE oid=to_regclass('r2pk_guard.probe')",
+         "expect": "r"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2pk_guard CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_guard'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-range-key-expression-boundary",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-keys",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2pk_expression_boundary"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2pk_expression_boundary CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_expression_boundary'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE TABLE r2pk_expression_boundary.probe (a int, b int, PRIMARY KEY(a,b)) PARTITION BY RANGE((a+b))",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_expression_boundary'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2pk_expression_boundary",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 1,
+       "verdict": "review",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 1,
+       "unsupported": 1,
+       "coverage": "incomplete",
+       "statement_coverage": [
+         "incomplete"
+       ],
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGCreateKeys",
+         "PartitionKeys"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit leaves target unchanged",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2pk_expression_boundary.probe')",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native CREATE TABLE",
+         "sql": "\\set VERBOSITY verbose\nCREATE TABLE r2pk_expression_boundary.probe (a int, b int, PRIMARY KEY(a,b)) PARTITION BY RANGE((a+b))",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  0A000:",
+           "partition keys include expressions"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native reject leaves no relation",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2pk_expression_boundary.probe')",
+         "expect": "0"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2pk_expression_boundary CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2pk_expression_boundary'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
    {
      "id": "pg-default-partition-range",
      "anchor": "postgres17",
@@ -28965,6 +29879,14 @@
   }
  ],
  "required_case_ids": [
+  "T36.cli.pg-range-key-offline",
+  "T36.meta.pg-range-key-pk-include-only",
+  "T36.meta.pg-range-key-nnd-include-only",
+  "T36.meta.pg-range-key-quoted-identity",
+  "T36.meta.pg-range-key-pk-reordered",
+  "T36.meta.pg-range-key-nnd-covered",
+  "T36.meta.pg-range-key-guard",
+  "T36.meta.pg-range-key-expression-boundary",
   "T36.cli.pg-default-partition-offline",
   "T36.meta.pg-default-partition-range",
   "T36.meta.pg-default-partition-list",

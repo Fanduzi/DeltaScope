@@ -300,7 +300,7 @@ func descriptionForRule(ruleID string, policy domainpolicy.RulePolicy) string {
 	case "ddl.pg.create_table.expression.valid":
 		return "Checks PostgreSQL 17 CREATE TABLE defaults, CHECK predicates and generated expressions for bounded AST refusals."
 	case "ddl.pg.create_table.keys.valid":
-		return "Checks direct PostgreSQL 17 CREATE TABLE primary and unique key declarations with exact destination evidence."
+		return "Checks direct PostgreSQL 17 CREATE TABLE primary and unique key declarations with exact destination evidence. Checks partition-column coverage for bare PostgreSQL 17 RANGE roots; INCLUDE does not satisfy the key."
 	case "ddl.pg.create_table.storage.valid":
 		return "Checks qualified PostgreSQL 17 CREATE TABLE access methods, tablespaces and bounded storage declarations."
 	case "ddl.pg.create_table.of.valid":

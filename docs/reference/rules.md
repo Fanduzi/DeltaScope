@@ -1146,7 +1146,7 @@ These rules guard PostgreSQL view lifecycle operations beyond the base `CREATE V
 | `ddl.pg.create_table.default_partition.valid` | Checks proved PostgreSQL 17 catalog refusals for bare, qualified DEFAULT partitions. | blocker | Yes |
 | `ddl.pg.create_table.foreign_key.valid` | Checks PostgreSQL 17 CREATE TABLE foreign-key references, member names, referenced key eligibility and ON DELETE SET membership. | blocker | Yes |
 | `ddl.pg.create_table.expression.valid` | Checks bounded PostgreSQL 17 CREATE TABLE default, CHECK and generated expression refusals. | blocker | Yes |
-| `ddl.pg.create_table.keys.valid` | Checks PostgreSQL 17 direct primary and unique key declarations, including exact members and creation guards. | blocker | Yes |
+| `ddl.pg.create_table.keys.valid` | Checks PostgreSQL 17 direct primary and unique key declarations, including exact members and creation guards. Checks partition-column coverage for bare PostgreSQL 17 RANGE roots; INCLUDE does not satisfy the key. | blocker | Yes |
 | `ddl.pg.create_table.storage.valid` | Checks PostgreSQL 17 qualified CREATE TABLE access methods, tablespaces and bounded storage settings. | blocker | Yes |
 | `ddl.pg.create_table.of.valid` | Checks PostgreSQL 17 CREATE TABLE OF destination guards, standalone composite types and exact column option names. | blocker | Yes |
 | `ddl.pg.create_table.on_commit.valid` | Checks PostgreSQL 17 CREATE TABLE persistence and ON COMMIT, including qualified namespace and absence-guard precedence. | blocker | Yes |

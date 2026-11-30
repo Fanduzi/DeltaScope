@@ -7727,18 +7727,18 @@ rows:
             product_scope: registered
             parser_status: recognized
             audit_status: mixed
-            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-table-constraints.primary-key-variants.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T36.json#pg-create-keys-inline-primary, file:testdata/ddl-golden/T36.json#pg-create-keys-two-primary-key-declarations, file:testdata/ddl-golden/T36.json#pg-create-keys-key-and-include-may-overlap, file:testdata/ddl-golden/T36.json#pg-create-keys-guard-before-key-validation, file:testdata/ddl-golden/T36.json#pg-create-keys-unique-and-primary-merged]
+            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-table-constraints.primary-key-variants.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T36.json#pg-create-keys-inline-primary, file:testdata/ddl-golden/T36.json#pg-create-keys-two-primary-key-declarations, file:testdata/ddl-golden/T36.json#pg-create-keys-key-and-include-may-overlap, file:testdata/ddl-golden/T36.json#pg-create-keys-guard-before-key-validation, file:testdata/ddl-golden/T36.json#pg-create-keys-unique-and-primary-merged, file:testdata/ddl-golden/T36.json#pg-range-key-pk-include-only, file:testdata/ddl-golden/T36.json#pg-range-key-quoted-identity, file:testdata/ddl-golden/T36.json#pg-range-key-pk-reordered, file:testdata/ddl-golden/T36.json#pg-range-key-guard, file:testdata/sql-corpus/postgresql/ddl/findings/create_partitioned_key_include_only.expected.yaml#ddl.pg.create_table.keys.valid]
       - subaction_id: UNIQUE NULLS NOT DISTINCT
         parser_status: recognized
-        audit_status: notice_only
+        audit_status: mixed
         applicability:
           - anchor: postgresql17
             version_range: "17"
             official_presence: documented
             product_scope: registered
             parser_status: recognized
-            audit_status: notice_only
-            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-table-constraints.unique-nulls-not-distinct.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T36.json#pg-create-keys-explicit-unique-nulls-distinct, file:testdata/ddl-golden/T36.json#pg-create-keys-explicit-unique-nulls-not-distinct]
+            audit_status: mixed
+            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-table-constraints.unique-nulls-not-distinct.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T36.json#pg-create-keys-explicit-unique-nulls-distinct, file:testdata/ddl-golden/T36.json#pg-create-keys-explicit-unique-nulls-not-distinct, file:testdata/ddl-golden/T36.json#pg-range-key-nnd-include-only, file:testdata/ddl-golden/T36.json#pg-range-key-nnd-covered]
       - subaction_id: UNIQUE USING INDEX
         parser_status: recognized
         audit_status: mixed
@@ -7909,15 +7909,15 @@ rows:
     subaction_status:
       - subaction_id: PARTITION BY RANGE
         parser_status: partial
-        audit_status: explicit_unsupported
+        audit_status: mixed
         applicability:
           - anchor: postgresql17
             version_range: "17"
             official_presence: documented
             product_scope: registered
             parser_status: partial
-            audit_status: explicit_unsupported
-            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-table-partitioning.partition-by-range.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T36.json#create-table-partitioning-partition-by-range]
+            audit_status: mixed
+            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-table-partitioning.partition-by-range.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T36.json#create-table-partitioning-partition-by-range, file:testdata/ddl-golden/T36.json#pg-range-key-pk-include-only, file:testdata/ddl-golden/T36.json#pg-range-key-pk-reordered, file:testdata/ddl-golden/T36.json#pg-range-key-expression-boundary, file:testdata/ddl-golden/T36.json#pg-range-key-offline]
       - subaction_id: PARTITION BY LIST
         parser_status: partial
         audit_status: explicit_unsupported

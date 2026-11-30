@@ -49,7 +49,7 @@ Expanded DDL rule catalog for create-table governance, table options/object shap
 | postgresql_create_default_partition_rules.go | Checks proved PostgreSQL 17 catalog refusals for bare qualified `PARTITION OF ... DEFAULT`; a guard on an existing destination skips the parent check, and a free slot still leaves the inherited definition unverified. |
 | postgresql_create_foreign_key_rules.go | Checks PostgreSQL 17 direct CREATE TABLE foreign keys with exact referenced table, column and key facts. |
 | postgresql_create_expression_rules.go | Checks PostgreSQL 17 expression AST refusals and creation guard precedence. |
-| postgresql_create_key_rules.go | Checks direct PostgreSQL CREATE TABLE primary and unique declarations against exact destination facts. |
+| postgresql_create_key_rules.go | Checks direct PostgreSQL CREATE TABLE primary and unique declarations against exact destination facts; on `create_partitioned_table` RANGE roots also checks exact partition-column coverage (INCLUDE never satisfies a key) and leaves covered keys a partition-definition gap rather than full proof. |
 | postgresql_create_storage_rules.go | Checks qualified PostgreSQL 17 CREATE TABLE storage targets and shares bounded heap reloption validation with ALTER TABLE. |
 | postgresql_create_typed_rules.go | Checks PostgreSQL 17 qualified CREATE TABLE OF destination guards, type eligibility and authored column option names. |
 | postgresql_create_commit_rules.go | Checks PostgreSQL 17 qualified creation namespace, guard and ON COMMIT eligibility. |
