@@ -2,14 +2,15 @@ package spec
 
 import "strconv"
 
-// PGIndexOpclassTarget binds one plain CREATE INDEX key to an explicitly qualified operator class.
+// PGIndexOpclassTarget binds one CREATE INDEX column key to an explicitly qualified operator class.
 type PGIndexOpclassTarget struct {
-	Table          PGDestructiveTableTarget
-	Column, Method string
-	Schema, Name   string
-	HasParameters  bool
-	IndexName      string
-	IfNotExists    bool
+	Table              PGDestructiveTableTarget
+	Column, Method     string
+	Schema, Name       string
+	HasUnprovenClauses bool
+	HasParameters      bool
+	IndexName          string
+	IfNotExists        bool
 }
 
 // Qualified reports whether both identities are independent of session namespace selection.
@@ -33,7 +34,7 @@ func PGIndexOpclassLookup(s Statement) *ObjectLookupRequest {
 		return nil
 	}
 	target := s.DDL.PGIndexOpclass
-	if !target.Qualified() {
+	if !target.Qualified() || target.HasUnprovenClauses {
 		return nil
 	}
 	return &ObjectLookupRequest{Type: "pg_index_opclass", Schema: target.Table.Table.Schema, Name: target.Table.Table.Name,

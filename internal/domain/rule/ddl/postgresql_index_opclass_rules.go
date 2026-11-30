@@ -29,6 +29,9 @@ func assessPGIndexOpclass(s spec.Statement) (reason, fact string) {
 	if !target.Qualified() {
 		return "", "index.opclass_identity"
 	}
+	if target.HasUnprovenClauses {
+		return "", "index.opclass_shape"
+	}
 	state := s.Metadata.PGIndexOpclass
 	if state == nil || state.Target != *target {
 		return "", "index.opclass_catalog"

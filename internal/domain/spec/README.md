@@ -137,7 +137,7 @@ Normalized statement specifications used as the stable input for rule evaluation
 - `MySQLRoutineTarget` carries the observed qualified routine identity and kind privately.
 - `PGCollationRefreshState` binds the exact qualified collation to its observed encoding eligibility and version presence facts.
 - `PGIndexIncludeState` binds exact user and system column directories and the observed access method for CREATE INDEX INCLUDE.
-- `PGIndexOpclassTarget` and `PGIndexOpclassState` bind one explicit qualified CREATE INDEX operator class to private exact access-method membership, tri-state base scalar input evidence, and — only when authored key parameters are present — the authored index name and guard plus private destination-occupancy and slot-5 support premises.
+- `PGIndexOpclassTarget` marks unproved clauses on an explicit qualified CREATE INDEX operator class without retaining clause contents. For the plain shape, it and `PGIndexOpclassState` bind private exact access-method membership, tri-state base scalar input evidence, and — only when authored key parameters are present — the authored index name and guard plus private destination-occupancy and slot-5 support premises.
 - `PGIndexDestinationTarget` retains the qualified ALTER INDEX source, action, destination and absence guard.
 - `PGIndexOptionsState` binds the observed index kind and supported access method to the exact ALTER INDEX storage target.
 - `PGIndexAttachment` retains both qualified index names. `PGIndexAttachmentState` describes their observed attachment and table partition premises.
