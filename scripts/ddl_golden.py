@@ -794,6 +794,23 @@ def _verify_marker_failures(failures, case_id, label, mverify, verify):
             "inconsistent with its last observation")
 
 
+def database_error_class(anchor, output):
+    if not isinstance(output, str):
+        return ""
+    match = re.search(anchor.get("error_class_pattern", r"ERROR\s+(\d+)"), output)
+    return match.group(1) if match else ""
+
+
+def ddl_step_expectations(manifest):
+    steps = []
+    for step in manifest["ddl_steps"]:
+        expected = {"name": step["name"], "rc": step["expect_rc"], "verify": step["verify"]}
+        if "error_class" in step:
+            expected["error_class"] = step["error_class"]
+        steps.append(expected)
+    return {"steps": steps}
+
+
 def execute_ddl_case(manifest, anchor_key):
     anchor = manifest["anchors"][anchor_key]
     case_id = f"{manifest['task_id']}.db.{anchor_key}.ddl"
@@ -802,7 +819,7 @@ def execute_ddl_case(manifest, anchor_key):
         "kind": "db_ddl",
         "anchor": anchor_key,
         "input_sql": [s["sql"] for s in manifest["ddl_steps"]],
-        "expected": {"steps": [{"name": s["name"], "rc": s["expect_rc"], "verify": s["verify"], "stderr_contains": s.get("stderr_contains") or []} for s in manifest["ddl_steps"]]},
+        "expected": ddl_step_expectations(manifest),
         "actual": {"steps": [], "database": {}},
         "assertions": [],
         "status": "pass",
@@ -848,11 +865,12 @@ def execute_ddl_case(manifest, anchor_key):
             "ok": rc == step["expect_rc"],
             "detail": f"rc={rc} expected={step['expect_rc']} stderr={err.strip()!r}",
         })
-        for marker in step.get("stderr_contains") or []:
+        if "error_class" in step:
+            observed = database_error_class(anchor, err)
             case["assertions"].append({
-                "name": f"{step['name']} stderr marker {marker}",
-                "ok": marker in err,
-                "detail": f"marker={marker!r} stderr={err.strip()!r}",
+                "name": f"{step['name']} error class",
+                "ok": rc != 0 and observed == step["error_class"],
+                "detail": f"error_class={observed!r} expected={step['error_class']!r}",
             })
         for verify in step["verify"]:
             vrec, vok, vtimeout = run_verify_check(anchor, verify)
@@ -909,8 +927,7 @@ def execute_negative_case(manifest, anchor_key):
     # mysql reports `ERROR <errno>`; psql with VERBOSITY=verbose reports
     # `ERROR:  <sqlstate>:  <message>`. The anchor declares which shape its
     # client emits so the class is extracted, never assumed.
-    match = re.search(anchor.get("error_class_pattern", r"ERROR\s+(\d+)"), combined)
-    error_class = match.group(1) if match else ""
+    error_class = database_error_class(anchor, combined)
     case["actual"].update({"rc": rc, "stdout": out.strip(), "stderr": err.strip(), "error_class": error_class})
     case["assertions"].append({
         "name": "nonzero syntax failure",
@@ -2076,8 +2093,7 @@ def manifest_expected(manifest, case):
     """Rebuild a case's expected record from the manifest, never the artifact."""
     kind = case.get("kind")
     if kind == "db_ddl":
-        return {"steps": [{"name": s["name"], "rc": s["expect_rc"], "verify": s["verify"],
-                          "stderr_contains": s.get("stderr_contains") or []} for s in manifest["ddl_steps"]]}
+        return ddl_step_expectations(manifest)
     if kind == "db_syntax_negative":
         return manifest["syntax_negative"]["expect"]
     if kind == "cli_audit":
@@ -8314,10 +8330,10 @@ def validate_artifact(artifact, manifest, baseline=None, verify_binary=True):
                     failures.append(f"case {case_id}: step {i} identity mismatch (name/sql differ from manifest)")
                 if step.get("rc") != mstep["expect_rc"]:
                     failures.append(f"case {case_id}: step {mstep['name']} rc {step.get('rc')} != {mstep['expect_rc']}")
-                step_stderr = step.get("stderr") or ""
-                for marker in mstep.get("stderr_contains") or []:
-                    if marker not in step_stderr:
-                        failures.append(f"case {case_id}: step {mstep['name']} stderr missing marker {marker!r}")
+                if "error_class" in mstep:
+                    observed = database_error_class(anchor, step.get("stderr"))
+                    if step.get("rc") == 0 or observed != mstep["error_class"]:
+                        failures.append(f"case {case_id}: step {mstep['name']} error class {observed!r} != expected {mstep['error_class']!r} on refusal")
                 verifies = step.get("verify") or []
                 if len(verifies) != len(mstep["verify"]):
                     failures.append(f"case {case_id}: step {mstep['name']} verify count {len(verifies)} != manifest {len(mstep['verify'])}")
@@ -8343,8 +8359,7 @@ def validate_artifact(artifact, manifest, baseline=None, verify_binary=True):
                 failures.append(f"case {case_id}: negative returned success")
             anchor_key = case.get("anchor")
             anchor = (manifest.get("anchors") or {}).get(anchor_key) or {}
-            match = re.search(anchor.get("error_class_pattern", r"ERROR\s+(\d+)"), combined)
-            observed_class = match.group(1) if match else ""
+            observed_class = database_error_class(anchor, combined)
             if observed_class != negative["expect"]["error_class"]:
                 failures.append(f"case {case_id}: error class {observed_class!r} != expected {negative['expect']['error_class']!r}")
             if "error_class" in actual and actual["error_class"] != observed_class:

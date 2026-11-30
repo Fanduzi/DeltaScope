@@ -654,7 +654,7 @@
     ],
     "fail_on_triggered": false
    },
-   "notes": "T28/#107: parameter lists are modeled (direction/name/type) — no unaudited aspect remains."
+   "notes": "T28/#107: accepts a parameter declaration. The parser test checks declaration fields and mysql-shadowing checks the parameter name consumer."
   },
   {
    "id": "mysql-function-return-gap",
@@ -9996,7 +9996,7 @@
    "execute": [
     {
      "name": "native routine creation receipt",
-     "sql": "CREATE PROCEDURE t27meta_57.p() DELETE FROM t WHERE id=1",
+     "sql": "CREATE PROCEDURE t27meta_57.p(IN a INT, OUT b VARCHAR(32), INOUT c DECIMAL(10,2), d INT) DELETE FROM t WHERE id=1",
      "expect_rc": 0
     }
    ],
@@ -10005,7 +10005,8 @@
      "assert": "exactly one routine created natively",
      "sql": "SELECT COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA='t27meta_57' AND ROUTINE_NAME='p' AND ROUTINE_TYPE='PROCEDURE'",
      "expect": "1"
-    }
+    },
+    {"assert": "routine parameters retain ordinal, mode, name and type attributes", "sql": "SELECT CONCAT_WS(':', ORDINAL_POSITION, PARAMETER_MODE, PARAMETER_NAME, DATA_TYPE, COALESCE(CHARACTER_MAXIMUM_LENGTH, '-'), COALESCE(NUMERIC_PRECISION, '-'), COALESCE(NUMERIC_SCALE, '-')) FROM information_schema.PARAMETERS WHERE SPECIFIC_SCHEMA='t27meta_57' AND SPECIFIC_NAME='p' AND ROUTINE_TYPE='PROCEDURE' ORDER BY ORDINAL_POSITION", "expect": "1:IN:a:int:-:10:0\n2:OUT:b:varchar:32:-:-\n3:INOUT:c:decimal:-:10:2\n4:IN:d:int:-:10:0"}
    ],
    "teardown": [
     {
@@ -10090,7 +10091,7 @@
    "execute": [
     {
      "name": "native routine creation receipt",
-     "sql": "CREATE PROCEDURE t27meta_80.p() DELETE FROM t WHERE id=1",
+     "sql": "CREATE PROCEDURE t27meta_80.p(IN a INT, OUT b VARCHAR(32), INOUT c DECIMAL(10,2), d INT) DELETE FROM t WHERE id=1",
      "expect_rc": 0
     }
    ],
@@ -10099,7 +10100,8 @@
      "assert": "exactly one routine created natively",
      "sql": "SELECT COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA='t27meta_80' AND ROUTINE_NAME='p' AND ROUTINE_TYPE='PROCEDURE'",
      "expect": "1"
-    }
+    },
+    {"assert": "routine parameters retain ordinal, mode, name and type attributes", "sql": "SELECT CONCAT_WS(':', ORDINAL_POSITION, PARAMETER_MODE, PARAMETER_NAME, DATA_TYPE, COALESCE(CHARACTER_MAXIMUM_LENGTH, '-'), COALESCE(NUMERIC_PRECISION, '-'), COALESCE(NUMERIC_SCALE, '-')) FROM information_schema.PARAMETERS WHERE SPECIFIC_SCHEMA='t27meta_80' AND SPECIFIC_NAME='p' AND ROUTINE_TYPE='PROCEDURE' ORDER BY ORDINAL_POSITION", "expect": "1:IN:a:int:-:10:0\n2:OUT:b:varchar:32:-:-\n3:INOUT:c:decimal:-:10:2\n4:IN:d:int:-:10:0"}
    ],
    "teardown": [
     {
@@ -10184,7 +10186,7 @@
    "execute": [
     {
      "name": "native routine creation receipt",
-     "sql": "CREATE PROCEDURE t27meta_84.p() DELETE FROM t WHERE id=1",
+     "sql": "CREATE PROCEDURE t27meta_84.p(IN a INT, OUT b VARCHAR(32), INOUT c DECIMAL(10,2), d INT) DELETE FROM t WHERE id=1",
      "expect_rc": 0
     }
    ],
@@ -10193,7 +10195,8 @@
      "assert": "exactly one routine created natively",
      "sql": "SELECT COUNT(*) FROM information_schema.ROUTINES WHERE ROUTINE_SCHEMA='t27meta_84' AND ROUTINE_NAME='p' AND ROUTINE_TYPE='PROCEDURE'",
      "expect": "1"
-    }
+    },
+    {"assert": "routine parameters retain ordinal, mode, name and type attributes", "sql": "SELECT CONCAT_WS(':', ORDINAL_POSITION, PARAMETER_MODE, PARAMETER_NAME, DATA_TYPE, COALESCE(CHARACTER_MAXIMUM_LENGTH, '-'), COALESCE(NUMERIC_PRECISION, '-'), COALESCE(NUMERIC_SCALE, '-')) FROM information_schema.PARAMETERS WHERE SPECIFIC_SCHEMA='t27meta_84' AND SPECIFIC_NAME='p' AND ROUTINE_TYPE='PROCEDURE' ORDER BY ORDINAL_POSITION", "expect": "1:IN:a:int:-:10:0\n2:OUT:b:varchar:32:-:-\n3:INOUT:c:decimal:-:10:2\n4:IN:d:int:-:10:0"}
    ],
    "teardown": [
     {

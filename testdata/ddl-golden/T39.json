@@ -1677,40 +1677,30 @@
   },
   {
    "name": "create index with params",
-   "sql": "CREATE INDEX t39_docs_ff ON t39.docs (id) WITH (fillfactor = 70)",
+   "sql": "CREATE INDEX t39_docs_ff ON t39.docs (id) WITH (fillfactor = 70) TABLESPACE pg_default",
    "expect_rc": 0,
-   "verify": []
+   "verify": [
+    {
+     "assert": "native index retains fillfactor and uses pg_default",
+     "sql": "SELECT array_to_string(c.reloptions, ',') || '|' || t.spcname FROM pg_catalog.pg_class c JOIN pg_catalog.pg_database d ON d.datname=current_database() JOIN pg_catalog.pg_tablespace t ON t.oid=COALESCE(NULLIF(c.reltablespace,0),d.dattablespace) WHERE c.oid='t39.t39_docs_ff'::regclass",
+     "expect": "fillfactor=70|pg_default"
+    }
+   ]
   },
- {
-  "name": "create index invalid fillfactor",
-  "sql": "CREATE INDEX t39_docs_ff500 ON t39.docs (id) WITH (fillfactor = 500)",
-  "expect_rc": 1,
-  "verify": [
-   {
-    "assert": "index absent",
-    "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE relname = 't39_docs_ff500'",
-    "expect": "0"
-   }
-  ],
-  "stderr_contains": [
-   "22023"
-  ]
- }  ,
- {
-  "name": "create index missing tablespace",
-  "sql": "CREATE INDEX t39_docs_ts ON t39.docs (id) TABLESPACE t39_no_such_space",
-  "expect_rc": 1,
-  "verify": [
-   {
-    "assert": "index absent",
-    "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE relname = 't39_docs_ts'",
-    "expect": "0"
-   }
-  ],
-  "stderr_contains": [
-   "42704"
-  ]
- },
+  {
+   "name": "create index invalid fillfactor",
+   "sql": "CREATE INDEX t39_docs_ff500 ON t39.docs (id) WITH (fillfactor = 500)",
+   "expect_rc": 1,
+   "error_class": "22023",
+   "verify": [{"assert": "index absent", "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE relname = 't39_docs_ff500'", "expect": "0"}]
+  },
+  {
+   "name": "create index missing tablespace",
+   "sql": "CREATE INDEX t39_docs_ts ON t39.docs (id) TABLESPACE t39_no_such_space",
+   "expect_rc": 1,
+   "error_class": "42704",
+   "verify": [{"assert": "index absent", "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE relname = 't39_docs_ts'", "expect": "0"}]
+  },
   {
    "name": "create index if not exists",
    "sql": "CREATE INDEX IF NOT EXISTS t39_docs_body ON t39.docs USING btree (body)",
@@ -6179,6 +6169,22 @@
      "execute": [{"name": "native CREATE INDEX", "sql": "\\set VERBOSITY verbose\nCREATE INDEX probe ON r2opc_shape_storage_options.t (v pg_catalog.text_pattern_ops) WITH (fillfactor=1)", "expect_rc": 3, "via": "stdin", "stderr_contains": ["ERROR:  22023:"]}],
      "structure": [{"assert": "native refusal left no index", "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('r2opc_shape_storage_options.probe')", "expect": "0"}, {"assert": "original row unchanged", "sql": "SELECT v||':'||n::text FROM r2opc_shape_storage_options.t", "expect": "probe:7"}],
      "teardown": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA r2opc_shape_storage_options CASCADE", "verify": [{"assert": "fixture schema absent", "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_shape_storage_options'", "expect": "0"}], "drops_fixture": true, "expect_rc": 0}]
+   },
+   {
+     "id": "pg-index-opclass-shape-tablespace",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {"host": "127.0.0.1", "port": 25432, "user": "postgres", "database": "postgres", "schema": "r2opc_shape_tablespace"},
+     "fixture": {"cleanup": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA r2opc_shape_tablespace CASCADE", "verify": {"assert": "fixture schema absent", "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_shape_tablespace'", "expect": "0"}}]},
+     "sql": "CREATE INDEX probe ON r2opc_shape_tablespace.t (v pg_catalog.text_pattern_ops) TABLESPACE t39_no_such_space",
+     "args": ["--fail-on", "none"],
+     "setup": [{"name": "require owned fixture schema absent", "fixture_key": "schema", "requires_absence": true, "sql": "SELECT 1", "expect_rc": 0, "verify": [{"assert": "fixture schema absent", "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_shape_tablespace'", "expect": "0"}]}, {"name": "claim fixture schema", "fixture_key": "schema", "creates_fixture": true, "sql": "CREATE SCHEMA r2opc_shape_tablespace", "expect_rc": 0}, {"name": "seed a persistent table and data", "sql": "CREATE TABLE r2opc_shape_tablespace.t(v text, n integer); INSERT INTO r2opc_shape_tablespace.t VALUES('probe', 7)", "expect_rc": 0}],
+     "expect": {"exit": 0, "verdict": "review", "statements": 1, "findings": 0, "diagnostics": 0, "unsupported": 0, "coverage": "unverified", "statement_coverage": ["unverified"], "statement_indices": [0], "rule_summary_loaded": 1, "finding_entries": [], "finding_metadata": [], "evidence_gaps": 1, "evidence_gap_entries": [{"index": 0, "rule_id": "ddl.pg.create_index.opclass.valid", "reason_code": "unproven_pg_index_opclass", "required_facts": ["index.opclass_shape"]}], "serialized_not_contains": ["PGIndexOpclass", "opclass_schema", "opcnamespace", "opcmethod", "opcintype", "InputCompatibility", "HasUnprovenClauses"]},
+     "post_verify": [{"assert": "audit did not create index", "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('r2opc_shape_tablespace.probe')", "expect": "0"}, {"assert": "original row unchanged", "sql": "SELECT v||':'||n::text FROM r2opc_shape_tablespace.t", "expect": "probe:7"}],
+     "execute": [{"name": "native CREATE INDEX", "sql": "\\set VERBOSITY verbose\nCREATE INDEX probe ON r2opc_shape_tablespace.t (v pg_catalog.text_pattern_ops) TABLESPACE t39_no_such_space", "expect_rc": 3, "via": "stdin", "stderr_contains": ["ERROR:  42704:"]}],
+     "structure": [{"assert": "native refusal left no index", "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('r2opc_shape_tablespace.probe')", "expect": "0"}, {"assert": "original row unchanged", "sql": "SELECT v||':'||n::text FROM r2opc_shape_tablespace.t", "expect": "probe:7"}],
+     "teardown": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA r2opc_shape_tablespace CASCADE", "verify": [{"assert": "fixture schema absent", "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_shape_tablespace'", "expect": "0"}], "drops_fixture": true, "expect_rc": 0}]
    },
    {
      "id": "pg-index-opclass-missing-namespace",
@@ -22463,6 +22469,7 @@
   "T39.meta.pg-index-opclass-hash",
   "T39.meta.pg-index-opclass-shape-predicate",
   "T39.meta.pg-index-opclass-shape-storage-options",
+  "T39.meta.pg-index-opclass-shape-tablespace",
   "T39.meta.pg-index-opclass-missing-namespace",
   "T39.meta.pg-index-opclass-wrong-method",
   "T39.meta.pg-index-opclass-quoted-absent",
