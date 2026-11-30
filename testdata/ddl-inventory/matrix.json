@@ -12590,7 +12590,7 @@
         {
           "subaction_id": "CREATE INDEX basic",
           "parser_status": "recognized",
-          "audit_status": "audited",
+          "audit_status": "notice_only",
           "applicability": [
             {
               "anchor": "postgresql17",
@@ -12598,7 +12598,7 @@
               "official_presence": "documented",
               "product_scope": "registered",
               "parser_status": "recognized",
-              "audit_status": "audited",
+              "audit_status": "notice_only",
               "evidence": [
                 "file:testdata/ddl-inventory/evidence/postgresql.create-index.create-index-basic.probes.txt",
                 "file:internal/application/audit/catalogdata/ddl-coverage-catalog.json",
@@ -12610,7 +12610,7 @@
         {
           "subaction_id": "UNIQUE",
           "parser_status": "recognized",
-          "audit_status": "audited",
+          "audit_status": "notice_only",
           "applicability": [
             {
               "anchor": "postgresql17",
@@ -12618,7 +12618,7 @@
               "official_presence": "documented",
               "product_scope": "registered",
               "parser_status": "recognized",
-              "audit_status": "audited",
+              "audit_status": "notice_only",
               "evidence": [
                 "file:testdata/ddl-inventory/evidence/postgresql.create-index.unique.probes.txt",
                 "file:internal/application/audit/catalogdata/ddl-coverage-catalog.json",
