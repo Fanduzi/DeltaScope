@@ -43,17 +43,8 @@ func PGTruncateReferenceTargets(s Statement) []PGDestructiveTableTarget {
 
 // Matches compares only the exact identities relevant to the catalog observation.
 func (f PGDestructiveReferences) Matches(targets []PGDestructiveTableTarget) bool {
-	if len(targets) == 0 || len(f.Targets) != len(targets) || f.BlockedPosition < 0 || f.BlockedPosition > len(targets) ||
-		f.IneligibleOnlyPosition < 0 || f.IneligibleOnlyPosition > len(targets) {
-		return false
-	}
-	for i, target := range targets {
-		got := f.Targets[i]
-		if got.Table.Schema != target.Table.Schema || got.Table.Name != target.Table.Name || got.Only != target.Only || got.CatalogQualified != target.CatalogQualified {
-			return false
-		}
-	}
-	return true
+	return f.BlockedPosition >= 0 && f.BlockedPosition <= len(targets) &&
+		f.IneligibleOnlyPosition >= 0 && f.IneligibleOnlyPosition <= len(targets) && samePGDestructiveTargets(f.Targets, targets)
 }
 
 // PGDropReferenceTargets returns a fully bound, qualified DROP RESTRICT list.
@@ -91,11 +82,15 @@ type PGTruncateCascadeDependents struct {
 
 // Matches compares the same identities the observation was issued for.
 func (f PGTruncateCascadeDependents) Matches(targets []PGDestructiveTableTarget) bool {
-	if len(targets) == 0 || len(f.Targets) != len(targets) || f.Dependents < 0 {
+	return f.Dependents >= 0 && samePGDestructiveTargets(f.Targets, targets)
+}
+
+func samePGDestructiveTargets(observed, targets []PGDestructiveTableTarget) bool {
+	if len(targets) == 0 || len(observed) != len(targets) {
 		return false
 	}
 	for i, target := range targets {
-		got := f.Targets[i]
+		got := observed[i]
 		if got.Table.Schema != target.Table.Schema || got.Table.Name != target.Table.Name ||
 			got.Only != target.Only || got.CatalogQualified != target.CatalogQualified {
 			return false
@@ -104,9 +99,60 @@ func (f PGTruncateCascadeDependents) Matches(targets []PGDestructiveTableTarget)
 	return true
 }
 
-// PGTruncateCascadeTargets returns the qualified targets whose CASCADE
-// closure must be counted. Unlike the RESTRICT observation it applies to
-// every CASCADE statement — the closure itself is the question.
+// PGDestructiveTableTargetResult returns the proven refusal or the catalog fact needed for a target.
+func PGDestructiveTableTargetResult(s Statement, i int) (reason, fact string) {
+	if s.Metadata == nil || !PG17Observed(s.Metadata.Instance) {
+		return "", "instance.version"
+	}
+	if s.DDL == nil || s.DDL.PGDestructiveTable == nil {
+		return "", "target_table.pg_identity"
+	}
+	declaration := s.DDL.PGDestructiveTable
+	if i < 0 || i >= len(declaration.Targets) {
+		return "", "target_table.pg_identity"
+	}
+	target := declaration.Targets[i]
+	if !target.Qualified() {
+		return "", "target_table.pg_identity"
+	}
+	if i >= len(s.Metadata.PGDestructiveTableRelations) || s.Metadata.PGDestructiveTableRelations[i].Schema != target.Table.Schema || s.Metadata.PGDestructiveTableRelations[i].Relation.Name != target.Table.Name {
+		return "", "target_table.pg_relation"
+	}
+	kind := s.Metadata.PGDestructiveTableRelations[i].Relation.Kind
+	if kind == "" {
+		if s.DDL.Operation == DDLOperationDropTable && declaration.IfExists {
+			return "", ""
+		}
+		return "relation_absent", ""
+	}
+	if s.DDL.Operation == DDLOperationTruncateTable {
+		if kind == "p" && target.Only {
+			for _, prior := range declaration.Targets[:i] {
+				if prior.Only {
+					continue
+				}
+				facts := s.Metadata.PGDestructiveReferences
+				if facts == nil || !facts.Matches(declaration.Targets) {
+					return "", "target_table.pg_truncate_membership"
+				}
+				if facts.IneligibleOnlyPosition != i+1 {
+					return "", ""
+				}
+				break
+			}
+			return "partition_root_only_inapplicable", ""
+		}
+		if kind == "f" {
+			return "", "target_table.pg_fdw_truncate"
+		}
+	}
+	if kind != "r" && kind != "p" {
+		return "relation_wrong_kind", ""
+	}
+	return "", ""
+}
+
+// PGTruncateCascadeTargets returns targets only after all members and ONLY prerequisites are proven.
 func PGTruncateCascadeTargets(s Statement) []PGDestructiveTableTarget {
 	if s.Dialect != DialectPostgreSQL || s.Kind != KindDDL || s.Unsupported != nil || s.DDL == nil ||
 		s.DDL.Operation != DDLOperationTruncateTable || s.DDL.PGDestructiveTable == nil ||
@@ -117,11 +163,8 @@ func PGTruncateCascadeTargets(s Statement) []PGDestructiveTableTarget {
 	if len(targets) != len(s.Metadata.PGDestructiveTableRelations) {
 		return nil
 	}
-	for i, target := range targets {
-		observed := s.Metadata.PGDestructiveTableRelations[i]
-		kind := observed.Relation.Kind
-		if !target.Qualified() || target.Table.Name != observed.Relation.Name || target.Table.Schema != observed.Schema ||
-			(kind != "r" && kind != "p") {
+	for i := range targets {
+		if refusal, missing := PGDestructiveTableTargetResult(s, i); refusal != "" || missing != "" {
 			return nil
 		}
 	}

@@ -10,6 +10,29 @@ import (
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
 )
 
+// truncateTargetMembersSQL expands each relation according to its first authored occurrence.
+const truncateTargetMembersSQL = `
+		with recursive authored as (
+		    select * from pg_catalog.jsonb_to_recordset($1::pg_catalog.jsonb)
+		      as target(schema_name pg_catalog.text, relation_name pg_catalog.text, position pg_catalog.int4, only_target pg_catalog.bool)
+		), bound as (
+		    select a.position, a.only_target, c.oid, c.relkind
+		    from authored a
+		    left join pg_catalog.pg_namespace n on n.nspname OPERATOR(pg_catalog.=) a.schema_name
+		    left join pg_catalog.pg_class c on c.relnamespace OPERATOR(pg_catalog.=) n.oid
+		     and c.relname OPERATOR(pg_catalog.=) a.relation_name
+		     and c.relkind OPERATOR(pg_catalog.=) any(array['r','p']::pg_catalog."char"[])
+		     and c.relpersistence OPERATOR(pg_catalog.=) 'p' and not c.relisshared
+		), expanded(position, oid, recursive_target) as (
+		    select distinct on (oid) position, oid, not only_target from bound where oid is not null order by oid, position
+		), members(position, oid, recursive_target) as (
+		    select position, oid, recursive_target from expanded
+		    union
+		    select m.position, h.inhrelid, true from members m
+		    join pg_catalog.pg_inherits h on h.inhparent OPERATOR(pg_catalog.=) m.oid
+		    where m.recursive_target and not h.inhdetachpending
+		)`
+
 func (p *Provider) resolveDestructiveReferences(ctx context.Context, req spec.ObjectLookupRequest) (*spec.ObjectSnapshot, error) {
 	targets := req.PGDestructiveTargets
 	type namedTarget struct {
@@ -33,30 +56,10 @@ func (p *Provider) resolveDestructiveReferences(ctx context.Context, req spec.Ob
 		return nil, fmt.Errorf("encode PostgreSQL destructive table targets: %w", err)
 	}
 	if req.Type == "truncate_cascade_dependents" {
-		return p.resolveTruncateCascadeDependents(ctx, names, targets)
+		return p.resolveTruncateCascadeDependents(ctx, string(encoded), targets)
 	}
 	var position, onlyPosition sql.NullInt64
-	query := `
-		with recursive authored as (
-		    select * from pg_catalog.jsonb_to_recordset($1::pg_catalog.jsonb)
-		      as target(schema_name pg_catalog.text, relation_name pg_catalog.text, position pg_catalog.int4, only_target pg_catalog.bool)
-		), bound as (
-		    select a.position, a.only_target, c.oid, c.relkind
-		    from authored a
-		    left join pg_catalog.pg_namespace n on n.nspname OPERATOR(pg_catalog.=) a.schema_name
-		    left join pg_catalog.pg_class c on c.relnamespace OPERATOR(pg_catalog.=) n.oid
-		     and c.relname OPERATOR(pg_catalog.=) a.relation_name
-		     and c.relkind OPERATOR(pg_catalog.=) any(array['r','p']::pg_catalog."char"[])
-		     and c.relpersistence OPERATOR(pg_catalog.=) 'p' and not c.relisshared
-		), expanded(position, oid, recursive_target) as (
-		    select distinct on (oid) position, oid, not only_target from bound where oid is not null order by oid, position
-		), members(position, oid, recursive_target) as (
-		    select position, oid, recursive_target from expanded
-		    union
-		    select m.position, h.inhrelid, true from members m
-		    join pg_catalog.pg_inherits h on h.inhparent OPERATOR(pg_catalog.=) m.oid
-		    where m.recursive_target and not h.inhdetachpending
-		), reference_scope(position, oid, parent) as (
+	query := truncateTargetMembersSQL + `, reference_scope(position, oid, parent) as (
 		    select position, oid, 0::pg_catalog.oid from members where not $2::pg_catalog.bool
 		    union
 		    select scope.position,
@@ -156,49 +159,44 @@ func (p *Provider) resolveDestructiveReferences(ctx context.Context, req spec.Ob
 // when every reached relation is a visible persistent ordinary/partitioned
 // table; otherwise the count stays unobserved. Identities never leave this
 // function.
-func (p *Provider) resolveTruncateCascadeDependents(ctx context.Context, names any, targets []spec.PGDestructiveTableTarget) (*spec.ObjectSnapshot, error) {
-	encoded, err := json.Marshal(names)
-	if err != nil {
-		return nil, fmt.Errorf("encode PostgreSQL truncate cascade targets: %w", err)
-	}
+func (p *Provider) resolveTruncateCascadeDependents(ctx context.Context, encoded string, targets []spec.PGDestructiveTableTarget) (*spec.ObjectSnapshot, error) {
 	var dependents sql.NullInt64
-	err = p.db.QueryRowContext(ctx, `
-		with recursive authored as (
-		    select * from pg_catalog.jsonb_to_recordset($1::pg_catalog.jsonb)
-		      as target(schema_name pg_catalog.text, relation_name pg_catalog.text, position pg_catalog.int4, only_target pg_catalog.bool)
-		), bound as (
-		    select a.position, a.only_target, c.oid, c.relkind
-		    from authored a
-		    left join pg_catalog.pg_namespace n on n.nspname OPERATOR(pg_catalog.=) a.schema_name
-		    left join pg_catalog.pg_class c on c.relnamespace OPERATOR(pg_catalog.=) n.oid
-		     and c.relname OPERATOR(pg_catalog.=) a.relation_name
-		     and c.relkind OPERATOR(pg_catalog.=) any(array['r','p']::pg_catalog."char"[])
-		     and c.relpersistence OPERATOR(pg_catalog.=) 'p' and not c.relisshared
-		), expanded(position, oid, recursive_target) as (
-		    select distinct on (oid) position, oid, not only_target from bound where oid is not null order by oid, position
-		), members(oid, recursive_target) as (
-		    select oid, recursive_target from expanded
-		    union
-		    select h.inhrelid, true from members m
-		    join pg_catalog.pg_inherits h on h.inhparent OPERATOR(pg_catalog.=) m.oid
-		    where m.recursive_target and not h.inhdetachpending
-		), cascade(oid) as (
+	err := p.db.QueryRowContext(ctx, truncateTargetMembersSQL+`, cascade(oid) as (
 		    select oid from members
 		    union
-		    select fk.conrelid from cascade c
-		    join pg_catalog.pg_constraint fk on fk.contype OPERATOR(pg_catalog.=) 'f'
-		     and fk.confrelid OPERATOR(pg_catalog.=) c.oid
+		    select refs.conrelid from cascade c
+		    cross join lateral (
+		        -- heap_truncate_find_FKs searches the top constraint's referenced
+		        -- table as well. Only referencing relations enter the truncate set.
+		        with recursive scope(oid, parent) as (
+		            select c.oid, 0::pg_catalog.oid
+		            union
+		            select case when fk.conparentid OPERATOR(pg_catalog.=) 0::pg_catalog.oid
+		                        then fk.confrelid else scope.oid end, fk.conparentid
+		            from scope join pg_catalog.pg_constraint fk on fk.contype OPERATOR(pg_catalog.=) 'f'
+		             and (fk.oid OPERATOR(pg_catalog.=) scope.parent or
+		                  (scope.parent OPERATOR(pg_catalog.=) 0::pg_catalog.oid
+		                   and fk.confrelid OPERATOR(pg_catalog.=) scope.oid
+		                   and fk.conparentid OPERATOR(pg_catalog.<>) 0::pg_catalog.oid))
+		        )
+		        select fk.conrelid from scope join pg_catalog.pg_constraint fk
+		          on fk.contype OPERATOR(pg_catalog.=) 'f' and fk.confrelid OPERATOR(pg_catalog.=) scope.oid
+		        where scope.parent OPERATOR(pg_catalog.=) 0::pg_catalog.oid
+		    ) refs
 		)
 		select case when observable.ok then
 		            (select pg_catalog.count(*) from cascade c
 		              where not exists (select 1 from members m where m.oid OPERATOR(pg_catalog.=) c.oid))
 		       end
 		from (select (select pg_catalog.bool_and(oid is not null) from bound)
+		             and not exists (select 1 from bound b where b.only_target and b.relkind OPERATOR(pg_catalog.=) 'p'
+		                 and not exists (select 1 from members m where m.oid OPERATOR(pg_catalog.=) b.oid
+		                                 and m.position OPERATOR(pg_catalog.<) b.position))
 		             and not exists (select 1 from cascade c
 		                 left join pg_catalog.pg_class k on k.oid OPERATOR(pg_catalog.=) c.oid
 		                 where k.oid is null or k.relkind OPERATOR(pg_catalog.<>) all(array['r','p']::pg_catalog."char"[])
 		                    or k.relpersistence OPERATOR(pg_catalog.<>) 'p' or k.relisshared) as ok) observable
-	`, string(encoded)).Scan(&dependents)
+	`, encoded).Scan(&dependents)
 	if err != nil {
 		return nil, fmt.Errorf("read PostgreSQL truncate cascade dependents: %w", err)
 	}

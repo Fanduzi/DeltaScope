@@ -12369,7 +12369,11 @@
                 "file:testdata/ddl-golden/T38.json#pg-destructive-truncate-tree-partition-repeated-covered",
                 "file:testdata/ddl-golden/T38.json#pg-destructive-truncate-tree-partition-repeated-only-first",
                 "file:testdata/ddl-golden/T38.json#pg-destructive-truncate-tree-partition-unrelated-first",
-                "file:testdata/ddl-golden/T38.json#pg-destructive-truncate-tree-partition-repeated-cascade"
+                "file:testdata/ddl-golden/T38.json#pg-destructive-truncate-tree-partition-repeated-cascade",
+                "file:testdata/ddl-golden/T38.json#pg-truncate-cascade-partition-fk-family",
+                "file:testdata/ddl-golden/T38.json#pg-truncate-cascade-after-add-fk",
+                "file:testdata/ddl-golden/T38.json#pg-truncate-cascade-after-drop-fk",
+                "file:testdata/ddl-golden/T38.json#pg-truncate-cascade-policy-disabled"
               ]
             }
           ]

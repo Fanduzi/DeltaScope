@@ -3061,6 +3061,10 @@ rules:
 
 ---
 
+### `ddl.table.truncate.cascade.warn`
+
+适用于 PostgreSQL 17，默认启用，级别为 `warning`。`dependents` 统计外键级联额外涉及的表数，显式目标及已纳入的继承或分区子表不重复计数。已证实计数为零时静默。前序 DDL 使目录计数失效时，本规则报告 `unproven_pg_truncate_cascade_dependents`。可通过 `enabled` 或 `level` 独立调整此规则和 `ddl.table.truncate.forbid`。
+
 ### `ddl.table.truncate.rows.max_count`
 
 目标表的估算行数超过 `limit` 时告警。PG17 多表 `TRUNCATE` 对每个明确指定 schema 且有新鲜估算的普通表分别比较，不累加；重复目标不重复告警。此规则不统计 `CASCADE` 间接清空的行。

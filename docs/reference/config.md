@@ -2997,6 +2997,10 @@ rules:
 
 ---
 
+#### ddl.table.truncate.cascade.warn
+
+Enabled by default at `warning` level for PostgreSQL 17. The `dependents` field counts additional tables reached through foreign keys beyond the explicitly selected tables and their included descendants. A fresh zero count produces no warning. When earlier DDL invalidates the count, the rule reports `unproven_pg_truncate_cascade_dependents`. Use `enabled` or `level` to configure this rule independently of `ddl.table.truncate.forbid`.
+
 #### ddl.table.truncate.rows.max_count
 
 > **Metadata-aware mode only.**

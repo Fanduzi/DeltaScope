@@ -33,6 +33,9 @@ func (c *destructiveTargetClient) LoadTableSnapshot(_ context.Context, _ spec.Di
 }
 
 func (c *destructiveTargetClient) ResolveObject(_ context.Context, _ spec.Dialect, request spec.ObjectLookupRequest) (*spec.ObjectSnapshot, error) {
+	if request.Type == "truncate_cascade_dependents" && len(request.PGDestructiveTargets) == 1 {
+		return &spec.ObjectSnapshot{PGTruncateCascadeDependents: &spec.PGTruncateCascadeDependents{Targets: request.PGDestructiveTargets, Dependents: 4}}, nil
+	}
 	if request.Type == "truncate_references" && len(request.PGDestructiveTargets) > 0 {
 		return &spec.ObjectSnapshot{PGDestructiveReferences: &spec.PGDestructiveReferences{Targets: request.PGDestructiveTargets, BlockedPosition: 1}}, nil
 	}
@@ -67,6 +70,16 @@ func TestHTTPPGDestructiveTargets(t *testing.T) {
 	h.ServeHTTP(out, request)
 	if out.Code != http.StatusOK || !strings.Contains(out.Body.String(), `"truncate_referenced_by_external_foreign_key"`) || strings.Contains(out.Body.String(), "IneligibleOnlyPosition") {
 		t.Fatalf("code=%d body=%s", out.Code, out.Body.String())
+	}
+
+	request = httptest.NewRequest(http.MethodPost, "/v1/audit", strings.NewReader(`{"sql":"TRUNCATE app.big CASCADE","dialect":"postgresql","connection_id":"test-pg"}`))
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("X-API-Key", "test-key-value")
+	out = httptest.NewRecorder()
+	h.ServeHTTP(out, request)
+	body = out.Body.String()
+	if out.Code != http.StatusOK || !strings.Contains(body, `"ddl.table.truncate.cascade.warn"`) || !strings.Contains(body, `"metadata":{"dependents":4}`) || strings.Contains(body, "PGTruncateCascadeDependents") {
+		t.Fatalf("code=%d body=%s", out.Code, body)
 	}
 
 	request = httptest.NewRequest(http.MethodPost, "/v1/audit", strings.NewReader(`{"sql":"TRUNCATE app.small, app.big, app.big","dialect":"postgresql","connection_id":"test-pg"}`))
