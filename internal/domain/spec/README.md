@@ -148,7 +148,7 @@ Normalized statement specifications used as the stable input for rule evaluation
 - `PGCreateDefaultPartition` binds the qualified `create_default_partition` destination and single parent under the dedicated operation. `PGCreateDefaultPartitionState` carries private catalog premises — destination guard, parent kind/persistence, strategy and default slot — never a synthesized inherited definition.
 - `PGCreateForeignKeys` preserves inline and table-level foreign-key declarations. `PGCreateForeignKeyReference` binds each exact remote directory and candidate key set.
 - `PGCreateExpressionRefusal` binds a bounded expression AST refusal to the specific table destination and guard.
-- `PGCreateKeys` preserves each direct primary and unique declaration. `PGCreateDestinationState` supplies exact schema and occupancy facts for key and ON COMMIT rules.
+- `PGCreateKeys` preserves each direct primary and unique declaration plus private `PartitionKeys` for bounded `create_partitioned_table` roots. `PGCreateDestinationState` supplies exact schema and occupancy facts for key and ON COMMIT rules.
 - `PGCreateStorage` retains explicit method, tablespace and ordered storage options, and binds private metadata to the exact CREATE TABLE request.
 - `PGCreateTyped` retains the exact destination and source, persistence and guard. `PGCreateTypedState` binds both identities and keeps the live attribute names internal.
 - `PGCreateCommit` retains the authored PostgreSQL persistence, ON COMMIT action and guard. The catalog state binds the exact qualified destination.

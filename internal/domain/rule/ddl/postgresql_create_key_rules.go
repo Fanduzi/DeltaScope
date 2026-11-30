@@ -18,7 +18,7 @@ func (r pgCreateKeyRule) ID() string { return ruleIDPGCreateKeysValid }
 
 func (r pgCreateKeyRule) AppliesTo(s spec.Statement) bool {
 	return s.Dialect == spec.DialectPostgreSQL && s.Kind == spec.KindDDL && s.Unsupported == nil && s.DDL != nil &&
-		s.DDL.Operation == spec.DDLOperationCreateTable && s.DDL.PGCreateKeys != nil
+		(s.DDL.Operation == spec.DDLOperationCreateTable || s.DDL.Operation == spec.DDLOperationCreatePartitionedTable) && s.DDL.PGCreateKeys != nil
 }
 
 func assessPGCreateKeys(s spec.Statement) (reason, gap string) {
@@ -27,7 +27,8 @@ func assessPGCreateKeys(s spec.Statement) (reason, gap string) {
 		return "", "create_table.key_namespace"
 	}
 	reason, gap = spec.PGCreateKeyRefusal(s.DDL)
-	if reason == "" {
+	partitioned := s.DDL.Operation == spec.DDLOperationCreatePartitionedTable
+	if reason == "" && !partitioned {
 		return "", gap
 	}
 	if !pgConstraintTargetVersionKnown(s) {
@@ -47,6 +48,14 @@ func assessPGCreateKeys(s spec.Statement) (reason, gap string) {
 		return "", ""
 	case reason == "create_keys_system_column" && state.RelationExists:
 		return "create_keys_destination_occupied", ""
+	case partitioned && state.RelationExists:
+		return "", "create_table.key_destination"
+	}
+	if partitioned && reason == "" {
+		if gap != "" {
+			return "", gap
+		}
+		return "", "create_table.partition_definition"
 	}
 	return reason, ""
 }
@@ -75,6 +84,8 @@ func (r pgCreateKeyRule) Evaluate(ctx context.Context, s spec.Statement) ([]rule
 		message = "The same column appears more than once in the PostgreSQL constraint key"
 	case "create_keys_system_column":
 		message = "PostgreSQL cannot create a constraint index on a system column"
+	case "create_keys_partition_column_missing":
+		message = "The PostgreSQL partitioned table constraint key must include every partitioning column"
 	default:
 		return nil, nil
 	}

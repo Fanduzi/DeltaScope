@@ -304,6 +304,8 @@ const (
 	// PARTITION OF ... DEFAULT` statement. PostgreSQL-only; it never
 	// enters the ordered-state CREATE TABLE path.
 	DDLOperationCreateDefaultPartition DDLOperation = "create_default_partition"
+	// DDLOperationCreatePartitionedTable records a bounded PostgreSQL partitioned root.
+	DDLOperationCreatePartitionedTable DDLOperation = "create_partitioned_table"
 	// DDLOperationSplitRegion is the standalone TiDB `SPLIT [REGION FOR]
 	// [PARTITION] TABLE ... [INDEX ...] [PARTITION (...)] BETWEEN|BY`
 	// statement. TiDB-only syntax; MySQL keeps a vendor boundary

@@ -1079,7 +1079,7 @@ These rules guard against common PostgreSQL migration patterns that can cause ta
 | `ddl.pg.create_table.default_partition.valid` | Checks exact PostgreSQL 17 DEFAULT partition parent and slot prerequisites | Gap | ✓ | blocker |
 | `ddl.pg.create_table.foreign_key.valid` | Checks exact PostgreSQL CREATE TABLE foreign-key references and candidate keys | Gap | ✓ | blocker |
 | `ddl.pg.create_table.expression.valid` | Checks bounded PostgreSQL CREATE TABLE expression refusals | Gap for refusal candidates | ✓ | blocker |
-| `ddl.pg.create_table.keys.valid` | Checks direct PostgreSQL primary and unique key declarations | Gap for refusal candidates | ✓ | blocker |
+| `ddl.pg.create_table.keys.valid` | Checks direct PostgreSQL primary and unique key declarations; checks partition-column coverage for bare PostgreSQL 17 RANGE roots (INCLUDE does not satisfy the key) | Gap for refusal candidates | ✓ | blocker |
 | `ddl.pg.create_table.storage.valid` | Checks exact PostgreSQL access methods, tablespaces and bounded storage settings | Gap | ✓ | blocker |
 | `ddl.pg.create_table.of.valid` | Checks qualified PostgreSQL 17 CREATE TABLE OF sources and column option names | Gap | ✓ | blocker |
 | `ddl.pg.create_table.on_commit.valid` | Checks PostgreSQL 17 CREATE TABLE persistence and ON COMMIT premises | Gap | ✓ | blocker |

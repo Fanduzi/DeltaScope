@@ -18,7 +18,7 @@ type PGCreateDestinationState struct {
 // PGCreateDestinationLookup returns the literal creation namespace and relation.
 func PGCreateDestinationLookup(s Statement) *ObjectLookupRequest {
 	if s.Dialect != DialectPostgreSQL || s.Kind != KindDDL || s.Unsupported != nil || s.DDL == nil ||
-		s.DDL.Operation != DDLOperationCreateTable {
+		(s.DDL.Operation != DDLOperationCreateTable && s.DDL.Operation != DDLOperationCreatePartitionedTable) {
 		return nil
 	}
 	var target PGDestructiveTableTarget
@@ -30,6 +30,8 @@ func PGCreateDestinationLookup(s Statement) *ObjectLookupRequest {
 		target = expression.Target
 	} else if foreignKeys := s.DDL.PGCreateForeignKeys; foreignKeys != nil && !foreignKeys.Unbound {
 		target = foreignKeys.Target
+	} else if s.DDL.Operation == DDLOperationCreatePartitionedTable && s.DDL.PGCreateKeys != nil {
+		target = s.DDL.PGCreateKeys.Target
 	} else if reason, _ := PGCreateKeyRefusal(s.DDL); reason != "" {
 		target = s.DDL.PGCreateKeys.Target
 	}

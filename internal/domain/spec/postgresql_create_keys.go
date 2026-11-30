@@ -4,10 +4,11 @@ import "slices"
 
 // PGCreateKeys preserves PostgreSQL key constraints in declaration order.
 type PGCreateKeys struct {
-	Target       PGDestructiveTableTarget
-	IfNotExists  bool
-	Unbound      bool
-	Declarations []PGCreateKeyDeclaration
+	Target        PGDestructiveTableTarget
+	IfNotExists   bool
+	Unbound       bool
+	Declarations  []PGCreateKeyDeclaration
+	PartitionKeys []string
 }
 
 // PGCreateKeyDeclaration keeps key and INCLUDE members separate and in AST order.
@@ -56,6 +57,13 @@ func PGCreateKeyRefusal(ddl *DDL) (reason, fact string) {
 	}
 	if system {
 		return "create_keys_system_column", ""
+	}
+	for _, declaration := range keys.Declarations {
+		for _, name := range keys.PartitionKeys {
+			if !slices.Contains(declaration.Keys, name) {
+				return "create_keys_partition_column_missing", ""
+			}
+		}
 	}
 	return "", ""
 }

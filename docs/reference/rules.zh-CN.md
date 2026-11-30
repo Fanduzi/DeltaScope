@@ -1083,7 +1083,7 @@ finding 仅携带例程名称、种类、操作、`security=definer`、`security
 | `ddl.pg.create_table.default_partition.valid` | 检查 PostgreSQL 17 限定名 DEFAULT 分区可由目录证实的拒绝条件。 | blocker | 是 |
 | `ddl.pg.create_table.foreign_key.valid` | 检查 PostgreSQL 17 CREATE TABLE 的外键引用目标、列名、引用键资格和 ON DELETE SET 列归属。 | blocker | 是 |
 | `ddl.pg.create_table.expression.valid` | 检查 PostgreSQL 17 CREATE TABLE 中默认值、CHECK 和生成表达式的部分确定拒绝条件。 | blocker | 是 |
-| `ddl.pg.create_table.keys.valid` | 检查 PostgreSQL 17 直接声明的主键和唯一键，包括精确列名与建表保护条件。 | blocker | 是 |
+| `ddl.pg.create_table.keys.valid` | 检查 PostgreSQL 17 直接声明的主键和唯一键，包括精确列名与建表保护条件。检查 PostgreSQL 17 裸 RANGE 分区根的分区列覆盖；INCLUDE 列不满足键。 | blocker | 是 |
 | `ddl.pg.create_table.storage.valid` | 检查 PostgreSQL 17 限定 CREATE TABLE 的访问方法、表空间及部分可判定的存储参数。 | blocker | 是 |
 | `ddl.pg.create_table.of.valid` | 检查 PostgreSQL 17 CREATE TABLE OF 的目的地保护、独立复合类型和精确列选项名。 | blocker | 是 |
 | `ddl.pg.create_table.on_commit.valid` | 检查 PostgreSQL 17 CREATE TABLE 的持久性和 ON COMMIT，核对限定 schema 及 IF NOT EXISTS 的先决条件。 | blocker | 是 |
