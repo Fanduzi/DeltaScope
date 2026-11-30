@@ -7953,15 +7953,15 @@ rows:
             evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-table-partitioning.partition-of.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T36.json#create-table-partitioning-partition-of]
       - subaction_id: PARTITION OF DEFAULT
         parser_status: partial
-        audit_status: explicit_unsupported
+        audit_status: mixed
         applicability:
           - anchor: postgresql17
             version_range: "17"
             official_presence: documented
             product_scope: registered
             parser_status: partial
-            audit_status: explicit_unsupported
-            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-table-partitioning.partition-of-default.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T36.json#create-table-partitioning-partition-of-default]
+            audit_status: mixed
+            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-table-partitioning.partition-of-default.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T36.json#create-table-partitioning-partition-of-default, file:testdata/ddl-golden/T36.json#pg-default-partition-offline, file:testdata/ddl-golden/T36.json#pg-default-partition-range, file:testdata/ddl-golden/T36.json#pg-default-partition-list, file:testdata/ddl-golden/T36.json#pg-default-partition-occupied, file:testdata/ddl-golden/T36.json#pg-default-partition-hash, file:testdata/ddl-golden/T36.json#pg-default-partition-ordinary-parent, file:testdata/ddl-golden/T36.json#pg-default-partition-missing-parent, file:testdata/ddl-golden/T36.json#pg-default-partition-guard, file:testdata/ddl-golden/T36.json#pg-default-partition-stale, file:testdata/sql-corpus/postgresql/ddl/findings/create_default_partition_occupied.expected.yaml#ddl.pg.create_table.default_partition.valid]
       - subaction_id: INHERITS
         parser_status: recognized
         audit_status: mixed

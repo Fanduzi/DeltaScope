@@ -16,6 +16,10 @@ func extractCreateStmt(statement spec.Statement, stmt *pg_query.CreateStmt) spec
 		return unsupportedStatement(statement, "create_table", "postgresql create statement payload is missing")
 	}
 	if stmt.GetPartspec() != nil || stmt.GetPartbound() != nil {
+		if decl := pgCreateDefaultPartition(stmt); decl != nil {
+			statement.DDL = &spec.DDL{Operation: spec.DDLOperationCreateDefaultPartition, Table: &decl.Target.Table, PGCreateDefaultPartition: decl}
+			return statement
+		}
 		return unsupportedStatement(statement, "partitioning", "postgresql partitioning features are unsupported in v1")
 	}
 
@@ -137,6 +141,27 @@ func extractCreateStmt(statement spec.Statement, stmt *pg_query.CreateStmt) spec
 	}
 	statement.DDL = ddl
 	return statement
+}
+
+func pgCreateDefaultPartition(stmt *pg_query.CreateStmt) *spec.PGCreateDefaultPartition {
+	target := stmt.GetRelation()
+	parents := stmt.GetInhRelations()
+	if !stmt.GetPartbound().GetIsDefault() || stmt.GetPartspec() != nil || target.GetRelpersistence() != "p" ||
+		len(parents) != 1 || len(stmt.GetTableElts()) != 0 || len(stmt.GetConstraints()) != 0 || stmt.GetOfTypename() != nil ||
+		len(stmt.GetOptions()) != 0 || stmt.GetAccessMethod() != "" || stmt.GetTablespacename() != "" ||
+		stmt.GetOncommit() != pg_query.OnCommitAction_ONCOMMIT_NOOP {
+		return nil
+	}
+	parent := parents[0].GetRangeVar()
+	decl := &spec.PGCreateDefaultPartition{
+		Target:      spec.PGDestructiveTableTarget{Table: spec.Table{Schema: target.GetSchemaname(), Name: target.GetRelname()}, CatalogQualified: target.GetCatalogname() != ""},
+		Parent:      spec.PGDestructiveTableTarget{Table: spec.Table{Schema: parent.GetSchemaname(), Name: parent.GetRelname()}, CatalogQualified: parent.GetCatalogname() != ""},
+		IfNotExists: stmt.GetIfNotExists(),
+	}
+	if !decl.Target.Qualified() || !decl.Parent.Qualified() {
+		return nil
+	}
+	return decl
 }
 
 func extractViewStmt(statement spec.Statement, stmt *pg_query.ViewStmt) spec.Statement {

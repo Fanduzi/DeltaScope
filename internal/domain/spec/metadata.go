@@ -41,6 +41,7 @@ type Metadata struct {
 	PGCreateTyped                 *PGCreateTypedState               `json:"-"`
 	PGCreateDestination           *PGCreateDestinationState         `json:"-"`
 	PGCreateInheritance           *PGCreateSources                  `json:"-"`
+	PGCreateDefaultPartition      *PGCreateDefaultPartitionState    `json:"-"`
 	PGCreateLike                  *PGCreateSources                  `json:"-"`
 	PGDropViewSet                 *PGDropViewSetState               `json:"-"`
 	PGCreateViewTarget            *PGCreateViewTarget               `json:"-"`
@@ -888,6 +889,7 @@ type ObjectSnapshot struct {
 	PGCreateTyped               *PGCreateTypedState               `json:"-"`
 	PGCreateDestination         *PGCreateDestinationState         `json:"-"`
 	PGCreateInheritance         *PGCreateSources                  `json:"-"`
+	PGCreateDefaultPartition    *PGCreateDefaultPartitionState    `json:"-"`
 	PGCreateLike                *PGCreateSources                  `json:"-"`
 	PGDropViewSet               *PGDropViewSetState               `json:"-"`
 	PGCreateViewTarget          *PGCreateViewTarget               `json:"-"`

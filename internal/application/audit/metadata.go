@@ -325,6 +325,9 @@ func enrichStatementsWithMetadataLimits(ctx context.Context, dialect spec.Dialec
 		if err := enrichPGCreateSources(ctx, request, enriched[:freshPrefix]); err != nil {
 			return nil, err
 		}
+		if err := enrichPGCreateDefaultPartitions(ctx, request, enriched[:freshPrefix]); err != nil {
+			return nil, err
+		}
 		if err := enrichPGCreateViewTargets(ctx, request, enriched[:freshPrefix]); err != nil {
 			return nil, err
 		}

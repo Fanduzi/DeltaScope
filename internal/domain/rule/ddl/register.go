@@ -873,6 +873,7 @@ func Register(registry *rule.Registry, cfg policy.Policy) error {
 		{ruleID: ruleIDPGOperatorFamilyTargetValid, construct: newPGOperatorFamilyTargetRule},
 		{ruleID: ruleIDPGCreateColumnsValid, construct: newPGCreateColumnsRule},
 		{ruleID: ruleIDPGCreateInheritanceValid, construct: newPGCreateInheritanceRule},
+		{ruleID: ruleIDPGCreateDefaultPartitionValid, construct: newPGCreateDefaultPartitionRule},
 		{ruleID: ruleIDPGCreateForeignKeyValid, construct: newPGCreateForeignKeyRule},
 		{ruleID: ruleIDPGCreateExpressionValid, construct: newPGCreateExpressionRule},
 		{ruleID: ruleIDPGCreateKeysValid, construct: newPGCreateKeyRule},

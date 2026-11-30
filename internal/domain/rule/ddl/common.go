@@ -435,6 +435,7 @@ const (
 	ruleIDPGAlterViewRenameNotice          = "ddl.pg.alter_view.rename.notice"
 	ruleIDPGCreateColumnsValid             = "ddl.pg.create_table.columns.valid"
 	ruleIDPGCreateInheritanceValid         = "ddl.pg.create_table.inherits.valid"
+	ruleIDPGCreateDefaultPartitionValid    = "ddl.pg.create_table.default_partition.valid"
 	ruleIDPGCreateForeignKeyValid          = "ddl.pg.create_table.foreign_key.valid"
 	ruleIDPGCreateExpressionValid          = "ddl.pg.create_table.expression.valid"
 	ruleIDPGCreateKeysValid                = "ddl.pg.create_table.keys.valid"

@@ -114,6 +114,7 @@ Application orchestration for parsing and, later, evaluating SQL audit requests.
 | postgresql_create_typed_metadata.go | Binds fresh PostgreSQL CREATE TABLE OF facts to the exact destination and source. |
 | postgresql_create_commit_metadata.go | Binds exact PostgreSQL CREATE TABLE destination facts for key and ON COMMIT assessments. |
 | postgresql_create_like_metadata.go | Binds fresh qualified PostgreSQL LIKE sources without publishing an ordered table shape. |
+| postgresql_create_default_partition_metadata.go | Binds fresh PostgreSQL 17 DEFAULT partition catalog premises to the exact `create_default_partition` destination and parent without projecting earlier DDL. |
 | postgresql_create_view_output_metadata.go | Binds the fresh qualified PostgreSQL view target and ordered existing columns. |
 | postgresql_check_integer_metadata.go | Binds observed integer-to-Boolean cast eligibility to a fresh qualified ADD CHECK. |
 | postgresql_operator_change_metadata.go | Binds fresh operator signature facts for PostgreSQL owner, schema and estimator changes. |

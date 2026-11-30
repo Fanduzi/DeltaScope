@@ -675,6 +675,7 @@ func ddlPgRules() map[string]RulePolicy {
 		},
 		"ddl.pg.create_table.columns.valid":              {Enabled: true, Level: rule.LevelBlocker},
 		"ddl.pg.create_table.inherits.valid":             {Enabled: true, Level: rule.LevelBlocker},
+		"ddl.pg.create_table.default_partition.valid":    {Enabled: true, Level: rule.LevelBlocker},
 		"ddl.pg.create_table.foreign_key.valid":          {Enabled: true, Level: rule.LevelBlocker},
 		"ddl.pg.create_table.expression.valid":           {Enabled: true, Level: rule.LevelBlocker},
 		"ddl.pg.create_table.keys.valid":                 {Enabled: true, Level: rule.LevelBlocker},

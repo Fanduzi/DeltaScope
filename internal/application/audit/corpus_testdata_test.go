@@ -312,6 +312,19 @@ type corpusPGCreateLike struct {
 	SourceName   string `yaml:"source_name"`
 }
 
+type corpusPGDefaultPartition struct {
+	Schema            string `yaml:"schema"`
+	Name              string `yaml:"name"`
+	ParentSchema      string `yaml:"parent_schema"`
+	ParentName        string `yaml:"parent_name"`
+	SchemaExists      bool   `yaml:"schema_exists"`
+	TargetExists      bool   `yaml:"target_exists"`
+	ParentKind        string `yaml:"parent_kind"`
+	ParentPersistence string `yaml:"parent_persistence"`
+	Strategy          string `yaml:"strategy"`
+	DefaultSlot       string `yaml:"default_slot"`
+}
+
 type corpusPGCreateStorage struct {
 	Schema     string `yaml:"schema"`
 	Name       string `yaml:"name"`
@@ -356,6 +369,7 @@ type corpusMetadata struct {
 	PGCreateTyped                []corpusPGCreateTyped                    `yaml:"pg_create_typed,omitempty"`
 	PGCreateCommits              []corpusPGCreateCommit                   `yaml:"pg_create_commits,omitempty"`
 	PGCreateLikes                []corpusPGCreateLike                     `yaml:"pg_create_likes,omitempty"`
+	PGDefaultPartitions          []corpusPGDefaultPartition               `yaml:"pg_default_partitions,omitempty"`
 	PGOperatorFamilies           []corpusPGOperatorFamily                 `yaml:"pg_operator_families,omitempty"`
 	PGIndexIncludes              []corpusPGIndexInclude                   `yaml:"pg_index_includes,omitempty"`
 	PGReplicationTargets         []corpusPGReplicationTarget              `yaml:"pg_replication_targets,omitempty"`
