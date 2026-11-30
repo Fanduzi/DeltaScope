@@ -366,6 +366,7 @@ Expanded DDL rule catalog for create-table governance, table options/object shap
 - `ddl.table.truncate.forbid`
 - `ddl.table.truncate.exists.require`
 - `ddl.table.truncate.adaptive_hash.warn`
+- `ddl.table.truncate.cascade.warn` uses the PostgreSQL 17 count of additional ordinary or partitioned tables. A positive count warns, a verified zero clears the check, and an unavailable count on a potentially eligible statement yields an evidence gap.
 - `ddl.table.truncate.rows.max_count`: PostgreSQL 17 checks each explicitly qualified ordinary table against the configured estimate limit; it does not total targets or follow cascades.
 - `ddl.alter.merge.mysql.require`
 - `ddl.alter.merge.tidb.require`

@@ -26,7 +26,7 @@ func TestResolvePGTruncateCascadeDependents(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, log := openTestDB(t, map[string]testQueryResult{
-				"select fk.conrelid from cascade c": {columns: []string{"dependents"}, rows: [][]driver.Value{{tc.value}}},
+				"select refs.conrelid from cascade c": {columns: []string{"dependents"}, rows: [][]driver.Value{{tc.value}}},
 			})
 			defer db.Close()
 			got, err := NewProvider(db).ResolveObject(context.Background(), spec.DialectPostgreSQL,
@@ -37,7 +37,7 @@ func TestResolvePGTruncateCascadeDependents(t *testing.T) {
 			query := log.Queries()
 			if len(query) != 1 || strings.Contains(query[0], targets[0].Table.Name) ||
 				!strings.Contains(query[0], "not h.inhdetachpending") ||
-				!strings.Contains(query[0], "fk.confrelid OPERATOR(pg_catalog.=) c.oid") {
+				!strings.Contains(query[0], "fk.oid OPERATOR(pg_catalog.=) scope.parent") {
 				t.Fatal(query)
 			}
 			if !tc.known {

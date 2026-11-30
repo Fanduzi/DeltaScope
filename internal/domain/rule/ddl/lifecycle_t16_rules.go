@@ -533,20 +533,22 @@ func (r truncateCascadeDependentsRule) Evaluate(ctx context.Context, statement s
 	return []rule.Finding{{
 		RuleID:     r.ruleID,
 		Level:      r.level,
-		Message:    fmt.Sprintf("TRUNCATE ... CASCADE also empties %d dependent table(s)", facts.Dependents),
-		Suggestion: "Review the cascade scope or truncate the dependent tables explicitly",
+		Message:    fmt.Sprintf("Foreign keys would increase the number of tables truncated by %d", facts.Dependents),
+		Suggestion: "Review the additional tables. To enforce the reviewed scope, list all intended targets in one TRUNCATE statement with RESTRICT.",
 		Metadata:   map[string]any{"dependents": facts.Dependents},
 	}}, nil
 }
 
 func (r truncateCascadeDependentsRule) EvidenceGaps(statement spec.Statement) []rule.EvidenceGap {
-	if !r.AppliesTo(statement) || statement.Metadata == nil {
+	if !r.AppliesTo(statement) || !pgConstraintTargetVersionKnown(statement) {
 		return nil
+	}
+	for i := range statement.DDL.PGDestructiveTable.Targets {
+		if refusal, _ := spec.PGDestructiveTableTargetResult(statement, i); refusal != "" {
+			return nil
+		}
 	}
 	targets := spec.PGTruncateCascadeTargets(statement)
-	if len(targets) == 0 {
-		return nil
-	}
 	if facts := statement.Metadata.PGTruncateCascadeDependents; facts != nil && facts.Matches(targets) {
 		return nil
 	}
@@ -637,7 +639,7 @@ func pgTruncateReferenceResult(s spec.Statement) (position int, missing string) 
 		return 0, ""
 	}
 	for i := range declaration.Targets {
-		reason, fact := pgDestructiveTableTargetResult(s, i)
+		reason, fact := spec.PGDestructiveTableTargetResult(s, i)
 		if reason != "" || fact != "" {
 			return 0, "" // The target rule owns these prerequisites.
 		}

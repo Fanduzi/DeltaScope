@@ -822,7 +822,7 @@ func dialectsForRule(ruleID string) []string {
 		return []string{"tidb"}
 	case ruleID == "dml.table.exists.require":
 		return []string{"mysql", "tidb"}
-	case strings.HasPrefix(ruleID, "ddl.pg."):
+	case strings.HasPrefix(ruleID, "ddl.pg."), ruleID == "ddl.table.truncate.cascade.warn":
 		return []string{"postgresql"}
 	case strings.HasPrefix(ruleID, "ddl.tidb."):
 		return []string{"tidb"}

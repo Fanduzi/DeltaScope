@@ -4,55 +4,22 @@ Status Accepted
 
 ## Decision
 
-Enable `ddl.table.truncate.cascade.warn` by default at warning level for a
-PostgreSQL 17 `TRUNCATE ... CASCADE` whose catalog-proven closure empties at
-least one dependent persistent relation beyond the authored and expanded
-targets.
+`ddl.table.truncate.cascade.warn` is enabled by default at warning level on PostgreSQL 17. It applies to `TRUNCATE … CASCADE` when catalog evidence shows that foreign keys extend the scope beyond the selected tables and their included descendants. The finding publishes one metadata field, `dependents`, containing the number of additional relations. This rule has its own policy switch and level.
 
-The rule reports only the count. The finding carries `dependents`, never a
-dependent identity, and the message names no table. The closure read starts
-from the bound targets, follows attached descendants unless the member is
-`ONLY`, then follows foreign-key references recursively — the same set
-PostgreSQL empties, regardless of the referential action. A closure count of
-zero is a proven answer and stays silent. An unreadable closure — a missing
-observed relation, a non-ordinary member, a temporary or shared relation —
-produces the bounded gap `unproven_pg_truncate_cascade_dependents` requiring
-`target_table.pg_truncate_cascade_dependents` instead of a silent pass.
+The count starts from exact, schema-qualified targets and respects their order and `ONLY` flags. A partition root first named with `ONLY` is ineligible. A root already selected through an earlier target can occur again with `ONLY`. The provider follows foreign keys, including unvalidated ones, and walks `pg_constraint.conparentid` to the top constraint when searching for references to a partition. Relations used only to look up references are excluded from the count. A relation reached along several paths counts once.
 
-`TRUNCATE ... RESTRICT` keeps its existing behavior: `ddl.table.truncate.inbound_fk`
-remains the blocker for an outside reference. `DROP TABLE ... CASCADE`, the
-target-existence rule, `ONLY` membership, sequence effects, locks and trigger
-side effects are unchanged and outside this decision.
+A verified zero clears this check. For an observed PG17 statement with no proven target refusal, an unavailable count produces `unproven_pg_truncate_cascade_dependents` requiring `target_table.pg_truncate_cascade_dependents`. The application uses its existing fresh prefix for catalog reads. In particular, an earlier foreign key addition can increase the scope and an earlier removal can decrease it. In either case the later statement reports the gap. Dependency names stay private.
 
 ## Rationale
 
-A PostgreSQL 17.7 probe issued `TRUNCATE app.parent RESTRICT` and
-`TRUNCATE app.parent CASCADE` against one parent, one child and one
-grandchild. RESTRICT refused with `0A000` (`cannot truncate a table referenced
-in a foreign key constraint`). CASCADE emitted `truncate cascades to table
-"child"` and `truncate cascades to table "grandchild"`, returned success, and
-left all three targets empty while an unrelated table kept its row. Before this
-change the audit reported `pass / complete` with no finding for the CASCADE
-form, so a destructive multi-table effect was silent.
-
-The count is the smallest fact that makes the effect visible. Dependent
-identities stay private under the existing catalog-privacy contract, and a
-proven count keeps the verdict change bounded to `review`.
+On PostgreSQL 17.7, a parent referenced by a child and grandchild refused `TRUNCATE … RESTRICT` with `0A000`. With `CASCADE`, PostgreSQL emitted two notices and cleared all three tables while an unrelated row survived. With the general truncate ban disabled, the audit previously returned `pass / complete` for this statement. A table count lets a reviewer decide whether to list the intended targets explicitly. The general ban and the RESTRICT blocker remain independently configurable.
 
 ## Verification
 
-T38 binds four anchors to the native oracle. `pg-destructive-truncate-tree-recursive-cascade`
-proves two dependents, `-tree-partition-leaf-cascade` and `-tree-partition-repeated-cascade`
-prove one each, and `-reference-cascade` proves two; each now reports `review`
-with one warning carrying that count, and native execution plus the structure
-checks prove the expected tables were emptied. `pg-destructive-truncate-only-leaf-cascade`
-is the proven-zero control and stays `pass`. The existing RESTRICT blocker
-controls are unchanged.
+T38 compares the audit with native execution and separately checks that the audit preserves rows and catalog state. Four PostgreSQL 17.7 fixtures cover recursive inheritance, a partition leaf, repeated partition selection and unvalidated references. A fifth fixture with both sides partitioned checks four additional relations when truncating one referenced leaf. The parent partition used for lookup retains its sibling's row. The zero-count leaf control enables the count rule. Two batches add or drop a foreign key before truncating. Both audits report the gap, while native execution clears the child only in the addition case. A policy-disabled control verifies native expansion without a warning. SDK, HTTP and MCP tests exercise the shared rule through their normal audit paths. [Canonical T38 cases](../../testdata/ddl-golden/T38.json)
+
+PostgreSQL's `ExecuteTruncateGuts` repeatedly calls `heap_truncate_find_FKs`. The latter distinguishes constraint ancestry used to discover references from the relations added to the truncate set. [PostgreSQL 17.7 table commands](https://github.com/postgres/postgres/blob/REL_17_7/src/backend/commands/tablecmds.c) · [PostgreSQL 17.7 foreign-key traversal](https://github.com/postgres/postgres/blob/REL_17_7/src/backend/catalog/heap.c)
 
 ## Boundaries
 
-The count describes relation-level truncation reach only. It does not model
-triggers fired by truncation, locks, partition maintenance beyond the recursive
-membership above, `ON COMMIT` behavior, sequence state, permissions, foreign
-data wrappers, or runtime work. A closure that cannot be read stays a gap; the
-warning is positive evidence, never a claim that no other dependent exists.
+The count describes persistent ordinary and partitioned relations. It is independent of how many rows each table contains. Foreign tables need FDW evidence. Session-local objects, permissions, locks, trigger effects and sequence behavior require separate facts. Catalog observations describe the state visible to the audit at read time.

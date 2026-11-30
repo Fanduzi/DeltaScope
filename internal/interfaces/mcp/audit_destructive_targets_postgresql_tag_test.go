@@ -31,6 +31,9 @@ func (c *destructiveTargetClient) LoadTableSnapshot(_ context.Context, _ spec.Di
 }
 
 func (c *destructiveTargetClient) ResolveObject(_ context.Context, _ spec.Dialect, request spec.ObjectLookupRequest) (*spec.ObjectSnapshot, error) {
+	if request.Type == "truncate_cascade_dependents" && len(request.PGDestructiveTargets) == 1 {
+		return &spec.ObjectSnapshot{PGTruncateCascadeDependents: &spec.PGTruncateCascadeDependents{Targets: request.PGDestructiveTargets, Dependents: 4}}, nil
+	}
 	if request.Type == "truncate_references" && len(request.PGDestructiveTargets) > 0 {
 		return &spec.ObjectSnapshot{PGDestructiveReferences: &spec.PGDestructiveReferences{Targets: request.PGDestructiveTargets, BlockedPosition: 1}}, nil
 	}
@@ -69,6 +72,15 @@ func TestMCPPGDestructiveTargets(t *testing.T) {
 	}
 	body, err = json.Marshal(out.StructuredContent)
 	if err != nil || !strings.Contains(string(body), `"truncate_referenced_by_external_foreign_key"`) || strings.Contains(string(body), "IneligibleOnlyPosition") {
+		t.Fatalf("result=%s err=%v", body, err)
+	}
+
+	out, err = session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "audit_sql", Arguments: map[string]any{"sql": "TRUNCATE app.big CASCADE", "dialect": "postgresql", "connection": map[string]any{"host": "127.0.0.1", "user": "auditor", "schema": "app"}}})
+	if err != nil || out.IsError {
+		t.Fatalf("result=%+v err=%v", out, err)
+	}
+	body, err = json.Marshal(out.StructuredContent)
+	if err != nil || !strings.Contains(string(body), `"ddl.table.truncate.cascade.warn"`) || !strings.Contains(string(body), `"metadata":{"dependents":4}`) || strings.Contains(string(body), "PGTruncateCascadeDependents") {
 		t.Fatalf("result=%s err=%v", body, err)
 	}
 

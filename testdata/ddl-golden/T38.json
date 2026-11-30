@@ -5,7 +5,7 @@
  "policy_profile": "pg-acceptance",
  "description": "DROP/TRUNCATE/CLUSTER/REINDEX and table-property acceptance on postgresql17 (#121): destructive and maintenance statements execute natively with post-state proof.",
  "policy": {
-  "profiles": {"pg-truncate-explicit-row-limit": {"enable": {"ddl.table.truncate.rows.max_count": {"level": "warning", "params": {"limit": 10}}}}, "pg-drop-direct-references": {"enable": {"ddl.table.drop.exists.require": {"level": "blocker"}}}, "pg-truncate-reference-set": {"enable": {"ddl.table.truncate.exists.require": {"level": "blocker"}, "ddl.table.truncate.inbound_fk": {"level": "blocker"}, "ddl.table.truncate.cascade.warn": {"level": "warning"}}}, "pg-destructive-table-targets": {"enable": {"ddl.table.drop.exists.require": {"level": "blocker"}, "ddl.table.truncate.exists.require": {"level": "blocker"}}}},
+  "profiles": {"pg-truncate-cascade-count": {"enable": {"ddl.table.truncate.cascade.warn": {"level": "warning"}}}, "pg-truncate-explicit-row-limit": {"enable": {"ddl.table.truncate.rows.max_count": {"level": "warning", "params": {"limit": 10}}}}, "pg-drop-direct-references": {"enable": {"ddl.table.drop.exists.require": {"level": "blocker"}}}, "pg-truncate-reference-set": {"enable": {"ddl.table.truncate.exists.require": {"level": "blocker"}, "ddl.table.truncate.inbound_fk": {"level": "blocker"}, "ddl.table.truncate.cascade.warn": {"level": "warning"}}}, "pg-destructive-table-targets": {"enable": {"ddl.table.drop.exists.require": {"level": "blocker"}, "ddl.table.truncate.exists.require": {"level": "blocker"}}}},
   "enable": {
    "ddl.alter.add_column.exists.forbid": {
     "enabled": true
@@ -9599,7 +9599,7 @@
      "id": "pg-destructive-truncate-only-leaf-cascade",
      "anchor": "postgres17",
      "dialect": "postgresql",
-     "policy": "pg-destructive-table-targets",
+     "policy": "pg-truncate-cascade-count",
      "connect": {
        "host": "127.0.0.1",
        "port": 25432,
@@ -9668,7 +9668,7 @@
        "statement_indices": [
          0
        ],
-       "rule_summary_loaded": 2,
+       "rule_summary_loaded": 1,
        "finding_entries": [],
        "evidence_gaps": 0,
        "evidence_gap_entries": [],
@@ -10374,6 +10374,596 @@
      "expect_rc": 0
     }
    ]
+  },
+  {
+   "id": "pg-truncate-cascade-partition-fk-family",
+   "anchor": "postgres17",
+   "dialect": "postgresql",
+   "policy": "pg-truncate-cascade-count",
+   "connect": {
+    "host": "127.0.0.1",
+    "port": 25432,
+    "user": "postgres",
+    "database": "postgres",
+    "schema": "pgcas_partition_fk_family"
+   },
+   "fixture": {
+    "cleanup": [
+     {
+      "name": "remove owned schema",
+      "fixture_key": "schema",
+      "sql": "DROP SCHEMA pgcas_partition_fk_family CASCADE",
+      "verify": {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgcas_partition_fk_family'",
+       "expect": "0"
+      }
+     }
+    ]
+   },
+   "sql": "TRUNCATE pgcas_partition_fk_family.p0 CASCADE",
+   "args": [
+    "--fail-on",
+    "none"
+   ],
+   "setup": [
+    {
+     "name": "prove schema absent",
+     "fixture_key": "schema",
+     "requires_absence": true,
+     "sql": "SELECT 1",
+     "expect_rc": 0,
+     "verify": [
+      {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgcas_partition_fk_family'",
+       "expect": "0"
+      }
+     ]
+    },
+    {
+     "name": "claim schema",
+     "fixture_key": "schema",
+     "creates_fixture": true,
+     "sql": "CREATE SCHEMA pgcas_partition_fk_family",
+     "expect_rc": 0
+    },
+    {
+     "name": "create tables and seed rows",
+     "sql": "CREATE TABLE pgcas_partition_fk_family.p(id int PRIMARY KEY) PARTITION BY RANGE(id);\nCREATE TABLE pgcas_partition_fk_family.p0 PARTITION OF pgcas_partition_fk_family.p FOR VALUES FROM (0) TO (10);\nCREATE TABLE pgcas_partition_fk_family.p1 PARTITION OF pgcas_partition_fk_family.p FOR VALUES FROM (10) TO (20);\nCREATE TABLE pgcas_partition_fk_family.private_child(id int PRIMARY KEY,ref int REFERENCES pgcas_partition_fk_family.p) PARTITION BY RANGE(id);\nCREATE TABLE pgcas_partition_fk_family.private_low PARTITION OF pgcas_partition_fk_family.private_child FOR VALUES FROM (0) TO (10);\nCREATE TABLE pgcas_partition_fk_family.private_high PARTITION OF pgcas_partition_fk_family.private_child FOR VALUES FROM (10) TO (20);\nCREATE TABLE pgcas_partition_fk_family.private_grandchild(id int REFERENCES pgcas_partition_fk_family.private_child);\nINSERT INTO pgcas_partition_fk_family.p VALUES(1),(11); INSERT INTO pgcas_partition_fk_family.private_child VALUES(2,1),(12,11); INSERT INTO pgcas_partition_fk_family.private_grandchild VALUES(12)",
+     "expect_rc": 0
+    }
+   ],
+   "expect": {
+    "exit": 0,
+    "verdict": "review",
+    "statements": 1,
+    "findings": 1,
+    "diagnostics": 0,
+    "unsupported": 0,
+    "coverage": "complete",
+    "statement_coverage": [
+     "complete"
+    ],
+    "statement_sql": [
+     "TRUNCATE pgcas_partition_fk_family.p0 CASCADE"
+    ],
+    "statement_indices": [
+     0
+    ],
+    "rule_summary_loaded": 1,
+    "finding_entries": [
+     {
+      "index": 0,
+      "rule_id": "ddl.table.truncate.cascade.warn",
+      "level": "warning"
+     }
+    ],
+    "finding_metadata": [
+     {
+      "index": 0,
+      "rule_id": "ddl.table.truncate.cascade.warn",
+      "metadata": {
+       "dependents": 4
+      }
+     }
+    ],
+    "evidence_gaps": 0,
+    "evidence_gap_entries": [],
+    "serialized_not_contains": [
+     "PGTruncateCascadeDependents",
+     "PGDestructiveReferences",
+     "private_child",
+     "private_low",
+     "private_high",
+     "private_grandchild"
+    ]
+   },
+   "post_verify": [
+    {
+     "assert": "audit preserves five row witnesses",
+     "sql": "SELECT (SELECT count(*) FROM pgcas_partition_fk_family.p0)||'|'||(SELECT count(*) FROM pgcas_partition_fk_family.p1)||'|'||(SELECT count(*) FROM pgcas_partition_fk_family.private_low)||'|'||(SELECT count(*) FROM pgcas_partition_fk_family.private_high)||'|'||(SELECT count(*) FROM pgcas_partition_fk_family.private_grandchild)",
+     "expect": "1|1|1|1|1"
+    }
+   ],
+   "execute": [
+    {
+     "name": "execute TRUNCATE",
+     "sql": "TRUNCATE pgcas_partition_fk_family.p0 CASCADE",
+     "expect_rc": 0,
+     "stderr_contains": [
+      "truncate cascades to table \"private_child\"",
+      "truncate cascades to table \"private_low\"",
+      "truncate cascades to table \"private_high\"",
+      "truncate cascades to table \"private_grandchild\""
+     ]
+    }
+   ],
+   "structure": [
+    {
+     "assert": "native cascade empties both referencing partitions and the grandchild",
+     "sql": "SELECT (SELECT count(*) FROM pgcas_partition_fk_family.p0)||'|'||(SELECT count(*) FROM pgcas_partition_fk_family.p1)||'|'||(SELECT count(*) FROM pgcas_partition_fk_family.private_low)||'|'||(SELECT count(*) FROM pgcas_partition_fk_family.private_high)||'|'||(SELECT count(*) FROM pgcas_partition_fk_family.private_grandchild)",
+     "expect": "0|1|0|0|0"
+    }
+   ],
+   "teardown": [
+    {
+     "name": "remove owned schema",
+     "fixture_key": "schema",
+     "sql": "DROP SCHEMA pgcas_partition_fk_family CASCADE",
+     "verify": [
+      {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgcas_partition_fk_family'",
+       "expect": "0"
+      }
+     ],
+     "drops_fixture": true,
+     "expect_rc": 0
+    }
+   ]
+  },
+  {
+   "id": "pg-truncate-cascade-after-add-fk",
+   "anchor": "postgres17",
+   "dialect": "postgresql",
+   "policy": "pg-truncate-cascade-count",
+   "connect": {
+    "host": "127.0.0.1",
+    "port": 25432,
+    "user": "postgres",
+    "database": "postgres",
+    "schema": "pgcas_after_add_fk"
+   },
+   "fixture": {
+    "cleanup": [
+     {
+      "name": "remove owned schema",
+      "fixture_key": "schema",
+      "sql": "DROP SCHEMA pgcas_after_add_fk CASCADE",
+      "verify": {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgcas_after_add_fk'",
+       "expect": "0"
+      }
+     }
+    ]
+   },
+   "sql": "ALTER TABLE pgcas_after_add_fk.c ADD CONSTRAINT fk FOREIGN KEY (id) REFERENCES pgcas_after_add_fk.p(id);\nTRUNCATE pgcas_after_add_fk.p CASCADE",
+   "args": [
+    "--fail-on",
+    "none"
+   ],
+   "setup": [
+    {
+     "name": "prove schema absent",
+     "fixture_key": "schema",
+     "requires_absence": true,
+     "sql": "SELECT 1",
+     "expect_rc": 0,
+     "verify": [
+      {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgcas_after_add_fk'",
+       "expect": "0"
+      }
+     ]
+    },
+    {
+     "name": "claim schema",
+     "fixture_key": "schema",
+     "creates_fixture": true,
+     "sql": "CREATE SCHEMA pgcas_after_add_fk",
+     "expect_rc": 0
+    },
+    {
+     "name": "create tables and seed rows",
+     "sql": "CREATE TABLE pgcas_after_add_fk.p(id int PRIMARY KEY); CREATE TABLE pgcas_after_add_fk.c(id int); CREATE TABLE pgcas_after_add_fk.witness(id int);\nINSERT INTO pgcas_after_add_fk.p VALUES(1); INSERT INTO pgcas_after_add_fk.c VALUES(1); INSERT INTO pgcas_after_add_fk.witness VALUES(1)",
+     "expect_rc": 0
+    }
+   ],
+   "expect": {
+    "exit": 0,
+    "verdict": "review",
+    "statements": 2,
+    "findings": 0,
+    "diagnostics": 0,
+    "unsupported": 0,
+    "coverage": "unverified",
+    "statement_coverage": [
+     "complete",
+     "unverified"
+    ],
+    "statement_sql": [
+     "ALTER TABLE pgcas_after_add_fk.c ADD CONSTRAINT fk FOREIGN KEY (id) REFERENCES pgcas_after_add_fk.p(id);",
+     "TRUNCATE pgcas_after_add_fk.p CASCADE"
+    ],
+    "statement_indices": [
+     0,
+     1
+    ],
+    "rule_summary_loaded": 1,
+    "finding_entries": [],
+    "finding_metadata": [],
+    "evidence_gaps": 1,
+    "evidence_gap_entries": [
+     {
+      "index": 1,
+      "rule_id": "ddl.table.truncate.cascade.warn",
+      "reason_code": "unproven_pg_truncate_cascade_dependents",
+      "required_facts": [
+       "target_table.pg_truncate_cascade_dependents"
+      ]
+     }
+    ],
+    "serialized_not_contains": [
+     "PGTruncateCascadeDependents",
+     "PGDestructiveReferences"
+    ]
+   },
+   "post_verify": [
+    {
+     "assert": "audit preserves row witnesses",
+     "sql": "SELECT (SELECT count(*) FROM pgcas_after_add_fk.p)||'|'||(SELECT count(*) FROM pgcas_after_add_fk.c)||'|'||(SELECT count(*) FROM pgcas_after_add_fk.witness)",
+     "expect": "1|1|1"
+    },
+    {
+     "assert": "audit preserves the foreign key state",
+     "sql": "SELECT count(*) FROM pg_catalog.pg_constraint WHERE conrelid='pgcas_after_add_fk.c'::regclass AND confrelid='pgcas_after_add_fk.p'::regclass AND contype='f'",
+     "expect": "0"
+    }
+   ],
+   "execute": [
+    {
+     "name": "execute ALTER",
+     "sql": "ALTER TABLE pgcas_after_add_fk.c ADD CONSTRAINT fk FOREIGN KEY (id) REFERENCES pgcas_after_add_fk.p(id)",
+     "expect_rc": 0
+    },
+    {
+     "name": "execute TRUNCATE",
+     "sql": "TRUNCATE pgcas_after_add_fk.p CASCADE",
+     "expect_rc": 0,
+     "stderr_contains": [
+      "truncate cascades to table \"c\""
+     ]
+    }
+   ],
+   "structure": [
+    {
+     "assert": "native row witnesses",
+     "sql": "SELECT (SELECT count(*) FROM pgcas_after_add_fk.p)||'|'||(SELECT count(*) FROM pgcas_after_add_fk.c)||'|'||(SELECT count(*) FROM pgcas_after_add_fk.witness)",
+     "expect": "0|0|1"
+    },
+    {
+     "assert": "native foreign key state",
+     "sql": "SELECT count(*) FROM pg_catalog.pg_constraint WHERE conrelid='pgcas_after_add_fk.c'::regclass AND confrelid='pgcas_after_add_fk.p'::regclass AND contype='f'",
+     "expect": "1"
+    }
+   ],
+   "teardown": [
+    {
+     "name": "remove owned schema",
+     "fixture_key": "schema",
+     "sql": "DROP SCHEMA pgcas_after_add_fk CASCADE",
+     "verify": [
+      {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgcas_after_add_fk'",
+       "expect": "0"
+      }
+     ],
+     "drops_fixture": true,
+     "expect_rc": 0
+    }
+   ]
+  },
+  {
+   "id": "pg-truncate-cascade-after-drop-fk",
+   "anchor": "postgres17",
+   "dialect": "postgresql",
+   "policy": "pg-truncate-cascade-count",
+   "connect": {
+    "host": "127.0.0.1",
+    "port": 25432,
+    "user": "postgres",
+    "database": "postgres",
+    "schema": "pgcas_after_drop_fk"
+   },
+   "fixture": {
+    "cleanup": [
+     {
+      "name": "remove owned schema",
+      "fixture_key": "schema",
+      "sql": "DROP SCHEMA pgcas_after_drop_fk CASCADE",
+      "verify": {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgcas_after_drop_fk'",
+       "expect": "0"
+      }
+     }
+    ]
+   },
+   "sql": "ALTER TABLE pgcas_after_drop_fk.c DROP CONSTRAINT fk;\nTRUNCATE pgcas_after_drop_fk.p CASCADE",
+   "args": [
+    "--fail-on",
+    "none"
+   ],
+   "setup": [
+    {
+     "name": "prove schema absent",
+     "fixture_key": "schema",
+     "requires_absence": true,
+     "sql": "SELECT 1",
+     "expect_rc": 0,
+     "verify": [
+      {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgcas_after_drop_fk'",
+       "expect": "0"
+      }
+     ]
+    },
+    {
+     "name": "claim schema",
+     "fixture_key": "schema",
+     "creates_fixture": true,
+     "sql": "CREATE SCHEMA pgcas_after_drop_fk",
+     "expect_rc": 0
+    },
+    {
+     "name": "create tables and seed rows",
+     "sql": "CREATE TABLE pgcas_after_drop_fk.p(id int PRIMARY KEY); CREATE TABLE pgcas_after_drop_fk.c(id int); CREATE TABLE pgcas_after_drop_fk.witness(id int);\nINSERT INTO pgcas_after_drop_fk.p VALUES(1); INSERT INTO pgcas_after_drop_fk.c VALUES(1); INSERT INTO pgcas_after_drop_fk.witness VALUES(1);ALTER TABLE pgcas_after_drop_fk.c ADD CONSTRAINT fk FOREIGN KEY (id) REFERENCES pgcas_after_drop_fk.p(id)",
+     "expect_rc": 0
+    }
+   ],
+   "expect": {
+    "exit": 0,
+    "verdict": "review",
+    "statements": 2,
+    "findings": 0,
+    "diagnostics": 0,
+    "unsupported": 0,
+    "coverage": "unverified",
+    "statement_coverage": [
+     "complete",
+     "unverified"
+    ],
+    "statement_sql": [
+     "ALTER TABLE pgcas_after_drop_fk.c DROP CONSTRAINT fk;",
+     "TRUNCATE pgcas_after_drop_fk.p CASCADE"
+    ],
+    "statement_indices": [
+     0,
+     1
+    ],
+    "rule_summary_loaded": 1,
+    "finding_entries": [],
+    "finding_metadata": [],
+    "evidence_gaps": 1,
+    "evidence_gap_entries": [
+     {
+      "index": 1,
+      "rule_id": "ddl.table.truncate.cascade.warn",
+      "reason_code": "unproven_pg_truncate_cascade_dependents",
+      "required_facts": [
+       "target_table.pg_truncate_cascade_dependents"
+      ]
+     }
+    ],
+    "serialized_not_contains": [
+     "PGTruncateCascadeDependents",
+     "PGDestructiveReferences"
+    ]
+   },
+   "post_verify": [
+    {
+     "assert": "audit preserves row witnesses",
+     "sql": "SELECT (SELECT count(*) FROM pgcas_after_drop_fk.p)||'|'||(SELECT count(*) FROM pgcas_after_drop_fk.c)||'|'||(SELECT count(*) FROM pgcas_after_drop_fk.witness)",
+     "expect": "1|1|1"
+    },
+    {
+     "assert": "audit preserves the foreign key state",
+     "sql": "SELECT count(*) FROM pg_catalog.pg_constraint WHERE conrelid='pgcas_after_drop_fk.c'::regclass AND confrelid='pgcas_after_drop_fk.p'::regclass AND contype='f'",
+     "expect": "1"
+    }
+   ],
+   "execute": [
+    {
+     "name": "execute ALTER",
+     "sql": "ALTER TABLE pgcas_after_drop_fk.c DROP CONSTRAINT fk",
+     "expect_rc": 0
+    },
+    {
+     "name": "execute TRUNCATE",
+     "sql": "TRUNCATE pgcas_after_drop_fk.p CASCADE",
+     "expect_rc": 0
+    }
+   ],
+   "structure": [
+    {
+     "assert": "native row witnesses",
+     "sql": "SELECT (SELECT count(*) FROM pgcas_after_drop_fk.p)||'|'||(SELECT count(*) FROM pgcas_after_drop_fk.c)||'|'||(SELECT count(*) FROM pgcas_after_drop_fk.witness)",
+     "expect": "0|1|1"
+    },
+    {
+     "assert": "native foreign key state",
+     "sql": "SELECT count(*) FROM pg_catalog.pg_constraint WHERE conrelid='pgcas_after_drop_fk.c'::regclass AND confrelid='pgcas_after_drop_fk.p'::regclass AND contype='f'",
+     "expect": "0"
+    }
+   ],
+   "teardown": [
+    {
+     "name": "remove owned schema",
+     "fixture_key": "schema",
+     "sql": "DROP SCHEMA pgcas_after_drop_fk CASCADE",
+     "verify": [
+      {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgcas_after_drop_fk'",
+       "expect": "0"
+      }
+     ],
+     "drops_fixture": true,
+     "expect_rc": 0
+    }
+   ]
+  },
+  {
+   "id": "pg-truncate-cascade-policy-disabled",
+   "anchor": "postgres17",
+   "dialect": "postgresql",
+   "policy": "pg-destructive-table-targets",
+   "connect": {
+    "host": "127.0.0.1",
+    "port": 25432,
+    "user": "postgres",
+    "database": "postgres",
+    "schema": "pgcas_policy_disabled"
+   },
+   "fixture": {
+    "cleanup": [
+     {
+      "name": "remove owned schema",
+      "fixture_key": "schema",
+      "sql": "DROP SCHEMA pgcas_policy_disabled CASCADE",
+      "verify": {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgcas_policy_disabled'",
+       "expect": "0"
+      }
+     }
+    ]
+   },
+   "sql": "TRUNCATE pgcas_policy_disabled.p CASCADE",
+   "args": [
+    "--fail-on",
+    "none"
+   ],
+   "setup": [
+    {
+     "name": "prove schema absent",
+     "fixture_key": "schema",
+     "requires_absence": true,
+     "sql": "SELECT 1",
+     "expect_rc": 0,
+     "verify": [
+      {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgcas_policy_disabled'",
+       "expect": "0"
+      }
+     ]
+    },
+    {
+     "name": "claim schema",
+     "fixture_key": "schema",
+     "creates_fixture": true,
+     "sql": "CREATE SCHEMA pgcas_policy_disabled",
+     "expect_rc": 0
+    },
+    {
+     "name": "create tables and seed rows",
+     "sql": "CREATE TABLE pgcas_policy_disabled.p(id int PRIMARY KEY); CREATE TABLE pgcas_policy_disabled.c(id int); CREATE TABLE pgcas_policy_disabled.witness(id int);\nINSERT INTO pgcas_policy_disabled.p VALUES(1); INSERT INTO pgcas_policy_disabled.c VALUES(1); INSERT INTO pgcas_policy_disabled.witness VALUES(1);ALTER TABLE pgcas_policy_disabled.c ADD CONSTRAINT fk FOREIGN KEY (id) REFERENCES pgcas_policy_disabled.p(id)",
+     "expect_rc": 0
+    }
+   ],
+   "expect": {
+    "exit": 0,
+    "verdict": "pass",
+    "statements": 1,
+    "findings": 0,
+    "diagnostics": 0,
+    "unsupported": 0,
+    "coverage": "complete",
+    "statement_coverage": [
+     "complete"
+    ],
+    "statement_sql": [
+     "TRUNCATE pgcas_policy_disabled.p CASCADE"
+    ],
+    "statement_indices": [
+     0
+    ],
+    "rule_summary_loaded": 2,
+    "finding_entries": [],
+    "finding_metadata": [],
+    "evidence_gaps": 0,
+    "evidence_gap_entries": [],
+    "serialized_not_contains": [
+     "PGTruncateCascadeDependents",
+     "PGDestructiveReferences"
+    ]
+   },
+   "post_verify": [
+    {
+     "assert": "audit preserves row witnesses",
+     "sql": "SELECT (SELECT count(*) FROM pgcas_policy_disabled.p)||'|'||(SELECT count(*) FROM pgcas_policy_disabled.c)||'|'||(SELECT count(*) FROM pgcas_policy_disabled.witness)",
+     "expect": "1|1|1"
+    },
+    {
+     "assert": "audit preserves the foreign key state",
+     "sql": "SELECT count(*) FROM pg_catalog.pg_constraint WHERE conrelid='pgcas_policy_disabled.c'::regclass AND confrelid='pgcas_policy_disabled.p'::regclass AND contype='f'",
+     "expect": "1"
+    }
+   ],
+   "execute": [
+    {
+     "name": "execute TRUNCATE",
+     "sql": "TRUNCATE pgcas_policy_disabled.p CASCADE",
+     "expect_rc": 0,
+     "stderr_contains": [
+      "truncate cascades to table \"c\""
+     ]
+    }
+   ],
+   "structure": [
+    {
+     "assert": "native row witnesses",
+     "sql": "SELECT (SELECT count(*) FROM pgcas_policy_disabled.p)||'|'||(SELECT count(*) FROM pgcas_policy_disabled.c)||'|'||(SELECT count(*) FROM pgcas_policy_disabled.witness)",
+     "expect": "0|0|1"
+    },
+    {
+     "assert": "native foreign key state",
+     "sql": "SELECT count(*) FROM pg_catalog.pg_constraint WHERE conrelid='pgcas_policy_disabled.c'::regclass AND confrelid='pgcas_policy_disabled.p'::regclass AND contype='f'",
+     "expect": "1"
+    }
+   ],
+   "teardown": [
+    {
+     "name": "remove owned schema",
+     "fixture_key": "schema",
+     "sql": "DROP SCHEMA pgcas_policy_disabled CASCADE",
+     "verify": [
+      {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgcas_policy_disabled'",
+       "expect": "0"
+      }
+     ],
+     "drops_fixture": true,
+     "expect_rc": 0
+    }
+   ]
   }
  ],
  "required_case_ids": [
@@ -10450,6 +11040,10 @@
   "T38.cli.reindex-reindex-index-table",
   "T38.cli.reindex-reindex-schema-database",
   "T38.cli.reindex-concurrently-options",
-  "T38.meta.pg-live-truncate-metadata"
+  "T38.meta.pg-live-truncate-metadata",
+  "T38.meta.pg-truncate-cascade-partition-fk-family",
+  "T38.meta.pg-truncate-cascade-after-add-fk",
+  "T38.meta.pg-truncate-cascade-after-drop-fk",
+  "T38.meta.pg-truncate-cascade-policy-disabled"
  ]
 }

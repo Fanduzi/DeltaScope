@@ -3022,6 +3022,10 @@ rules:
     level: blocker
     params:
 
+  ddl.table.truncate.cascade.warn:
+    enabled: true
+    level: warning
+
   ddl.table.truncate.inbound_fk:
     enabled: true
     level: blocker

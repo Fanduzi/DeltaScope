@@ -47,7 +47,7 @@ func TestPGDestructiveTableOrderedTargets(t *testing.T) {
 				s.DDL.PGDestructiveTable.Targets = s.DDL.PGDestructiveTable.Targets[:2]
 				tc.mutate(&s)
 			}
-			if reason, missing := pgDestructiveTableTargetResult(s, 1); reason != tc.reason || missing != tc.missing {
+			if reason, missing := spec.PGDestructiveTableTargetResult(s, 1); reason != tc.reason || missing != tc.missing {
 				t.Fatalf("reason=%s missing=%s", reason, missing)
 			}
 			r := tableOperationExistenceRule{label: "table operation"}

@@ -8,55 +8,6 @@ import (
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
 )
 
-func pgDestructiveTableTargetResult(s spec.Statement, i int) (reason, fact string) {
-	if !pgConstraintTargetVersionKnown(s) {
-		return "", "instance.version"
-	}
-	declaration := s.DDL.PGDestructiveTable
-	if declaration == nil || i >= len(declaration.Targets) {
-		return "", "target_table.pg_identity"
-	}
-	target := declaration.Targets[i]
-	if !target.Qualified() {
-		return "", "target_table.pg_identity"
-	}
-	if i >= len(s.Metadata.PGDestructiveTableRelations) || s.Metadata.PGDestructiveTableRelations[i].Schema != target.Table.Schema || s.Metadata.PGDestructiveTableRelations[i].Relation.Name != target.Table.Name {
-		return "", "target_table.pg_relation"
-	}
-	kind := s.Metadata.PGDestructiveTableRelations[i].Relation.Kind
-	if kind == "" {
-		if s.DDL.Operation == spec.DDLOperationDropTable && declaration.IfExists {
-			return "", ""
-		}
-		return "relation_absent", ""
-	}
-	if s.DDL.Operation == spec.DDLOperationTruncateTable {
-		if kind == "p" && target.Only {
-			for _, prior := range declaration.Targets[:i] {
-				if prior.Only {
-					continue
-				}
-				facts := s.Metadata.PGDestructiveReferences
-				if facts == nil || !facts.Matches(declaration.Targets) {
-					return "", "target_table.pg_truncate_membership"
-				}
-				if facts.IneligibleOnlyPosition != i+1 {
-					return "", ""
-				}
-				break
-			}
-			return "partition_root_only_inapplicable", ""
-		}
-		if kind == "f" {
-			return "", "target_table.pg_fdw_truncate"
-		}
-	}
-	if kind != "r" && kind != "p" {
-		return "relation_wrong_kind", ""
-	}
-	return "", ""
-}
-
 func (r tableOperationExistenceRule) evaluatePGDestructiveTable(ctx context.Context, s spec.Statement) ([]rule.Finding, error) {
 	if s.DDL.PGDestructiveTable == nil {
 		return nil, nil
@@ -67,7 +18,7 @@ func (r tableOperationExistenceRule) evaluatePGDestructiveTable(ctx context.Cont
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		reason, _ := pgDestructiveTableTargetResult(s, i)
+		reason, _ := spec.PGDestructiveTableTargetResult(s, i)
 		if reason == "" {
 			continue
 		}
@@ -109,7 +60,7 @@ func pgDropReferenceResult(s spec.Statement) (position int, missing string) {
 	}
 	anyPresent := false
 	for i := range declaration.Targets {
-		reason, fact := pgDestructiveTableTargetResult(s, i)
+		reason, fact := spec.PGDestructiveTableTargetResult(s, i)
 		if reason != "" || fact != "" {
 			return 0, ""
 		}
@@ -134,7 +85,7 @@ func pgDestructiveTableEvidenceGaps(s spec.Statement) []rule.EvidenceGap {
 	var gaps []rule.EvidenceGap
 	seen := make(map[string]bool)
 	for i := 0; i < n; i++ {
-		_, fact := pgDestructiveTableTargetResult(s, i)
+		_, fact := spec.PGDestructiveTableTargetResult(s, i)
 		if fact != "" && !seen[fact] {
 			gaps = append(gaps, rule.EvidenceGap{ReasonCode: "unproven_pg_destructive_table_target", RequiredFacts: []string{fact}})
 			seen[fact] = true
