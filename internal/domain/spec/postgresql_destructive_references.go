@@ -79,3 +79,51 @@ func PGDropReferenceTargets(s Statement) []PGDestructiveTableTarget {
 	}
 	return declared.Targets
 }
+
+// PGTruncateCascadeDependents binds the proven CASCADE closure size to the
+// exact target list (F10). Dependents counts the persistent relations beyond
+// the authored/expanded targets that TRUNCATE ... CASCADE will also empty;
+// identities stay private.
+type PGTruncateCascadeDependents struct {
+	Targets    []PGDestructiveTableTarget
+	Dependents int
+}
+
+// Matches compares the same identities the observation was issued for.
+func (f PGTruncateCascadeDependents) Matches(targets []PGDestructiveTableTarget) bool {
+	if len(targets) == 0 || len(f.Targets) != len(targets) || f.Dependents < 0 {
+		return false
+	}
+	for i, target := range targets {
+		got := f.Targets[i]
+		if got.Table.Schema != target.Table.Schema || got.Table.Name != target.Table.Name ||
+			got.Only != target.Only || got.CatalogQualified != target.CatalogQualified {
+			return false
+		}
+	}
+	return true
+}
+
+// PGTruncateCascadeTargets returns the qualified targets whose CASCADE
+// closure must be counted. Unlike the RESTRICT observation it applies to
+// every CASCADE statement — the closure itself is the question.
+func PGTruncateCascadeTargets(s Statement) []PGDestructiveTableTarget {
+	if s.Dialect != DialectPostgreSQL || s.Kind != KindDDL || s.Unsupported != nil || s.DDL == nil ||
+		s.DDL.Operation != DDLOperationTruncateTable || s.DDL.PGDestructiveTable == nil ||
+		!s.DDL.PGDestructiveTable.Cascade || s.Metadata == nil || !PG17Observed(s.Metadata.Instance) {
+		return nil
+	}
+	targets := s.DDL.PGDestructiveTable.Targets
+	if len(targets) != len(s.Metadata.PGDestructiveTableRelations) {
+		return nil
+	}
+	for i, target := range targets {
+		observed := s.Metadata.PGDestructiveTableRelations[i]
+		kind := observed.Relation.Kind
+		if !target.Qualified() || target.Table.Name != observed.Relation.Name || target.Table.Schema != observed.Schema ||
+			(kind != "r" && kind != "p") {
+			return nil
+		}
+	}
+	return targets
+}

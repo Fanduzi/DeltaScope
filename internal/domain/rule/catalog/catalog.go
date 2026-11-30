@@ -327,6 +327,8 @@ func descriptionForRule(ruleID string, policy domainpolicy.RulePolicy) string {
 		return "Checks DROP TABLE target existence. PostgreSQL 17 checks each exact member's relation kind, honors IF EXISTS for observed absence and checks direct dependencies for an eligible RESTRICT set."
 	case "ddl.table.truncate.exists.require":
 		return "Checks TRUNCATE target existence. PostgreSQL 17 checks exact members, relation kind and whether an earlier target already selected a partitioned ONLY member. Foreign-table eligibility needs FDW evidence."
+	case "ddl.table.truncate.cascade.warn":
+		return "Warns when a proven PostgreSQL 17 TRUNCATE ... CASCADE closure empties at least one dependent table. Only the count is reported; dependent identities stay private."
 	case "ddl.table.truncate.inbound_fk":
 		return "Checks whether a foreign key references a selected TRUNCATE table from outside the target set. PostgreSQL 17 RESTRICT accounts for attached descendants and inherited partition foreign-key references."
 	case "ddl.pg.create_view.options.valid":
@@ -1185,6 +1187,7 @@ var metadataAwareRuleIDs = map[string]bool{
 	"ddl.table.truncate.adaptive_hash.warn": true,
 	"ddl.table.truncate.exists.require":     true,
 	"ddl.table.truncate.inbound_fk":         true,
+	"ddl.table.truncate.cascade.warn":       true,
 	// T17 schema-lifecycle rules read the ordered schema binding
 	// (Metadata.SchemaTarget). The name-keyed protection rules
 	// (denylist, system.modify) evaluate identically offline, so they

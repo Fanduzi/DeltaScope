@@ -112,6 +112,14 @@ type corpusPGDestructiveReference struct {
 	BlockedPosition int    `yaml:"blocked_position"`
 }
 
+// corpusPGTruncateCascadeDependents seeds the F10 closure count for one
+// TRUNCATE CASCADE target.
+type corpusPGTruncateCascadeDependents struct {
+	Schema     string `yaml:"schema"`
+	Table      string `yaml:"table"`
+	Dependents int    `yaml:"dependents"`
+}
+
 type corpusPGRefreshState struct {
 	Schema      string `yaml:"schema"`
 	Name        string `yaml:"name"`
@@ -373,6 +381,7 @@ type corpusMetadata struct {
 	PGDropViewStates             []corpusPGDropViewState                  `yaml:"pg_drop_view_states,omitempty"`
 	PGColumnTraversals           []corpusPGColumnTraversal                `yaml:"pg_column_traversals,omitempty"`
 	PGDestructiveReferences      []corpusPGDestructiveReference           `yaml:"pg_destructive_references,omitempty"`
+	PGTruncateCascadeDependents  []corpusPGTruncateCascadeDependents      `yaml:"pg_truncate_cascade_dependents,omitempty"`
 	PGRefreshStates              []corpusPGRefreshState                   `yaml:"pg_refresh_states,omitempty"`
 	Schema                       string                                   `yaml:"schema,omitempty"`
 	Instance                     *corpusInstanceFacts                     `yaml:"instance,omitempty"`

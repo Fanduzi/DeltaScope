@@ -636,6 +636,9 @@ func Register(registry *rule.Registry, cfg policy.Policy) error {
 		{ruleID: ruleIDTableTruncateRowsMaxCount, construct: func(cfg policy.RulePolicy) (rule.StatementRule, error) {
 			return newTableRowCountRiskRule(ruleIDTableTruncateRowsMaxCount, spec.DDLOperationTruncateTable, "truncate table", rule.LevelWarning, cfg)
 		}},
+		{ruleID: ruleIDTableTruncateCascadeWarn, construct: func(cfg policy.RulePolicy) (rule.StatementRule, error) {
+			return newTruncateCascadeDependentsRule(ruleIDTableTruncateCascadeWarn, rule.LevelWarning, cfg)
+		}},
 		{ruleID: ruleIDTableDenylistForbid, construct: func(cfg policy.RulePolicy) (rule.StatementRule, error) {
 			return newTableDenylistRule(ruleIDTableDenylistForbid, rule.LevelBlocker, cfg)
 		}},

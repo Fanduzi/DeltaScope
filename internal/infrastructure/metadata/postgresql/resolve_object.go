@@ -90,7 +90,7 @@ func (p *Provider) ResolveObject(ctx context.Context, dialect spec.Dialect, req 
 			return p.resolveDropViewSet(ctx, req)
 		case "drop_view_target", "alter_view_options":
 			return p.resolveDropView(ctx, req)
-		case "truncate_references", "drop_references":
+		case "truncate_references", "drop_references", "truncate_cascade_dependents":
 			return p.resolveDestructiveReferences(ctx, req)
 		case "refresh_materialized_view":
 			return p.resolveRefreshMaterializedView(ctx, req)

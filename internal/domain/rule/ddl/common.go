@@ -261,6 +261,7 @@ const (
 	ruleIDTableTruncateInboundFK                            = "ddl.table.truncate.inbound_fk"
 	ruleIDTableTruncateAdaptiveHashWarn                     = "ddl.table.truncate.adaptive_hash.warn"
 	ruleIDTableTruncateRowsMaxCount                         = "ddl.table.truncate.rows.max_count"
+	ruleIDTableTruncateCascadeWarn                          = "ddl.table.truncate.cascade.warn"
 	ruleIDTableRenameSourceExistsRequire                    = "ddl.table.rename.source.exists.require"
 	ruleIDTableRenameDestExistsForbid                       = "ddl.table.rename.dest.exists.forbid"
 	ruleIDTableLikeSourceExistsRequire                      = "ddl.table.like.source.exists.require"

@@ -69,6 +69,7 @@ type Metadata struct {
 	View                          *ViewMetadata                     `json:"-"`
 	PGDestructiveReferences       *PGDestructiveReferences          `json:"-"`
 	PGDestructiveTableRelations   []PGDestructiveTableRelation      `json:"-"`
+	PGTruncateCascadeDependents   *PGTruncateCascadeDependents      `json:"-"`
 	PGRefreshState                *PGRefreshState                   `json:"-"`
 	// ExchangeTable is the ordered pre-state projection of the
 	// EXCHANGE PARTITION counterpart table — the second object identity
@@ -902,6 +903,7 @@ type ObjectSnapshot struct {
 	Attributes                  map[string]string                 `json:"attributes,omitempty"`
 	AmbiguousCandidates         []string                          `json:"ambiguous_candidates,omitempty"`
 	PGDestructiveReferences     *PGDestructiveReferences          `json:"-"`
+	PGTruncateCascadeDependents *PGTruncateCascadeDependents      `json:"-"`
 	// Sequence carries the provider-proven sequence definition parameters
 	// when the resolved object is a sequence. Internal evidence only —
 	// definition parameters are never runtime issuance progress (T21/#100).

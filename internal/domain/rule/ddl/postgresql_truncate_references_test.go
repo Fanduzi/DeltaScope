@@ -2,8 +2,10 @@ package ddl
 
 import (
 	"context"
+	"strings"
 	"testing"
 
+	"github.com/Fanduzi/DeltaScope/internal/domain/rule"
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
 )
 
@@ -55,6 +57,48 @@ func TestPGTruncateReferenceSet(t *testing.T) {
 			}
 			gaps := r.EvidenceGaps(s)
 			if len(gaps) > 1 || (len(gaps) == 1) != tc.wantGap || len(gaps) > 0 && gaps[0].ReasonCode != "unproven_pg_truncate_references" {
+				t.Fatal(gaps)
+			}
+		})
+	}
+}
+
+// F10: TRUNCATE ... CASCADE warns only when the proven closure empties at
+// least one dependent table; the finding carries the count, never identities,
+// and an unreadable closure stays a bounded gap.
+func TestPGTruncateCascadeDependents(t *testing.T) {
+	targets := []spec.PGDestructiveTableTarget{{Table: spec.Table{Schema: "app", Name: "parent"}}}
+	relations := []spec.PGDestructiveTableRelation{{Schema: "app", Relation: spec.PGRelationState{Name: "parent", Kind: "r"}}}
+	cases := []struct {
+		name     string
+		cascade  bool
+		facts    *spec.PGTruncateCascadeDependents
+		want     int
+		wantGaps bool
+	}{
+		{name: "proven dependents", cascade: true, facts: &spec.PGTruncateCascadeDependents{Targets: targets, Dependents: 2}, want: 1},
+		{name: "proven zero", cascade: true, facts: &spec.PGTruncateCascadeDependents{Targets: targets}, want: 0},
+		{name: "unreadable closure", cascade: true, want: 0, wantGaps: true},
+		{name: "restrict keeps its own path", cascade: false, facts: &spec.PGTruncateCascadeDependents{Targets: targets, Dependents: 3}, want: 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s := spec.Statement{Dialect: spec.DialectPostgreSQL, Kind: spec.KindDDL,
+				DDL:      &spec.DDL{Operation: spec.DDLOperationTruncateTable, Table: &targets[0].Table, PGDestructiveTable: &spec.PGDestructiveTable{Targets: targets, Cascade: tc.cascade}},
+				Metadata: &spec.Metadata{Instance: &spec.InstanceFacts{Version: "PostgreSQL 17.7"}, PGDestructiveTableRelations: relations, PGTruncateCascadeDependents: tc.facts}}
+			r := truncateCascadeDependentsRule{ruleID: ruleIDTableTruncateCascadeWarn, level: rule.LevelWarning}
+			findings, err := r.Evaluate(context.Background(), s)
+			if err != nil || len(findings) != tc.want {
+				t.Fatalf("findings=%+v err=%v", findings, err)
+			}
+			for _, finding := range findings {
+				if finding.Level != rule.LevelWarning || finding.Metadata["dependents"] != tc.facts.Dependents ||
+					strings.Contains(finding.Message, "parent") {
+					t.Fatal(finding)
+				}
+			}
+			gaps := r.EvidenceGaps(s)
+			if (len(gaps) == 1) != tc.wantGaps || (len(gaps) == 1 && gaps[0].ReasonCode != "unproven_pg_truncate_cascade_dependents") {
 				t.Fatal(gaps)
 			}
 		})
