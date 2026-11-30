@@ -1110,7 +1110,7 @@ finding 仅携带例程名称、种类、操作、`security=definer`、`security
 | `ddl.pg.create_index.opclass.valid` | 检查 PostgreSQL 17 限定名操作符类成员资格、普通索引键的有界输入类型兼容性，以及已证实缺少键参数支持的情况。 | blocker | 是 |
 | `ddl.pg.alter_index.destination.valid` | 检查 PostgreSQL 17 索引改名和表空间迁移的源对象与目的地。 | blocker | 是 |
 | `ddl.pg.alter_index.options.valid` | 检查 PostgreSQL 17 ALTER INDEX SET/RESET 的目标、整数 fillfactor 和 B-tree deduplicate_items。 | blocker | 是 |
-| `ddl.pg.alter_index.attach_partition.valid` | 检查 PostgreSQL 17 索引分区挂接的限定名称、现有挂接及直属分区关系。 | blocker | 是 |
+| `ddl.pg.alter_index.attach_partition.valid` | 检查 PostgreSQL 17 限定名称的索引挂接前提及限定的索引定义；17.7 另检查普通 B-tree 子索引的单个整数列空值判断。 | blocker | 是 |
 | `ddl.pg.alter_index.set_tablespace.notice` | `ALTER INDEX ... SET TABLESPACE` 将索引移至不同表空间——信息性提示 | notice | 否 |
 | `ddl.pg.alter_materialized_view.rename.notice` | `ALTER MATERIALIZED VIEW ... RENAME TO` 变更物化视图名称——信息性提示 | notice | 否 |
 | `ddl.pg.alter_materialized_view.set_schema.notice` | `ALTER MATERIALIZED VIEW ... SET SCHEMA` 将物化视图移至不同 schema——信息性提示 | notice | 否 |

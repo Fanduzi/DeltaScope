@@ -21530,37 +21530,32 @@
      ],
      "expect": {
        "exit": 0,
-       "verdict": "reject",
+       "verdict": "review",
        "statements": 1,
-       "findings": 1,
+       "findings": 0,
        "diagnostics": 0,
        "unsupported": 0,
-       "coverage": "complete",
+       "coverage": "unverified",
        "statement_coverage": [
-         "complete"
+         "unverified"
        ],
        "statement_indices": [
          0
        ],
        "rule_summary_loaded": 1,
-       "finding_entries": [
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 1,
+       "evidence_gap_entries": [
          {
            "index": 0,
            "rule_id": "ddl.pg.alter_index.attach_partition.valid",
-           "level": "blocker"
+           "reason_code": "unproven_pg_index_attachment",
+           "required_facts": [
+             "index.definition_compatibility"
+           ]
          }
        ],
-       "finding_metadata": [
-         {
-           "index": 0,
-           "rule_id": "ddl.pg.alter_index.attach_partition.valid",
-           "metadata": {
-             "reason_code": "index_attachment_definition_mismatch"
-           }
-         }
-       ],
-       "evidence_gaps": 0,
-       "evidence_gap_entries": [],
        "serialized_not_contains": [
          "PGIndexAttachment",
          "PartitionInUse",
@@ -21628,6 +21623,166 @@
          "expect_rc": 0
        }
      ]
+   },
+   {
+     "id": "pg-index-attach-expression-nulltest-mapped",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-attach",
+     "connect": {"host": "127.0.0.1", "port": 25432, "user": "postgres", "database": "postgres", "schema": "pgidx_attach_nulltest_1"},
+     "fixture": {"cleanup": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_1 CASCADE", "verify": {"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_1'", "expect": "0", "assert": "owned schema absent"}}]},
+     "sql": "ALTER INDEX pgidx_attach_nulltest_1.idx_p ATTACH PARTITION pgidx_attach_nulltest_1.idx_c",
+     "args": ["--fail-on", "none"],
+     "setup": [{"name": "prove schema absent", "fixture_key": "schema", "requires_absence": true, "sql": "SELECT 1", "expect_rc": 0, "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_1'", "expect": "0", "assert": "owned schema absent"}]}, {"name": "claim schema", "fixture_key": "schema", "creates_fixture": true, "sql": "CREATE SCHEMA pgidx_attach_nulltest_1", "expect_rc": 0}, {"name": "seed indexes on reordered partitions", "expect_rc": 0, "sql": "CREATE TABLE pgidx_attach_nulltest_1.p (p int, private_term int, private_other int) PARTITION BY RANGE (p);\nCREATE TABLE pgidx_attach_nulltest_1.c (private_other int, p int, private_term int);\nALTER TABLE pgidx_attach_nulltest_1.p ATTACH PARTITION pgidx_attach_nulltest_1.c FOR VALUES FROM (0) TO (10);\nCREATE INDEX idx_p ON ONLY pgidx_attach_nulltest_1.p ((private_term IS NULL));\nCREATE INDEX idx_c ON pgidx_attach_nulltest_1.c (((private_term) IS NULL));"}],
+     "expect": {"exit": 0, "verdict": "pass", "statements": 1, "findings": 0, "diagnostics": 0, "unsupported": 0, "coverage": "complete", "statement_coverage": ["complete"], "statement_indices": [0], "rule_summary_loaded": 1, "finding_entries": [], "finding_metadata": [], "evidence_gaps": 0, "evidence_gap_entries": [], "serialized_not_contains": ["PGIndexAttachment", "PartitionInUse", "DetachPending", "private_term", "private_other", "NULLTEST", ":varattno", ":nulltesttype"]},
+     "post_verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_1.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_1.idx_p'::regclass", "expect": "0", "assert": "audit does not attach the index"}],
+     "execute": [{"name": "native compares definitions", "sql": "\\set VERBOSITY verbose\nALTER INDEX pgidx_attach_nulltest_1.idx_p ATTACH PARTITION pgidx_attach_nulltest_1.idx_c", "expect_rc": 0, "via": "stdin"}],
+     "structure": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_1.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_1.idx_p'::regclass", "expect": "1", "assert": "native attachment outcome"}],
+     "teardown": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_1 CASCADE", "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_1'", "expect": "0", "assert": "owned schema absent"}], "drops_fixture": true, "expect_rc": 0}]
+   },
+   {
+     "id": "pg-index-attach-expression-nulltest-opposite",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-attach",
+     "connect": {"host": "127.0.0.1", "port": 25432, "user": "postgres", "database": "postgres", "schema": "pgidx_attach_nulltest_2"},
+     "fixture": {"cleanup": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_2 CASCADE", "verify": {"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_2'", "expect": "0", "assert": "owned schema absent"}}]},
+     "sql": "ALTER INDEX pgidx_attach_nulltest_2.idx_p ATTACH PARTITION pgidx_attach_nulltest_2.idx_c",
+     "args": ["--fail-on", "none"],
+     "setup": [{"name": "prove schema absent", "fixture_key": "schema", "requires_absence": true, "sql": "SELECT 1", "expect_rc": 0, "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_2'", "expect": "0", "assert": "owned schema absent"}]}, {"name": "claim schema", "fixture_key": "schema", "creates_fixture": true, "sql": "CREATE SCHEMA pgidx_attach_nulltest_2", "expect_rc": 0}, {"name": "seed indexes on reordered partitions", "expect_rc": 0, "sql": "CREATE TABLE pgidx_attach_nulltest_2.p (p int, private_term int, private_other int) PARTITION BY RANGE (p);\nCREATE TABLE pgidx_attach_nulltest_2.c (private_other int, p int, private_term int);\nALTER TABLE pgidx_attach_nulltest_2.p ATTACH PARTITION pgidx_attach_nulltest_2.c FOR VALUES FROM (0) TO (10);\nCREATE INDEX idx_p ON ONLY pgidx_attach_nulltest_2.p ((private_term IS NULL));\nCREATE INDEX idx_c ON pgidx_attach_nulltest_2.c ((private_term IS NOT NULL));"}],
+     "expect": {"exit": 0, "verdict": "reject", "statements": 1, "findings": 1, "diagnostics": 0, "unsupported": 0, "coverage": "complete", "statement_coverage": ["complete"], "statement_indices": [0], "rule_summary_loaded": 1, "finding_entries": [{"index": 0, "rule_id": "ddl.pg.alter_index.attach_partition.valid", "level": "blocker"}], "finding_metadata": [{"index": 0, "rule_id": "ddl.pg.alter_index.attach_partition.valid", "metadata": {"reason_code": "index_attachment_definition_mismatch"}}], "evidence_gaps": 0, "evidence_gap_entries": [], "serialized_not_contains": ["PGIndexAttachment", "PartitionInUse", "DetachPending", "private_term", "private_other", "NULLTEST", ":varattno", ":nulltesttype"]},
+     "post_verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_2.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_2.idx_p'::regclass", "expect": "0", "assert": "audit does not attach the index"}],
+     "execute": [{"name": "native compares definitions", "sql": "\\set VERBOSITY verbose\nALTER INDEX pgidx_attach_nulltest_2.idx_p ATTACH PARTITION pgidx_attach_nulltest_2.idx_c", "expect_rc": 3, "via": "stdin", "stderr_contains": ["ERROR:  42P17:"]}],
+     "structure": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_2.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_2.idx_p'::regclass", "expect": "0", "assert": "native attachment outcome"}],
+     "teardown": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_2 CASCADE", "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_2'", "expect": "0", "assert": "owned schema absent"}], "drops_fixture": true, "expect_rc": 0}]
+   },
+   {
+     "id": "pg-index-attach-expression-folding-unproven",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-attach",
+     "connect": {"host": "127.0.0.1", "port": 25432, "user": "postgres", "database": "postgres", "schema": "pgidx_attach_nulltest_3"},
+     "fixture": {"cleanup": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_3 CASCADE", "verify": {"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_3'", "expect": "0", "assert": "owned schema absent"}}]},
+     "sql": "ALTER INDEX pgidx_attach_nulltest_3.idx_p ATTACH PARTITION pgidx_attach_nulltest_3.idx_c",
+     "args": ["--fail-on", "none"],
+     "setup": [{"name": "prove schema absent", "fixture_key": "schema", "requires_absence": true, "sql": "SELECT 1", "expect_rc": 0, "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_3'", "expect": "0", "assert": "owned schema absent"}]}, {"name": "claim schema", "fixture_key": "schema", "creates_fixture": true, "sql": "CREATE SCHEMA pgidx_attach_nulltest_3", "expect_rc": 0}, {"name": "seed indexes on reordered partitions", "expect_rc": 0, "sql": "CREATE TABLE pgidx_attach_nulltest_3.p (p int, private_term int, private_other int) PARTITION BY RANGE (p);\nCREATE TABLE pgidx_attach_nulltest_3.c (private_other int, p int, private_term int);\nALTER TABLE pgidx_attach_nulltest_3.p ATTACH PARTITION pgidx_attach_nulltest_3.c FOR VALUES FROM (0) TO (10);\nCREATE INDEX idx_p ON ONLY pgidx_attach_nulltest_3.p ((private_term + 2));\nCREATE INDEX idx_c ON pgidx_attach_nulltest_3.c ((private_term + (1 + 1)));"}],
+     "expect": {"exit": 0, "verdict": "review", "statements": 1, "findings": 0, "diagnostics": 0, "unsupported": 0, "coverage": "unverified", "statement_coverage": ["unverified"], "statement_indices": [0], "rule_summary_loaded": 1, "finding_entries": [], "finding_metadata": [], "evidence_gaps": 1, "evidence_gap_entries": [{"index": 0, "rule_id": "ddl.pg.alter_index.attach_partition.valid", "reason_code": "unproven_pg_index_attachment", "required_facts": ["index.definition_compatibility"]}], "serialized_not_contains": ["PGIndexAttachment", "PartitionInUse", "DetachPending", "private_term", "private_other", "NULLTEST", ":varattno", ":nulltesttype"]},
+     "post_verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_3.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_3.idx_p'::regclass", "expect": "0", "assert": "audit does not attach the index"}],
+     "execute": [{"name": "native compares definitions", "sql": "\\set VERBOSITY verbose\nALTER INDEX pgidx_attach_nulltest_3.idx_p ATTACH PARTITION pgidx_attach_nulltest_3.idx_c", "expect_rc": 0, "via": "stdin"}],
+     "structure": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_3.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_3.idx_p'::regclass", "expect": "1", "assert": "native attachment outcome"}],
+     "teardown": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_3 CASCADE", "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_3'", "expect": "0", "assert": "owned schema absent"}], "drops_fixture": true, "expect_rc": 0}]
+   },
+   {
+     "id": "pg-index-attach-expression-commutation-unproven",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-attach",
+     "connect": {"host": "127.0.0.1", "port": 25432, "user": "postgres", "database": "postgres", "schema": "pgidx_attach_nulltest_4"},
+     "fixture": {"cleanup": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_4 CASCADE", "verify": {"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_4'", "expect": "0", "assert": "owned schema absent"}}]},
+     "sql": "ALTER INDEX pgidx_attach_nulltest_4.idx_p ATTACH PARTITION pgidx_attach_nulltest_4.idx_c",
+     "args": ["--fail-on", "none"],
+     "setup": [{"name": "prove schema absent", "fixture_key": "schema", "requires_absence": true, "sql": "SELECT 1", "expect_rc": 0, "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_4'", "expect": "0", "assert": "owned schema absent"}]}, {"name": "claim schema", "fixture_key": "schema", "creates_fixture": true, "sql": "CREATE SCHEMA pgidx_attach_nulltest_4", "expect_rc": 0}, {"name": "seed indexes on reordered partitions", "expect_rc": 0, "sql": "CREATE TABLE pgidx_attach_nulltest_4.p (p int, private_term int, private_other int) PARTITION BY RANGE (p);\nCREATE TABLE pgidx_attach_nulltest_4.c (private_other int, p int, private_term int);\nALTER TABLE pgidx_attach_nulltest_4.p ATTACH PARTITION pgidx_attach_nulltest_4.c FOR VALUES FROM (0) TO (10);\nCREATE INDEX idx_p ON ONLY pgidx_attach_nulltest_4.p ((private_term + 2));\nCREATE INDEX idx_c ON pgidx_attach_nulltest_4.c ((2 + private_term));"}],
+     "expect": {"exit": 0, "verdict": "review", "statements": 1, "findings": 0, "diagnostics": 0, "unsupported": 0, "coverage": "unverified", "statement_coverage": ["unverified"], "statement_indices": [0], "rule_summary_loaded": 1, "finding_entries": [], "finding_metadata": [], "evidence_gaps": 1, "evidence_gap_entries": [{"index": 0, "rule_id": "ddl.pg.alter_index.attach_partition.valid", "reason_code": "unproven_pg_index_attachment", "required_facts": ["index.definition_compatibility"]}], "serialized_not_contains": ["PGIndexAttachment", "PartitionInUse", "DetachPending", "private_term", "private_other", "NULLTEST", ":varattno", ":nulltesttype"]},
+     "post_verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_4.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_4.idx_p'::regclass", "expect": "0", "assert": "audit does not attach the index"}],
+     "execute": [{"name": "native compares definitions", "sql": "\\set VERBOSITY verbose\nALTER INDEX pgidx_attach_nulltest_4.idx_p ATTACH PARTITION pgidx_attach_nulltest_4.idx_c", "expect_rc": 3, "via": "stdin", "stderr_contains": ["ERROR:  42P17:"]}],
+     "structure": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_4.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_4.idx_p'::regclass", "expect": "0", "assert": "native attachment outcome"}],
+     "teardown": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_4 CASCADE", "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_4'", "expect": "0", "assert": "owned schema absent"}], "drops_fixture": true, "expect_rc": 0}]
+   },
+   {
+     "id": "pg-index-attach-predicate-nulltest-mapped",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-attach",
+     "connect": {"host": "127.0.0.1", "port": 25432, "user": "postgres", "database": "postgres", "schema": "pgidx_attach_nulltest_5"},
+     "fixture": {"cleanup": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_5 CASCADE", "verify": {"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_5'", "expect": "0", "assert": "owned schema absent"}}]},
+     "sql": "ALTER INDEX pgidx_attach_nulltest_5.idx_p ATTACH PARTITION pgidx_attach_nulltest_5.idx_c",
+     "args": ["--fail-on", "none"],
+     "setup": [{"name": "prove schema absent", "fixture_key": "schema", "requires_absence": true, "sql": "SELECT 1", "expect_rc": 0, "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_5'", "expect": "0", "assert": "owned schema absent"}]}, {"name": "claim schema", "fixture_key": "schema", "creates_fixture": true, "sql": "CREATE SCHEMA pgidx_attach_nulltest_5", "expect_rc": 0}, {"name": "seed indexes on reordered partitions", "expect_rc": 0, "sql": "CREATE TABLE pgidx_attach_nulltest_5.p (p int, private_term int, private_other int) PARTITION BY RANGE (p);\nCREATE TABLE pgidx_attach_nulltest_5.c (private_other int, p int, private_term int);\nALTER TABLE pgidx_attach_nulltest_5.p ATTACH PARTITION pgidx_attach_nulltest_5.c FOR VALUES FROM (0) TO (10);\nCREATE INDEX idx_p ON ONLY pgidx_attach_nulltest_5.p (p) WHERE private_term IS NULL;\nCREATE INDEX idx_c ON pgidx_attach_nulltest_5.c (p) WHERE (private_term IS NULL);"}],
+     "expect": {"exit": 0, "verdict": "pass", "statements": 1, "findings": 0, "diagnostics": 0, "unsupported": 0, "coverage": "complete", "statement_coverage": ["complete"], "statement_indices": [0], "rule_summary_loaded": 1, "finding_entries": [], "finding_metadata": [], "evidence_gaps": 0, "evidence_gap_entries": [], "serialized_not_contains": ["PGIndexAttachment", "PartitionInUse", "DetachPending", "private_term", "private_other", "NULLTEST", ":varattno", ":nulltesttype"]},
+     "post_verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_5.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_5.idx_p'::regclass", "expect": "0", "assert": "audit does not attach the index"}],
+     "execute": [{"name": "native compares definitions", "sql": "\\set VERBOSITY verbose\nALTER INDEX pgidx_attach_nulltest_5.idx_p ATTACH PARTITION pgidx_attach_nulltest_5.idx_c", "expect_rc": 0, "via": "stdin"}],
+     "structure": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_5.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_5.idx_p'::regclass", "expect": "1", "assert": "native attachment outcome"}],
+     "teardown": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_5 CASCADE", "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_5'", "expect": "0", "assert": "owned schema absent"}], "drops_fixture": true, "expect_rc": 0}]
+   },
+   {
+     "id": "pg-index-attach-predicate-nulltest-other-column",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-attach",
+     "connect": {"host": "127.0.0.1", "port": 25432, "user": "postgres", "database": "postgres", "schema": "pgidx_attach_nulltest_6"},
+     "fixture": {"cleanup": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_6 CASCADE", "verify": {"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_6'", "expect": "0", "assert": "owned schema absent"}}]},
+     "sql": "ALTER INDEX pgidx_attach_nulltest_6.idx_p ATTACH PARTITION pgidx_attach_nulltest_6.idx_c",
+     "args": ["--fail-on", "none"],
+     "setup": [{"name": "prove schema absent", "fixture_key": "schema", "requires_absence": true, "sql": "SELECT 1", "expect_rc": 0, "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_6'", "expect": "0", "assert": "owned schema absent"}]}, {"name": "claim schema", "fixture_key": "schema", "creates_fixture": true, "sql": "CREATE SCHEMA pgidx_attach_nulltest_6", "expect_rc": 0}, {"name": "seed indexes on reordered partitions", "expect_rc": 0, "sql": "CREATE TABLE pgidx_attach_nulltest_6.p (p int, private_term int, private_other int) PARTITION BY RANGE (p);\nCREATE TABLE pgidx_attach_nulltest_6.c (private_other int, p int, private_term int);\nALTER TABLE pgidx_attach_nulltest_6.p ATTACH PARTITION pgidx_attach_nulltest_6.c FOR VALUES FROM (0) TO (10);\nCREATE INDEX idx_p ON ONLY pgidx_attach_nulltest_6.p (p) WHERE private_term IS NULL;\nCREATE INDEX idx_c ON pgidx_attach_nulltest_6.c (p) WHERE private_other IS NULL;"}],
+     "expect": {"exit": 0, "verdict": "reject", "statements": 1, "findings": 1, "diagnostics": 0, "unsupported": 0, "coverage": "complete", "statement_coverage": ["complete"], "statement_indices": [0], "rule_summary_loaded": 1, "finding_entries": [{"index": 0, "rule_id": "ddl.pg.alter_index.attach_partition.valid", "level": "blocker"}], "finding_metadata": [{"index": 0, "rule_id": "ddl.pg.alter_index.attach_partition.valid", "metadata": {"reason_code": "index_attachment_definition_mismatch"}}], "evidence_gaps": 0, "evidence_gap_entries": [], "serialized_not_contains": ["PGIndexAttachment", "PartitionInUse", "DetachPending", "private_term", "private_other", "NULLTEST", ":varattno", ":nulltesttype"]},
+     "post_verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_6.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_6.idx_p'::regclass", "expect": "0", "assert": "audit does not attach the index"}],
+     "execute": [{"name": "native compares definitions", "sql": "\\set VERBOSITY verbose\nALTER INDEX pgidx_attach_nulltest_6.idx_p ATTACH PARTITION pgidx_attach_nulltest_6.idx_c", "expect_rc": 3, "via": "stdin", "stderr_contains": ["ERROR:  42P17:"]}],
+     "structure": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_6.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_6.idx_p'::regclass", "expect": "0", "assert": "native attachment outcome"}],
+     "teardown": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_6 CASCADE", "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_6'", "expect": "0", "assert": "owned schema absent"}], "drops_fixture": true, "expect_rc": 0}]
+   },
+   {
+     "id": "pg-index-attach-predicate-nulltest-versus-plain",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-attach",
+     "connect": {"host": "127.0.0.1", "port": 25432, "user": "postgres", "database": "postgres", "schema": "pgidx_attach_nulltest_7"},
+     "fixture": {"cleanup": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_7 CASCADE", "verify": {"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_7'", "expect": "0", "assert": "owned schema absent"}}]},
+     "sql": "ALTER INDEX pgidx_attach_nulltest_7.idx_p ATTACH PARTITION pgidx_attach_nulltest_7.idx_c",
+     "args": ["--fail-on", "none"],
+     "setup": [{"name": "prove schema absent", "fixture_key": "schema", "requires_absence": true, "sql": "SELECT 1", "expect_rc": 0, "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_7'", "expect": "0", "assert": "owned schema absent"}]}, {"name": "claim schema", "fixture_key": "schema", "creates_fixture": true, "sql": "CREATE SCHEMA pgidx_attach_nulltest_7", "expect_rc": 0}, {"name": "seed indexes on reordered partitions", "expect_rc": 0, "sql": "CREATE TABLE pgidx_attach_nulltest_7.p (p int, private_term int, private_other int) PARTITION BY RANGE (p);\nCREATE TABLE pgidx_attach_nulltest_7.c (private_other int, p int, private_term int);\nALTER TABLE pgidx_attach_nulltest_7.p ATTACH PARTITION pgidx_attach_nulltest_7.c FOR VALUES FROM (0) TO (10);\nCREATE INDEX idx_p ON ONLY pgidx_attach_nulltest_7.p (p) WHERE private_term IS NULL;\nCREATE INDEX idx_c ON pgidx_attach_nulltest_7.c (p);"}],
+     "expect": {"exit": 0, "verdict": "reject", "statements": 1, "findings": 1, "diagnostics": 0, "unsupported": 0, "coverage": "complete", "statement_coverage": ["complete"], "statement_indices": [0], "rule_summary_loaded": 1, "finding_entries": [{"index": 0, "rule_id": "ddl.pg.alter_index.attach_partition.valid", "level": "blocker"}], "finding_metadata": [{"index": 0, "rule_id": "ddl.pg.alter_index.attach_partition.valid", "metadata": {"reason_code": "index_attachment_definition_mismatch"}}], "evidence_gaps": 0, "evidence_gap_entries": [], "serialized_not_contains": ["PGIndexAttachment", "PartitionInUse", "DetachPending", "private_term", "private_other", "NULLTEST", ":varattno", ":nulltesttype"]},
+     "post_verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_7.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_7.idx_p'::regclass", "expect": "0", "assert": "audit does not attach the index"}],
+     "execute": [{"name": "native compares definitions", "sql": "\\set VERBOSITY verbose\nALTER INDEX pgidx_attach_nulltest_7.idx_p ATTACH PARTITION pgidx_attach_nulltest_7.idx_c", "expect_rc": 3, "via": "stdin", "stderr_contains": ["ERROR:  42P17:"]}],
+     "structure": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_7.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_7.idx_p'::regclass", "expect": "0", "assert": "native attachment outcome"}],
+     "teardown": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_7 CASCADE", "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_7'", "expect": "0", "assert": "owned schema absent"}], "drops_fixture": true, "expect_rc": 0}]
+   },
+   {
+     "id": "pg-index-attach-predicate-true-versus-plain-unproven",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-attach",
+     "connect": {"host": "127.0.0.1", "port": 25432, "user": "postgres", "database": "postgres", "schema": "pgidx_attach_nulltest_8"},
+     "fixture": {"cleanup": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_8 CASCADE", "verify": {"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_8'", "expect": "0", "assert": "owned schema absent"}}]},
+     "sql": "ALTER INDEX pgidx_attach_nulltest_8.idx_p ATTACH PARTITION pgidx_attach_nulltest_8.idx_c",
+     "args": ["--fail-on", "none"],
+     "setup": [{"name": "prove schema absent", "fixture_key": "schema", "requires_absence": true, "sql": "SELECT 1", "expect_rc": 0, "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_8'", "expect": "0", "assert": "owned schema absent"}]}, {"name": "claim schema", "fixture_key": "schema", "creates_fixture": true, "sql": "CREATE SCHEMA pgidx_attach_nulltest_8", "expect_rc": 0}, {"name": "seed indexes on reordered partitions", "expect_rc": 0, "sql": "CREATE TABLE pgidx_attach_nulltest_8.p (p int, private_term int, private_other int) PARTITION BY RANGE (p);\nCREATE TABLE pgidx_attach_nulltest_8.c (private_other int, p int, private_term int);\nALTER TABLE pgidx_attach_nulltest_8.p ATTACH PARTITION pgidx_attach_nulltest_8.c FOR VALUES FROM (0) TO (10);\nCREATE INDEX idx_p ON ONLY pgidx_attach_nulltest_8.p (p) WHERE 1 = 1;\nCREATE INDEX idx_c ON pgidx_attach_nulltest_8.c (p);"}],
+     "expect": {"exit": 0, "verdict": "review", "statements": 1, "findings": 0, "diagnostics": 0, "unsupported": 0, "coverage": "unverified", "statement_coverage": ["unverified"], "statement_indices": [0], "rule_summary_loaded": 1, "finding_entries": [], "finding_metadata": [], "evidence_gaps": 1, "evidence_gap_entries": [{"index": 0, "rule_id": "ddl.pg.alter_index.attach_partition.valid", "reason_code": "unproven_pg_index_attachment", "required_facts": ["index.definition_compatibility"]}], "serialized_not_contains": ["PGIndexAttachment", "PartitionInUse", "DetachPending", "private_term", "private_other", "NULLTEST", ":varattno", ":nulltesttype"]},
+     "post_verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_8.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_8.idx_p'::regclass", "expect": "0", "assert": "audit does not attach the index"}],
+     "execute": [{"name": "native compares definitions", "sql": "\\set VERBOSITY verbose\nALTER INDEX pgidx_attach_nulltest_8.idx_p ATTACH PARTITION pgidx_attach_nulltest_8.idx_c", "expect_rc": 0, "via": "stdin"}],
+     "structure": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_8.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_8.idx_p'::regclass", "expect": "1", "assert": "native attachment outcome"}],
+     "teardown": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_8 CASCADE", "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_8'", "expect": "0", "assert": "owned schema absent"}], "drops_fixture": true, "expect_rc": 0}]
+   },
+   {
+     "id": "pg-index-attach-expression-and-predicate-unproven",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-attach",
+     "connect": {"host": "127.0.0.1", "port": 25432, "user": "postgres", "database": "postgres", "schema": "pgidx_attach_nulltest_9"},
+     "fixture": {"cleanup": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_9 CASCADE", "verify": {"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_9'", "expect": "0", "assert": "owned schema absent"}}]},
+     "sql": "ALTER INDEX pgidx_attach_nulltest_9.idx_p ATTACH PARTITION pgidx_attach_nulltest_9.idx_c",
+     "args": ["--fail-on", "none"],
+     "setup": [{"name": "prove schema absent", "fixture_key": "schema", "requires_absence": true, "sql": "SELECT 1", "expect_rc": 0, "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_9'", "expect": "0", "assert": "owned schema absent"}]}, {"name": "claim schema", "fixture_key": "schema", "creates_fixture": true, "sql": "CREATE SCHEMA pgidx_attach_nulltest_9", "expect_rc": 0}, {"name": "seed indexes on reordered partitions", "expect_rc": 0, "sql": "CREATE TABLE pgidx_attach_nulltest_9.p (p int, private_term int, private_other int) PARTITION BY RANGE (p);\nCREATE TABLE pgidx_attach_nulltest_9.c (private_other int, p int, private_term int);\nALTER TABLE pgidx_attach_nulltest_9.p ATTACH PARTITION pgidx_attach_nulltest_9.c FOR VALUES FROM (0) TO (10);\nCREATE INDEX idx_p ON ONLY pgidx_attach_nulltest_9.p ((private_term IS NULL)) WHERE private_other IS NOT NULL;\nCREATE INDEX idx_c ON pgidx_attach_nulltest_9.c ((private_term IS NULL)) WHERE private_other IS NOT NULL;"}],
+     "expect": {"exit": 0, "verdict": "review", "statements": 1, "findings": 0, "diagnostics": 0, "unsupported": 0, "coverage": "unverified", "statement_coverage": ["unverified"], "statement_indices": [0], "rule_summary_loaded": 1, "finding_entries": [], "finding_metadata": [], "evidence_gaps": 1, "evidence_gap_entries": [{"index": 0, "rule_id": "ddl.pg.alter_index.attach_partition.valid", "reason_code": "unproven_pg_index_attachment", "required_facts": ["index.definition_compatibility"]}], "serialized_not_contains": ["PGIndexAttachment", "PartitionInUse", "DetachPending", "private_term", "private_other", "NULLTEST", ":varattno", ":nulltesttype"]},
+     "post_verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_9.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_9.idx_p'::regclass", "expect": "0", "assert": "audit does not attach the index"}],
+     "execute": [{"name": "native compares definitions", "sql": "\\set VERBOSITY verbose\nALTER INDEX pgidx_attach_nulltest_9.idx_p ATTACH PARTITION pgidx_attach_nulltest_9.idx_c", "expect_rc": 0, "via": "stdin"}],
+     "structure": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_9.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_9.idx_p'::regclass", "expect": "1", "assert": "native attachment outcome"}],
+     "teardown": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_9 CASCADE", "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_9'", "expect": "0", "assert": "owned schema absent"}], "drops_fixture": true, "expect_rc": 0}]
+   },
+   {
+     "id": "pg-index-attach-include-mismatch-despite-unproven-predicate",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-attach",
+     "connect": {"host": "127.0.0.1", "port": 25432, "user": "postgres", "database": "postgres", "schema": "pgidx_attach_nulltest_10"},
+     "fixture": {"cleanup": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_10 CASCADE", "verify": {"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_10'", "expect": "0", "assert": "owned schema absent"}}]},
+     "sql": "ALTER INDEX pgidx_attach_nulltest_10.idx_p ATTACH PARTITION pgidx_attach_nulltest_10.idx_c",
+     "args": ["--fail-on", "none"],
+     "setup": [{"name": "prove schema absent", "fixture_key": "schema", "requires_absence": true, "sql": "SELECT 1", "expect_rc": 0, "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_10'", "expect": "0", "assert": "owned schema absent"}]}, {"name": "claim schema", "fixture_key": "schema", "creates_fixture": true, "sql": "CREATE SCHEMA pgidx_attach_nulltest_10", "expect_rc": 0}, {"name": "seed indexes on reordered partitions", "expect_rc": 0, "sql": "CREATE TABLE pgidx_attach_nulltest_10.p (p int, private_term int, private_other int) PARTITION BY RANGE (p);\nCREATE TABLE pgidx_attach_nulltest_10.c (private_other int, p int, private_term int);\nALTER TABLE pgidx_attach_nulltest_10.p ATTACH PARTITION pgidx_attach_nulltest_10.c FOR VALUES FROM (0) TO (10);\nCREATE INDEX idx_p ON ONLY pgidx_attach_nulltest_10.p (p) INCLUDE (private_term) WHERE 1 = 1;\nCREATE INDEX idx_c ON pgidx_attach_nulltest_10.c (p) INCLUDE (private_other);"}],
+     "expect": {"exit": 0, "verdict": "reject", "statements": 1, "findings": 1, "diagnostics": 0, "unsupported": 0, "coverage": "complete", "statement_coverage": ["complete"], "statement_indices": [0], "rule_summary_loaded": 1, "finding_entries": [{"index": 0, "rule_id": "ddl.pg.alter_index.attach_partition.valid", "level": "blocker"}], "finding_metadata": [{"index": 0, "rule_id": "ddl.pg.alter_index.attach_partition.valid", "metadata": {"reason_code": "index_attachment_definition_mismatch"}}], "evidence_gaps": 0, "evidence_gap_entries": [], "serialized_not_contains": ["PGIndexAttachment", "PartitionInUse", "DetachPending", "private_term", "private_other", "NULLTEST", ":varattno", ":nulltesttype"]},
+     "post_verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_10.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_10.idx_p'::regclass", "expect": "0", "assert": "audit does not attach the index"}],
+     "execute": [{"name": "native compares definitions", "sql": "\\set VERBOSITY verbose\nALTER INDEX pgidx_attach_nulltest_10.idx_p ATTACH PARTITION pgidx_attach_nulltest_10.idx_c", "expect_rc": 3, "via": "stdin", "stderr_contains": ["ERROR:  42P17:"]}],
+     "structure": [{"sql": "SELECT count(*) FROM pg_catalog.pg_inherits WHERE inhrelid='pgidx_attach_nulltest_10.idx_c'::regclass AND inhparent='pgidx_attach_nulltest_10.idx_p'::regclass", "expect": "0", "assert": "native attachment outcome"}],
+     "teardown": [{"name": "remove owned schema", "fixture_key": "schema", "sql": "DROP SCHEMA pgidx_attach_nulltest_10 CASCADE", "verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgidx_attach_nulltest_10'", "expect": "0", "assert": "owned schema absent"}], "drops_fixture": true, "expect_rc": 0}]
    },
    {
      "id": "pg-index-attach-both-predicates-require-facts",
@@ -22270,6 +22425,16 @@
   "T39.meta.pg-index-attach-different-collation",
   "T39.meta.pg-index-attach-different-operator-family",
   "T39.meta.pg-index-attach-partial-index-versus-plain-index",
+  "T39.meta.pg-index-attach-expression-nulltest-mapped",
+  "T39.meta.pg-index-attach-expression-nulltest-opposite",
+  "T39.meta.pg-index-attach-expression-folding-unproven",
+  "T39.meta.pg-index-attach-expression-commutation-unproven",
+  "T39.meta.pg-index-attach-predicate-nulltest-mapped",
+  "T39.meta.pg-index-attach-predicate-nulltest-other-column",
+  "T39.meta.pg-index-attach-predicate-nulltest-versus-plain",
+  "T39.meta.pg-index-attach-predicate-true-versus-plain-unproven",
+  "T39.meta.pg-index-attach-expression-and-predicate-unproven",
+  "T39.meta.pg-index-attach-include-mismatch-despite-unproven-predicate",
   "T39.meta.pg-index-attach-both-predicates-require-facts",
   "T39.meta.pg-index-attach-both-expressions-require-facts",
   "T39.meta.pg-index-attach-child-lacks-owning-constraint",
