@@ -21,19 +21,29 @@ func (r pgIndexOpclassRule) AppliesTo(s spec.Statement) bool {
 		s.DDL.Operation == spec.DDLOperationCreateIndex && s.DDL.PGIndexOpclass != nil
 }
 
-func assessPGIndexOpclass(s spec.Statement) (absent bool, fact string) {
+func assessPGIndexOpclass(s spec.Statement) (reason, fact string) {
 	if !pgConstraintTargetVersionKnown(s) {
-		return false, "instance.version"
+		return "", "instance.version"
 	}
 	target := s.DDL.PGIndexOpclass
 	if !target.Qualified() {
-		return false, "index.opclass_identity"
+		return "", "index.opclass_identity"
 	}
 	state := s.Metadata.PGIndexOpclass
 	if state == nil || state.Target != *target {
-		return false, "index.opclass_catalog"
+		return "", "index.opclass_catalog"
 	}
-	return !state.Exists, ""
+	if !state.Exists {
+		return "index_opclass_absent", ""
+	}
+	switch state.InputCompatibility {
+	case "compatible":
+		return "", ""
+	case "incompatible":
+		return "index_opclass_input_type_mismatch", ""
+	default:
+		return "", "index.opclass_input_type"
+	}
 }
 
 func (r pgIndexOpclassRule) Evaluate(ctx context.Context, s spec.Statement) ([]rule.Finding, error) {
@@ -43,13 +53,19 @@ func (r pgIndexOpclassRule) Evaluate(ctx context.Context, s spec.Statement) ([]r
 	if !r.AppliesTo(s) {
 		return nil, nil
 	}
-	absent, _ := assessPGIndexOpclass(s)
-	if !absent {
+	reason, _ := assessPGIndexOpclass(s)
+	var message string
+	switch reason {
+	case "index_opclass_absent":
+		message = "The PostgreSQL index operator class does not exist for the selected access method"
+	case "index_opclass_input_type_mismatch":
+		message = "The PostgreSQL index operator class does not accept the index column type"
+	default:
 		return nil, nil
 	}
 	target := s.DDL.PGIndexOpclass.Table.Table
-	return []rule.Finding{{Level: r.level, Message: "The PostgreSQL index operator class does not exist for the selected access method", Metadata: map[string]any{
-		"schema": target.Schema, "table": target.Name, "reason_code": "index_opclass_absent",
+	return []rule.Finding{{Level: r.level, Message: message, Metadata: map[string]any{
+		"schema": target.Schema, "table": target.Name, "reason_code": reason,
 	}}}, nil
 }
 

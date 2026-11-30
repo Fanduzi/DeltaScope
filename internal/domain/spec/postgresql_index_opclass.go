@@ -12,10 +12,11 @@ func (t PGIndexOpclassTarget) Qualified() bool {
 	return t.Table.Qualified() && (PGDestructiveTableTarget{Table: Table{Schema: t.Schema, Name: t.Name}}).Qualified() && t.Column != "" && t.Method != ""
 }
 
-// PGIndexOpclassState binds the exact catalog membership result to its declaration.
+// PGIndexOpclassState binds membership and bounded input compatibility to the declaration.
 type PGIndexOpclassState struct {
-	Target PGIndexOpclassTarget
-	Exists bool
+	Target             PGIndexOpclassTarget
+	Exists             bool
+	InputCompatibility string // compatible, incompatible, or empty when unproved
 }
 
 // PGIndexOpclassLookup requests one bound target, key, access method and operator class.

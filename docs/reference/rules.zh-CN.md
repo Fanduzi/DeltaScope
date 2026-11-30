@@ -1107,7 +1107,7 @@ finding 仅携带例程名称、种类、操作、`security=definer`、`security
 | `ddl.pg.alter_schema.owner.notice` | `ALTER SCHEMA ... OWNER TO` 变更 schema owner——信息性提示 | notice | 否 |
 | `ddl.pg.alter_index.rename.notice` | `ALTER INDEX ... RENAME TO` 变更索引名称——信息性提示 | notice | 否 |
 | `ddl.pg.create_index.include.valid` | 检查 PostgreSQL 17 索引 INCLUDE 的目标、访问方法及附加列。 | blocker | 是 |
-| `ddl.pg.create_index.opclass.valid` | PostgreSQL 17 单列普通索引键：当目录证实限定名操作符类不属于指定访问方法时拒绝。 | blocker | 是 |
+| `ddl.pg.create_index.opclass.valid` | 检查 PostgreSQL 17 限定名操作符类的成员资格，以及普通索引键的有界输入类型兼容性。 | blocker | 是 |
 | `ddl.pg.alter_index.destination.valid` | 检查 PostgreSQL 17 索引改名和表空间迁移的源对象与目的地。 | blocker | 是 |
 | `ddl.pg.alter_index.options.valid` | 检查 PostgreSQL 17 ALTER INDEX SET/RESET 的目标、整数 fillfactor 和 B-tree deduplicate_items。 | blocker | 是 |
 | `ddl.pg.alter_index.attach_partition.valid` | 检查 PostgreSQL 17 索引分区挂接的限定名称、现有挂接及直属分区关系。 | blocker | 是 |

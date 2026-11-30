@@ -1,0 +1,14 @@
+name: index_opclass_input_type
+dialect: postgresql
+category: ddl
+metadata:
+  schema: app
+  instance: {version: PostgreSQL 17.7}
+  pg_index_opclasses:
+    - {schema: app, name: t, column: n, method: btree, opclass_schema: pg_catalog, opclass: text_pattern_ops, exists: true, input_compatibility: incompatible}
+expect:
+  parse_ok: true
+  statements: {count: 1}
+  unsupported: {count: 0}
+  findings:
+    include: [ddl.pg.create_index.opclass.valid]

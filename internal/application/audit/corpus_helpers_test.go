@@ -711,7 +711,8 @@ func (p *corpusFixtureMetadataProvider) ResolveObject(_ context.Context, _ spec.
 						Table:  spec.PGDestructiveTableTarget{Table: spec.Table{Schema: seed.Schema, Name: seed.Name}},
 						Column: seed.Column, Method: seed.Method, Schema: seed.OpclassSchema, Name: seed.Opclass,
 					},
-					Exists: seed.Exists,
+					Exists:             seed.Exists,
+					InputCompatibility: seed.InputCompatibility,
 				}}, nil
 			}
 		}

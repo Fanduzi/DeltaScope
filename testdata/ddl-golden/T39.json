@@ -3638,6 +3638,837 @@
  ],
  "metadata_cases": [
    {
+     "id": "pg-index-opclass-input-binary-cast",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2opc_binary_cast"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2opc_binary_cast CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_binary_cast'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX probe ON r2opc_binary_cast.t(v pg_catalog.text_pattern_ops)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_binary_cast'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2opc_binary_cast",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed exact source type and optional existing index",
+         "sql": "CREATE TABLE r2opc_binary_cast.t(v varchar(10), control text)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "pass",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "opclass_schema",
+         "opcnamespace",
+         "opcmethod",
+         "opcintype",
+         "InputCompatibility"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create the index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('r2opc_binary_cast.probe')",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX probe ON r2opc_binary_cast.t(v pg_catalog.text_pattern_ops)",
+         "via": "stdin",
+         "expect_rc": 0
+       }
+     ],
+     "structure": [
+       {
+         "assert": "verify actual key and operator class in the index",
+         "sql": "SELECT a.attname::text||'|'||o.opcname::text FROM pg_catalog.pg_index i JOIN pg_catalog.pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[0] JOIN pg_catalog.pg_opclass o ON o.oid=i.indclass[0] WHERE i.indexrelid=pg_catalog.to_regclass('r2opc_binary_cast.probe')",
+         "expect": "v|text_pattern_ops"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2opc_binary_cast CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_binary_cast'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-input-function-cast",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2opc_function_cast"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2opc_function_cast CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_function_cast'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX probe ON r2opc_function_cast.t(v pg_catalog.int4_ops)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_function_cast'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2opc_function_cast",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed exact source type and optional existing index",
+         "sql": "CREATE TABLE r2opc_function_cast.t(v smallint, control text)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "metadata": {
+             "reason_code": "index_opclass_input_type_mismatch"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "opclass_schema",
+         "opcnamespace",
+         "opcmethod",
+         "opcintype",
+         "InputCompatibility"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create the index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('r2opc_function_cast.probe')",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX probe ON r2opc_function_cast.t(v pg_catalog.int4_ops)",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  42804:",
+           "does not accept data type"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native refusal left no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('r2opc_function_cast.probe')",
+         "expect": "0"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2opc_function_cast CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_function_cast'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-input-guard",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2opc_guard"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2opc_guard CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_guard'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX IF NOT EXISTS probe ON r2opc_guard.t(v pg_catalog.text_pattern_ops)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_guard'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2opc_guard",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed exact source type and optional existing index",
+         "sql": "CREATE TABLE r2opc_guard.t(v integer, control text); CREATE INDEX probe ON r2opc_guard.t(control pg_catalog.text_pattern_ops)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "metadata": {
+             "reason_code": "index_opclass_input_type_mismatch"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "opclass_schema",
+         "opcnamespace",
+         "opcmethod",
+         "opcintype",
+         "InputCompatibility"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "verify actual key and operator class in the index",
+         "sql": "SELECT a.attname::text||'|'||o.opcname::text FROM pg_catalog.pg_index i JOIN pg_catalog.pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[0] JOIN pg_catalog.pg_opclass o ON o.oid=i.indclass[0] WHERE i.indexrelid=pg_catalog.to_regclass('r2opc_guard.probe')",
+         "expect": "control|text_pattern_ops"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX IF NOT EXISTS probe ON r2opc_guard.t(v pg_catalog.text_pattern_ops)",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  42804:",
+           "does not accept data type"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "verify actual key and operator class in the index",
+         "sql": "SELECT a.attname::text||'|'||o.opcname::text FROM pg_catalog.pg_index i JOIN pg_catalog.pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[0] JOIN pg_catalog.pg_opclass o ON o.oid=i.indclass[0] WHERE i.indexrelid=pg_catalog.to_regclass('r2opc_guard.probe')",
+         "expect": "control|text_pattern_ops"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2opc_guard CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_guard'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-input-domain",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2opc_domain"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2opc_domain CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_domain'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX probe ON r2opc_domain.t(v pg_catalog.text_pattern_ops)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_domain'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2opc_domain",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed exact source type and optional existing index",
+         "sql": "CREATE DOMAIN r2opc_domain.d AS text; CREATE TABLE r2opc_domain.t(v r2opc_domain.d, control text)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "review",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "unverified",
+       "statement_coverage": [
+         "unverified"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 1,
+       "evidence_gap_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "reason_code": "unproven_pg_index_opclass",
+           "required_facts": [
+             "index.opclass_input_type"
+           ]
+         }
+       ],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "opclass_schema",
+         "opcnamespace",
+         "opcmethod",
+         "opcintype",
+         "InputCompatibility"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create the index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('r2opc_domain.probe')",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX probe ON r2opc_domain.t(v pg_catalog.text_pattern_ops)",
+         "via": "stdin",
+         "expect_rc": 0
+       }
+     ],
+     "structure": [
+       {
+         "assert": "verify actual key and operator class in the index",
+         "sql": "SELECT a.attname::text||'|'||o.opcname::text FROM pg_catalog.pg_index i JOIN pg_catalog.pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[0] JOIN pg_catalog.pg_opclass o ON o.oid=i.indclass[0] WHERE i.indexrelid=pg_catalog.to_regclass('r2opc_domain.probe')",
+         "expect": "v|text_pattern_ops"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2opc_domain CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_domain'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-input-polymorphic",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2opc_polymorphic"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2opc_polymorphic CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_polymorphic'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX probe ON r2opc_polymorphic.t(v pg_catalog.array_ops)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_polymorphic'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2opc_polymorphic",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed exact source type and optional existing index",
+         "sql": "CREATE TABLE r2opc_polymorphic.t(v int[], control text)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "review",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "unverified",
+       "statement_coverage": [
+         "unverified"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 1,
+       "evidence_gap_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "reason_code": "unproven_pg_index_opclass",
+           "required_facts": [
+             "index.opclass_input_type"
+           ]
+         }
+       ],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "opclass_schema",
+         "opcnamespace",
+         "opcmethod",
+         "opcintype",
+         "InputCompatibility"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create the index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('r2opc_polymorphic.probe')",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX probe ON r2opc_polymorphic.t(v pg_catalog.array_ops)",
+         "via": "stdin",
+         "expect_rc": 0
+       }
+     ],
+     "structure": [
+       {
+         "assert": "verify actual key and operator class in the index",
+         "sql": "SELECT a.attname::text||'|'||o.opcname::text FROM pg_catalog.pg_index i JOIN pg_catalog.pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[0] JOIN pg_catalog.pg_opclass o ON o.oid=i.indclass[0] WHERE i.indexrelid=pg_catalog.to_regclass('r2opc_polymorphic.probe')",
+         "expect": "v|array_ops"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2opc_polymorphic CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_polymorphic'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-input-stale",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2opc_stale"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2opc_stale CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_stale'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "ALTER TABLE r2opc_stale.t ALTER COLUMN v TYPE text USING v::text;\nCREATE INDEX probe ON r2opc_stale.t(v pg_catalog.text_pattern_ops)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "prove fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_stale'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2opc_stale",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed exact source type and optional existing index",
+         "sql": "CREATE TABLE r2opc_stale.t(v integer, control text)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "review",
+       "statements": 2,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "unverified",
+       "statement_coverage": [
+         "complete",
+         "unverified"
+       ],
+       "statement_indices": [
+         0,
+         1
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 1,
+       "evidence_gap_entries": [
+         {
+           "index": 1,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "reason_code": "unproven_pg_index_opclass",
+           "required_facts": [
+             "index.opclass_catalog"
+           ]
+         }
+       ],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "opclass_schema",
+         "opcnamespace",
+         "opcmethod",
+         "opcintype",
+         "InputCompatibility"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create the index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('r2opc_stale.probe')",
+         "expect": "0"
+       },
+       {
+         "assert": "audit did not change the column type",
+         "sql": "SELECT atttypid::pg_catalog.regtype::text FROM pg_catalog.pg_attribute WHERE attrelid='r2opc_stale.t'::pg_catalog.regclass AND attname='v'",
+         "expect": "integer"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nALTER TABLE r2opc_stale.t ALTER COLUMN v TYPE text USING v::text;\nCREATE INDEX probe ON r2opc_stale.t(v pg_catalog.text_pattern_ops)",
+         "via": "stdin",
+         "expect_rc": 0
+       }
+     ],
+     "structure": [
+       {
+         "assert": "verify actual key and operator class in the index",
+         "sql": "SELECT a.attname::text||'|'||o.opcname::text FROM pg_catalog.pg_index i JOIN pg_catalog.pg_attribute a ON a.attrelid=i.indrelid AND a.attnum=i.indkey[0] JOIN pg_catalog.pg_opclass o ON o.oid=i.indclass[0] WHERE i.indexrelid=pg_catalog.to_regclass('r2opc_stale.probe')",
+         "expect": "v|text_pattern_ops"
+       },
+       {
+         "assert": "native execution used the new column type",
+         "sql": "SELECT atttypid::pg_catalog.regtype::text FROM pg_catalog.pg_attribute WHERE attrelid='r2opc_stale.t'::pg_catalog.regclass AND attname='v'",
+         "expect": "text"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2opc_stale CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2opc_stale'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
      "id": "pg-index-opclass-btree",
      "anchor": "postgres17",
      "dialect": "postgresql",
@@ -4422,9 +5253,9 @@
      ],
      "expect": {
        "exit": 0,
-       "verdict": "pass",
+       "verdict": "reject",
        "statements": 1,
-       "findings": 0,
+       "findings": 1,
        "diagnostics": 0,
        "unsupported": 0,
        "coverage": "complete",
@@ -4435,15 +5266,31 @@
          0
        ],
        "rule_summary_loaded": 1,
-       "finding_entries": [],
-       "finding_metadata": [],
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "metadata": {
+             "reason_code": "index_opclass_input_type_mismatch"
+           }
+         }
+       ],
        "evidence_gaps": 0,
        "evidence_gap_entries": [],
        "serialized_not_contains": [
          "PGIndexOpclass",
          "opclass_schema",
          "opcnamespace",
-         "opcmethod"
+         "opcmethod",
+         "opcintype",
+         "InputCompatibility"
        ]
      },
      "post_verify": [
@@ -19979,6 +20826,12 @@
   }
  ],
  "required_case_ids": [
+  "T39.meta.pg-index-opclass-input-binary-cast",
+  "T39.meta.pg-index-opclass-input-function-cast",
+  "T39.meta.pg-index-opclass-input-guard",
+  "T39.meta.pg-index-opclass-input-domain",
+  "T39.meta.pg-index-opclass-input-polymorphic",
+  "T39.meta.pg-index-opclass-input-stale",
   "T39.cli.pg-index-opclass-offline",
   "T39.meta.pg-index-opclass-btree",
   "T39.meta.pg-index-opclass-hash",
