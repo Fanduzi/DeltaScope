@@ -51,11 +51,13 @@ func extractIndexStmt(statement spec.Statement, stmt *pg_query.IndexStmt) spec.S
 	if table := statement.DDL.Table; table != nil && !stmt.GetConcurrent() && len(stmt.GetIndexParams()) == 1 {
 		if key := stmt.GetIndexParams()[0].GetIndexElem(); key != nil && key.GetName() != "" && key.GetExpr() == nil {
 			hasParameters := len(key.GetOpclassopts()) != 0
-			if names := key.GetOpclass(); len(names) == 2 && (!hasParameters || pgPlainIndexParameterShape(stmt, key)) {
+			plain := pgPlainOpclassShape(stmt, key)
+			if names := key.GetOpclass(); len(names) == 2 && (!hasParameters || plain) {
 				target := &spec.PGIndexOpclassTarget{
 					Table:  spec.PGDestructiveTableTarget{Table: *table, CatalogQualified: stmt.GetRelation().GetCatalogname() != ""},
 					Column: key.GetName(), Method: accessMethod,
 					Schema: stringNodeValue(names[0]), Name: stringNodeValue(names[1]),
+					HasUnprovenClauses: !plain,
 				}
 				if hasParameters {
 					target.HasParameters = true
@@ -69,7 +71,7 @@ func extractIndexStmt(statement spec.Statement, stmt *pg_query.IndexStmt) spec.S
 	return statement
 }
 
-func pgPlainIndexParameterShape(stmt *pg_query.IndexStmt, key *pg_query.IndexElem) bool {
+func pgPlainOpclassShape(stmt *pg_query.IndexStmt, key *pg_query.IndexElem) bool {
 	return !stmt.GetUnique() && !stmt.GetNullsNotDistinct() && len(stmt.GetIndexIncludingParams()) == 0 &&
 		stmt.GetWhereClause() == nil && len(stmt.GetOptions()) == 0 && stmt.GetTableSpace() == "" &&
 		len(key.GetCollation()) == 0 && key.GetOrdering() == pg_query.SortByDir_SORTBY_DEFAULT &&
