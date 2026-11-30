@@ -353,7 +353,7 @@ rules:
 | `ddl.index.redundant_unique_overlap.forbid` | 禁止被其他 UNIQUE 索引覆盖的冗余 UNIQUE 索引 | warning | 否 |
 | `ddl.index.key_length.max_bytes.require` | 索引键长度不得超过实例限制 | blocker | **是** |
 
-**PostgreSQL 索引可用性（v0.38.0，v0.49.0 更新）：** `ddl.index.secondary.prefix.require`、`ddl.index.unique.prefix.require` 和 `ddl.index.columns.max_count` 现在也适用于独立的 PostgreSQL `CREATE INDEX`、`CREATE UNIQUE INDEX` 和 `CREATE INDEX CONCURRENTLY` 语句。自 v0.49.0 起，partial index、expression index、INCLUDE 覆盖索引和非 btree 访问方法（GIN、hash 等）走规范化路径而非返回 unsupported。Operator class 和 NULLS NOT DISTINCT 仍不在 scope 内。
+**PostgreSQL 索引可用性（v0.38.0，v0.49.0 更新）：** `ddl.index.secondary.prefix.require`、`ddl.index.unique.prefix.require` 和 `ddl.index.columns.max_count` 现在也适用于独立的 PostgreSQL `CREATE INDEX`、`CREATE UNIQUE INDEX` 和 `CREATE INDEX CONCURRENTLY` 语句。自 v0.49.0 起，partial index、expression index、INCLUDE 覆盖索引和非 btree 访问方法（GIN、hash 等）走规范化路径而非返回 unsupported。Operator class 和 NULLS NOT DISTINCT 在 v0.49.0 时不在 scope 内。后续有界规则 `ddl.pg.create_index.opclass.valid` 检查限定名成员资格、普通索引键输入兼容性和已证实缺少键参数支持；默认操作符类、域、数组、多态输入、扩展定义的方法以及表达式/谓词附加仍不在 scope 内，NULLS NOT DISTINCT 仍仅保留形态事实、没有专门规则。
 
 ### 视图规则
 

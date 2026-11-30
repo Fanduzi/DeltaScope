@@ -12650,7 +12650,7 @@
         {
           "subaction_id": "USING method",
           "parser_status": "recognized",
-          "audit_status": "audited",
+          "audit_status": "notice_only",
           "applicability": [
             {
               "anchor": "postgresql17",
@@ -12658,7 +12658,7 @@
               "official_presence": "documented",
               "product_scope": "registered",
               "parser_status": "recognized",
-              "audit_status": "audited",
+              "audit_status": "notice_only",
               "evidence": [
                 "file:testdata/ddl-inventory/evidence/postgresql.create-index.using-method.probes.txt",
                 "file:internal/application/audit/catalogdata/ddl-coverage-catalog.json",
@@ -12670,7 +12670,7 @@
         {
           "subaction_id": "expression index",
           "parser_status": "recognized",
-          "audit_status": "audited",
+          "audit_status": "notice_only",
           "applicability": [
             {
               "anchor": "postgresql17",
@@ -12678,7 +12678,7 @@
               "official_presence": "documented",
               "product_scope": "registered",
               "parser_status": "recognized",
-              "audit_status": "audited",
+              "audit_status": "notice_only",
               "evidence": [
                 "file:testdata/ddl-inventory/evidence/postgresql.create-index.expression-index.probes.txt",
                 "file:internal/application/audit/catalogdata/ddl-coverage-catalog.json",
@@ -12690,7 +12690,7 @@
         {
           "subaction_id": "partial WHERE",
           "parser_status": "recognized",
-          "audit_status": "audited",
+          "audit_status": "notice_only",
           "applicability": [
             {
               "anchor": "postgresql17",
@@ -12698,7 +12698,7 @@
               "official_presence": "documented",
               "product_scope": "registered",
               "parser_status": "recognized",
-              "audit_status": "audited",
+              "audit_status": "notice_only",
               "evidence": [
                 "file:testdata/ddl-inventory/evidence/postgresql.create-index.partial-where.probes.txt",
                 "file:internal/application/audit/catalogdata/ddl-coverage-catalog.json",
