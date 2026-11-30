@@ -532,7 +532,7 @@ declarations.
 
 ## DDL: Object Lifecycle
 
-For PostgreSQL 17, the DROP and TRUNCATE target rules check exact qualified targets, relation kinds, and the applicable guards. The DROP target rule checks direct RESTRICT foreign-key and rewrite dependencies. `ddl.table.truncate.inbound_fk` checks foreign keys from outside the exact RESTRICT set, including attached descendants and partition foreign-key ancestry. Catalog-dependent findings keep dependent identities private.
+For PostgreSQL 17, the DROP and TRUNCATE target rules check exact qualified targets, relation kinds, and the applicable guards. The DROP target rule checks direct RESTRICT foreign-key and rewrite dependencies. `ddl.table.truncate.inbound_fk` checks foreign keys from outside the exact RESTRICT set, including attached descendants and partition foreign-key ancestry. `ddl.table.truncate.cascade.warn` counts the recursive closure a proven CASCADE empties. Catalog-dependent findings keep dependent identities private.
 
 ### Drop Table
 
@@ -550,6 +550,7 @@ For PostgreSQL 17, the DROP and TRUNCATE target rules check exact qualified targ
 | `ddl.table.truncate.forbid` | TRUNCATE TABLE is not permitted | ✓ | ✗ | blocker |
 | `ddl.table.truncate.exists` | Table being truncated does not exist in the current schema | ✗ | ✓ | warning |
 | `ddl.table.truncate.rows.max_count` | Estimated rows exceed the configured limit. PG17 checks explicitly qualified ordinary targets independently. | ✗ | ✓ | warning |
+| `ddl.table.truncate.cascade.warn` | A proven PG17 cascade closure empties at least one dependent table beyond the authored targets. The finding reports only the count. | ✗ | ✓ | warning |
 | `ddl.table.truncate.adaptive_hash` | Table has `innodb_adaptive_hash_index` enabled; truncating it may cause latency spikes | ✗ | ✓ | notice |
 
 ---

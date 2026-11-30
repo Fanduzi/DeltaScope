@@ -520,11 +520,11 @@ These rules cover the MySQL/TiDB CHECK constraint lifecycle — declarations on 
 
 ---
 
-## DDL: Object Lifecycle Rules (8 rules)
+## DDL: Object Lifecycle Rules (9 rules)
 
 These rules govern `DROP TABLE` and `TRUNCATE TABLE` operations.
 
-The PostgreSQL branch of `ddl.table.truncate.inbound_fk` checks for foreign keys from outside the exact RESTRICT set, including attached descendants and inherited partition foreign-key references. It treats an unvalidated inbound foreign key as a dependency. CASCADE traversal, sequence effects, foreign data wrappers, permissions and locks require further evidence.
+The PostgreSQL branch of `ddl.table.truncate.inbound_fk` checks for foreign keys from outside the exact RESTRICT set, including attached descendants and inherited partition foreign-key references. It treats an unvalidated inbound foreign key as a dependency. For `TRUNCATE ... CASCADE`, `ddl.table.truncate.cascade.warn` reads the recursive foreign-key closure and warns when it provably empties at least one dependent persistent table; the finding carries only the count, and an unreadable closure stays a gap. Sequence effects, foreign data wrappers, permissions, locks and trigger side effects require further evidence.
 
 On MySQL/TiDB, the enabled DROP existence rule emits one `unknown_table_state` gap requiring `target_table.existence` when the target state is unknown. A confirmed-absent target still produces the original blocker, including with `IF EXISTS`: this is strict policy, not a prediction of database execution failure. Conditional single-table DROP preserves absence for a following CREATE; multi-target forms remain conservative. PostgreSQL and TRUNCATE gap behavior is unchanged.
 
@@ -538,6 +538,7 @@ On MySQL/TiDB, the enabled DROP existence rule emits one `unknown_table_state` g
 | `ddl.table.truncate.exists.require` | Checks TRUNCATE target existence and PostgreSQL relation eligibility, including a partitioned ONLY target that no earlier member selected. | blocker | **Yes** |
 | `ddl.table.truncate.adaptive_hash.warn` | TRUNCATE warns when adaptive hash index is active | warning | **Yes** |
 | `ddl.table.truncate.rows.max_count` | Checks the row estimate against the limit per table; PostgreSQL 17 includes explicitly qualified ordinary targets, not an aggregate or a cascade estimate. | warning | **Yes** |
+| `ddl.table.truncate.cascade.warn` | Warns when a proven PostgreSQL 17 cascade closure empties at least one dependent table beyond the authored targets. The finding reports only the count. | warning | **Yes** |
 
 ---
 

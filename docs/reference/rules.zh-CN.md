@@ -497,7 +497,7 @@ PostgreSQL `ALTER TABLE IF EXISTS` 的既有存在性规则在已证明限定名
 
 `ddl.alter.keys_toggle.notice` 根据观测到的 MyISAM 引擎区分两种操作。`DISABLE KEYS` 停止维护非唯一索引，`ENABLE KEYS` 重建已禁用的非唯一索引。
 
-## DDL：对象生命周期规则（8 条）
+## DDL：对象生命周期规则（9 条）
 
 这些规则约束 `DROP TABLE` 和 `TRUNCATE TABLE` 操作。
 
@@ -513,6 +513,7 @@ PostgreSQL `ALTER TABLE IF EXISTS` 的既有存在性规则在已证明限定名
 | `ddl.table.truncate.exists.require` | 检查 TRUNCATE 目标是否存在及 PostgreSQL 关系资格。分区表使用 ONLY 时，检查它是否已被前面的目标纳入。 | blocker | **是** |
 | `ddl.table.truncate.adaptive_hash.warn` | 当自适应哈希索引激活时，TRUNCATE 给出警告 | warning | **是** |
 | `ddl.table.truncate.rows.max_count` | 逐表比较估算行数和阈值；PG17 包含显式指定 schema 的普通目标表，不累加或推算级联行数。 | warning | **是** |
+| `ddl.table.truncate.cascade.warn` | 当 PG17 能证明级联闭包在显式目标之外至少清空一张依赖表时告警；finding 只报告数量。 | warning | **是** |
 
 ---
 
