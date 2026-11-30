@@ -3597,6 +3597,10 @@ v0.20.0 引入了 PostgreSQL 信任与误配防护作为增量引擎行为。这
 
 ---
 
+## PostgreSQL 17 索引操作符类
+
+`ddl.pg.create_index.opclass.valid` 默认级别为 `blocker`。对符合条件的单列索引，规则按访问方法核对显式限定的操作符类，并检查可证实的输入类型兼容性。`IF NOT EXISTS` 仍需满足这两项条件。索引名可用时，规则还会核对内置 B-tree 或 BRIN 操作符类是否支持键参数。有支持回调时，参数是否合法仍待验证。可以独立配置这条规则的 `enabled` 和 `level`。[操作符类决策记录](../decisions/2026-11-23-postgresql-index-opclass-membership.md)
+
 ## PostgreSQL 17 分区建表
 
 `ddl.pg.create_table.default_partition.valid` 与 `ddl.pg.create_table.keys.valid` 默认为 `blocker`，可分别通过 `enabled` 和 `level` 配置。对显式限定 schema 的裸声明，前者检查父表和 DEFAULT 分区槽，后者检查 RANGE 根的表级主键和唯一键。默认槽可用时仍缺少 `create_table.partition_inherited_definition` 证据。约束键包含全部分区列时，`create_table.partition_definition` 仍待验证。

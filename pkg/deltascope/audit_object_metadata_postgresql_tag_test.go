@@ -930,6 +930,67 @@ func TestAuditPGIndexAttachmentThroughSDK(t *testing.T) {
 	t.Fatalf("missing ALTER INDEX partition attachment finding: %+v", result.Statements[0].Findings)
 }
 
+func TestAuditPGIndexOpclassThroughSDK(t *testing.T) {
+	const id = "ddl.pg.create_index.opclass.valid"
+	const guarded = "CREATE INDEX IF NOT EXISTS probe ON app.t(i pg_catalog.int4_ops(k=1))"
+	const plain = "CREATE INDEX probe ON app.t(i pg_catalog.int4_ops)"
+	target := spec.PGIndexOpclassTarget{Table: spec.PGDestructiveTableTarget{Table: spec.Table{Schema: "app", Name: "t"}}, Column: "i", Method: "btree", Schema: "pg_catalog", Name: "int4_ops"}
+	for _, tc := range []struct {
+		name, sql, input, destination, support, reason, gap string
+		exists, parameters, read                            bool
+	}{
+		{name: "missing class precedes guard", sql: guarded, destination: "occupied", parameters: true, read: true, reason: "index_opclass_absent"},
+		{name: "input type precedes guard", sql: guarded, exists: true, input: "incompatible", destination: "occupied", parameters: true, read: true, reason: "index_opclass_input_type_mismatch"},
+		{name: "vacant name checks parameters", sql: guarded, exists: true, input: "compatible", destination: "vacant", support: "absent", parameters: true, read: true, reason: "index_opclass_parameters_unsupported"},
+		{name: "occupied guard skips parameters", sql: guarded, exists: true, input: "compatible", destination: "occupied", support: "absent", parameters: true, read: true},
+		{name: "callback validation unknown", sql: guarded, exists: true, input: "compatible", destination: "vacant", support: "present", parameters: true, read: true, gap: "index.opclass_parameters"},
+		{name: "unknown input", sql: plain, exists: true, read: true, gap: "index.opclass_input_type"},
+		{name: "predicate outside plain shape", sql: plain + " WHERE i IS NULL", gap: "index.opclass_shape"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			want := target
+			if tc.parameters {
+				want.IndexName, want.IfNotExists, want.HasParameters = "probe", true, true
+			}
+			p := &fakeMetadataProviderWithObjects{fakeMetadataProvider: fakeMetadataProvider{instance: &InstanceFacts{Version: "PostgreSQL 17.7"}},
+				objectSnapshot: &spec.ObjectSnapshot{PGIndexOpclass: &spec.PGIndexOpclassState{Target: want, Exists: tc.exists, InputCompatibility: tc.input, DestinationStatus: tc.destination, ParameterSupport: tc.support}}}
+			r, err := Audit(context.Background(), Request{SQL: tc.sql, Dialect: DialectPostgreSQL, MetadataProvider: p})
+			if err != nil || len(r.Statements) != 1 {
+				t.Fatalf("result=%+v err=%v", r, err)
+			}
+			reads := 0
+			for _, call := range p.objectCalls {
+				if call.Type == "pg_index_opclass" {
+					reads++
+					if call.Schema != "app" || call.Name != "t" || call.Qualifiers["opclass"] != "int4_ops" || call.Qualifiers["opclass_schema"] != "pg_catalog" || call.Qualifiers["column"] != "i" {
+						t.Fatal(call)
+					}
+				}
+			}
+			var reason, gap string
+			for _, f := range r.Statements[0].Findings {
+				if f.RuleID == id {
+					if len(f.Metadata) != 3 || f.Level != "blocker" || f.Metadata["schema"] != "app" || f.Metadata["table"] != "t" {
+						t.Fatal(f)
+					}
+					reason, _ = f.Metadata["reason_code"].(string)
+				}
+			}
+			for _, g := range r.Statements[0].EvidenceGaps {
+				if g.RuleID == id {
+					if g.ReasonCode != "unproven_pg_index_opclass" || len(g.RequiredFacts) != 1 {
+						t.Fatal(g)
+					}
+					gap = g.RequiredFacts[0]
+				}
+			}
+			if reads > 1 || (reads == 1) != tc.read || reason != tc.reason || gap != tc.gap {
+				t.Fatalf("reads=%d reason=%q gap=%q", reads, reason, gap)
+			}
+		})
+	}
+}
+
 func TestAuditPGIndexOptionsThroughSDK(t *testing.T) {
 	provider := &fakeMetadataProviderWithObjects{
 		fakeMetadataProvider: fakeMetadataProvider{instance: &InstanceFacts{Version: "PostgreSQL 17.7"},

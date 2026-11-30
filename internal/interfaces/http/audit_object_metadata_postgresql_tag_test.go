@@ -1308,6 +1308,37 @@ func TestHTTPPGIndexAttachmentTarget(t *testing.T) {
 	}
 }
 
+func TestHTTPPGOpclassBinding(t *testing.T) {
+	reg := newTestRegistry(t, "test-pg", func(c *runtimeconfig.ConnectionConfig) { c.Dialect, c.Database = "postgresql", "app" })
+	h, err := NewHandler("", "test", WithRegistry(reg))
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := spec.PGIndexOpclassTarget{Table: spec.PGDestructiveTableTarget{Table: spec.Table{Schema: "app", Name: "t"}}, Column: "i", Method: "btree", Schema: "pg_catalog", Name: "text_pattern_ops"}
+	client := &metadataAuditTestClient{version: "PostgreSQL 17.7", detectDialect: spec.DialectPostgreSQL,
+		objectSnapshot: &spec.ObjectSnapshot{PGIndexOpclass: &spec.PGIndexOpclassState{Target: target, Exists: true, InputCompatibility: "incompatible"}}}
+	previous := prepareHTTPMetadataAudit
+	t.Cleanup(func() { prepareHTTPMetadataAudit = previous })
+	prepareHTTPMetadataAudit = func(context.Context, auditmeta.Request) (*auditmeta.PreparedAudit, error) {
+		return &auditmeta.PreparedAudit{Client: client, Dialect: spec.DialectPostgreSQL, Schema: "app"}, nil
+	}
+	for _, tc := range []struct{ clause, expected string }{{"", "index_opclass_input_type_mismatch"}, {" WHERE i IS NULL", "index.opclass_shape"}} {
+		input, err := json.Marshal(map[string]string{"sql": "CREATE INDEX probe ON app.t(i pg_catalog.text_pattern_ops)" + tc.clause, "connection_id": "test-pg"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/v1/audit", bytes.NewReader(input))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-API-Key", "test-key-value")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		body := rec.Body.String()
+		if rec.Code != http.StatusOK || !strings.Contains(body, `"ddl.pg.create_index.opclass.valid"`) || !strings.Contains(body, tc.expected) || strings.Contains(body, "InputCompatibility") || strings.Contains(body, "PGIndexOpclass") {
+			t.Fatalf("code=%d body=%s", rec.Code, body)
+		}
+	}
+}
+
 func TestHTTPPGIndexOptionsTarget(t *testing.T) {
 	reg := newTestRegistry(t, "test-pg", func(c *runtimeconfig.ConnectionConfig) { c.Dialect, c.Database = "postgresql", "app" })
 	h, err := NewHandler("", "test-build", WithRegistry(reg))

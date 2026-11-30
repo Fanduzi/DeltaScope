@@ -3532,6 +3532,10 @@ See [audit-capability-matrix.md](audit-capability-matrix.md) for the full capabi
 
 ---
 
+## PostgreSQL 17 index operator classes
+
+`ddl.pg.create_index.opclass.valid` defaults to `blocker`. For an eligible single-column index, it checks the explicitly qualified class against the access method and checks bounded input compatibility. `IF NOT EXISTS` still requires those two checks. A vacant index name also permits checking whether the built-in B-tree or BRIN operator class has parameter support. A support callback leaves parameter validation unverified. Configure `enabled` or `level` independently of the index attachment rule. [Operator-class decision](../decisions/2026-11-23-postgresql-index-opclass-membership.md)
+
 ## PostgreSQL 17 partition creation
 
 `ddl.pg.create_table.default_partition.valid` and `ddl.pg.create_table.keys.valid` default to `blocker`. Use `enabled` and `level` to configure each rule. For bare schema-qualified declarations, the first checks the parent and DEFAULT slot. The second checks table-level primary and unique keys on RANGE roots. A free slot leaves `create_table.partition_inherited_definition` unverified. A key containing all partition columns leaves `create_table.partition_definition` unverified.

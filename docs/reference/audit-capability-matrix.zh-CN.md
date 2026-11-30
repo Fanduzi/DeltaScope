@@ -119,6 +119,13 @@
 | `ddl.constraint.check.name.suffix.require` | 显式命名的 CHECK 约束未以要求的 structured naming 后缀结尾 | ✓ | ✗ | warning |
 | `ddl.constraint.check.name.contains.require` | 显式命名的 CHECK 约束未包含任一已配置的 structured naming token（OR 语义） | ✓ | ✗ | warning |
 
+### PostgreSQL 17 索引操作符类和分区索引附加
+
+| 规则 ID | 已验证的条件 | 默认级别 |
+| --- | --- | --- |
+| `ddl.pg.create_index.opclass.valid` | 指定访问方法的限定名操作符类、可证实的输入类型，以及索引名可用时 B-tree 或 BRIN 的键参数支持。目录或声明事实不足时报告缺口。 | blocker |
+| `ddl.pg.alter_index.attach_partition.valid` | PostgreSQL 17.7 的 B-tree 分区索引与普通子索引支持按实际列名比较单个 `integer` 列的 `IS NULL` 或 `IS NOT NULL` 键表达式或谓词。一般表达式等价性仍需独立证据。 | blocker |
+
 ### PostgreSQL 17 分区建表
 
 | 规则 ID | 检查范围 | 离线 | 元数据 | 默认级别 |
