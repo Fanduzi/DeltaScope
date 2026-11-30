@@ -3597,6 +3597,10 @@ v0.20.0 引入了 PostgreSQL 信任与误配防护作为增量引擎行为。这
 
 ---
 
+## PostgreSQL 17 分区建表
+
+`ddl.pg.create_table.default_partition.valid` 与 `ddl.pg.create_table.keys.valid` 默认为 `blocker`，可分别通过 `enabled` 和 `level` 配置。对显式限定 schema 的裸声明，前者检查父表和 DEFAULT 分区槽，后者检查 RANGE 根的表级主键和唯一键。默认槽可用时仍缺少 `create_table.partition_inherited_definition` 证据。约束键包含全部分区列时，`create_table.partition_definition` 仍待验证。
+
 ## PostgreSQL DDL 覆盖范围（v0.21.0 / v0.23.0 / v0.24.0）
 
 `v0.21.0` 扩展了 PostgreSQL DDL 标准化范围，覆盖常见迁移后续语句。`v0.23.0` 进一步扩展了常见 PostgreSQL `CREATE TABLE` 约束形态的覆盖范围。`v0.24.0` 深化了 `v0.23.0` 已纳入共享审核管线的 PostgreSQL `CREATE TABLE` 形态的语义信息。这些都是覆盖和语义能力改进，复用已有的共享规则和 metadata-aware 语义——**不引入新的规则配置项**。

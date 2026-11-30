@@ -1594,6 +1594,51 @@ func TestHTTPPGCreateKeysTarget(t *testing.T) {
 	}
 }
 
+func TestHTTPPGPartitionCreation(t *testing.T) {
+	h, err := NewHandler("", "test", WithRegistry(newTestRegistry(t, "test-pg", func(c *runtimeconfig.ConnectionConfig) { c.Dialect, c.Database = "postgresql", "app" })))
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := spec.PGDestructiveTableTarget{Table: spec.Table{Schema: "app", Name: "new_t"}}
+	parent := spec.PGDestructiveTableTarget{Table: spec.Table{Schema: "app", Name: "parent"}}
+	client := &metadataAuditTestClient{version: "PostgreSQL 17.7", objectSnapshot: &spec.ObjectSnapshot{
+		PGCreateDefaultPartition: &spec.PGCreateDefaultPartitionState{Target: target, Parent: parent, SchemaExists: true, ParentKind: "p", ParentPersistence: "p", Strategy: "l", DefaultSlot: "occupied"},
+		PGCreateDestination:      &spec.PGCreateDestinationState{Target: target, SchemaExists: true},
+	}}
+	previous := prepareHTTPMetadataAudit
+	t.Cleanup(func() { prepareHTTPMetadataAudit = previous })
+	prepareHTTPMetadataAudit = func(context.Context, auditmeta.Request) (*auditmeta.PreparedAudit, error) {
+		return &auditmeta.PreparedAudit{Client: client, Dialect: spec.DialectPostgreSQL, Schema: "app"}, nil
+	}
+	for _, tc := range []struct{ sql, rule, reason string }{
+		{"CREATE TABLE app.new_t PARTITION OF app.parent DEFAULT", "ddl.pg.create_table.default_partition.valid", "default_partition_occupied"},
+		{"CREATE TABLE app.new_t (id int, part int, UNIQUE (id) INCLUDE (part)) PARTITION BY RANGE (part)", "ddl.pg.create_table.keys.valid", "create_keys_partition_column_missing"},
+	} {
+		input, err := json.Marshal(map[string]string{"sql": tc.sql, "connection_id": "test-pg"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		req := httptest.NewRequest(http.MethodPost, "/v1/audit", bytes.NewReader(input))
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("X-API-Key", "test-key-value")
+		out := httptest.NewRecorder()
+		h.ServeHTTP(out, req)
+		var result auditResponse
+		if out.Code != http.StatusOK || json.Unmarshal(out.Body.Bytes(), &result) != nil || result.Verdict != "reject" || len(result.Statements) != 1 {
+			t.Fatal(out.Body.String())
+		}
+		found := false
+		for _, f := range result.Statements[0].Findings {
+			if f.RuleID == tc.rule && f.Level == "blocker" && len(f.Metadata) == 3 && f.Metadata["reason_code"] == tc.reason {
+				found = true
+			}
+		}
+		if !found || strings.Contains(out.Body.String(), "PGCreateDefaultPartition") {
+			t.Fatal(out.Body.String())
+		}
+	}
+}
+
 func TestHTTPPGCreateExpressionTarget(t *testing.T) {
 	reg := newTestRegistry(t, "test-pg", func(c *runtimeconfig.ConnectionConfig) { c.Dialect, c.Database = "postgresql", "app" })
 	h, err := NewHandler("", "test-build", WithRegistry(reg))
