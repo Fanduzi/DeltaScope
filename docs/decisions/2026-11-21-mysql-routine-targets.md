@@ -27,9 +27,14 @@ The isolated preview passed T27 99 cases and 2,286 assertions. Added 114 exact c
 
 ### parameters
 
-- MySQL 5.7 cases `mysql-params-modeled`.
-- MySQL 8.0 cases `mysql-params-modeled`.
-- MySQL 8.4 cases `mysql-params-modeled`.
+- MySQL 5.7 cases `mysql-params-modeled`, `mysql-shadowing`.
+- MySQL 8.0 cases `mysql-params-modeled`, `mysql-shadowing`.
+- MySQL 8.4 cases `mysql-params-modeled`, `mysql-shadowing`.
+- Declaration facts: `TestMySQLRoutineParameterModeling` in the TiDB parser package.
+
+`mysql-params-modeled` only asserts that a declared parameter list produces no finding and complete coverage, so on its own it stays green if direction, name or type extraction regresses. The declaration facts are therefore pinned separately: `TestMySQLRoutineParameterModeling` asserts `IN`/`OUT`/`INOUT`, an omitted direction, and the type text with its length and precision (`int`, `varchar(32)`, `decimal(10,2)`) together with `ParamsPresent`. `mysql-shadowing` proves the name reaches a consumer, because `ddl.routine.variable_shadowing.warn` can only fire when the parameter name is retained.
+
+Direction and type are declaration facts with no audit consumer today: no rule decides whether a direction or type is legal, so the cells record modeling, not adjudication. Default charset and conversion behavior require additional declaration facts.
 
 ### CREATE PROCEDURE ... BEGIN..END
 

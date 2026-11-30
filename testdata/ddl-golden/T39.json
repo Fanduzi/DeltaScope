@@ -1685,13 +1685,31 @@
   "name": "create index invalid fillfactor",
   "sql": "CREATE INDEX t39_docs_ff500 ON t39.docs (id) WITH (fillfactor = 500)",
   "expect_rc": 1,
-  "verify": [{"assert": "index absent", "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE relname = 't39_docs_ff500'", "expect": "0"}]
+  "verify": [
+   {
+    "assert": "index absent",
+    "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE relname = 't39_docs_ff500'",
+    "expect": "0"
+   }
+  ],
+  "stderr_contains": [
+   "22023"
+  ]
  }  ,
  {
   "name": "create index missing tablespace",
   "sql": "CREATE INDEX t39_docs_ts ON t39.docs (id) TABLESPACE t39_no_such_space",
   "expect_rc": 1,
-  "verify": [{"assert": "index absent", "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE relname = 't39_docs_ts'", "expect": "0"}]
+  "verify": [
+   {
+    "assert": "index absent",
+    "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE relname = 't39_docs_ts'",
+    "expect": "0"
+   }
+  ],
+  "stderr_contains": [
+   "42704"
+  ]
  },
   {
    "name": "create index if not exists",

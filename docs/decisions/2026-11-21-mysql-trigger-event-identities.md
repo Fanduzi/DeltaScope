@@ -52,9 +52,11 @@ The isolated preview passed T29 57 cases and 1,298 assertions, T30 61 cases and 
 
 ### DO body
 
-- MySQL 5.7 cases `f02-mysql57-event-create-duplicate`.
-- MySQL 8.0 cases `f02-mysql80-event-create-duplicate`.
-- MySQL 8.4 cases `f02-mysql84-event-create-duplicate`.
+- MySQL 5.7 cases `mysql57-event-lifecycle`.
+- MySQL 8.0 cases `mysql80-event-lifecycle`.
+- MySQL 8.4 cases `mysql84-event-lifecycle`.
+
+Each case runs under the dedicated `t30-where` profile and asserts one `dml.where.require` finding with `event`/`event_member` metadata for a body `DELETE` without `WHERE`, plus a post-verify that the audit created no event. The duplicate-identity cases (`f02-mysql*-event-create-duplicate`) prove occupancy and native error `1537` only, so they stay bound to the create-identity dimension rather than to body analysis.
 
 ### ENABLE/DISABLE
 
@@ -76,9 +78,11 @@ The isolated preview passed T29 57 cases and 1,298 assertions, T30 61 cases and 
 
 ### ALTER EVENT ... ON SCHEDULE/RENAME/ENABLE/DISABLE/DO
 
-- MySQL 5.7 cases `f02-mysql57-event-alter-missing`, `f02-mysql57-event-rename-occupied`, `f02-mysql57-event-rename-self`, `f02-mysql57-event-rename-case-variant`, `f02-mysql57-event-rename-success`.
-- MySQL 8.0 cases `f02-mysql80-event-alter-missing`, `f02-mysql80-event-rename-occupied`, `f02-mysql80-event-rename-self`, `f02-mysql80-event-rename-case-variant`, `f02-mysql80-event-rename-success`.
-- MySQL 8.4 cases `f02-mysql84-event-alter-missing`, `f02-mysql84-event-rename-occupied`, `f02-mysql84-event-rename-self`, `f02-mysql84-event-rename-case-variant`, `f02-mysql84-event-rename-success`.
+- MySQL 5.7 cases `f02-mysql57-event-alter-missing`, `f02-mysql57-event-rename-occupied`, `f02-mysql57-event-rename-self`, `f02-mysql57-event-rename-case-variant`, `f02-mysql57-event-rename-success`, `mysql-alter-do-only`, `mysql-alter-schedule-gap`.
+- MySQL 8.0 cases `f02-mysql80-event-alter-missing`, `f02-mysql80-event-rename-occupied`, `f02-mysql80-event-rename-self`, `f02-mysql80-event-rename-case-variant`, `f02-mysql80-event-rename-success`, `mysql-alter-do-only`, `mysql-alter-schedule-gap`.
+- MySQL 8.4 cases `f02-mysql84-event-alter-missing`, `f02-mysql84-event-rename-occupied`, `f02-mysql84-event-rename-self`, `f02-mysql84-event-rename-case-variant`, `f02-mysql84-event-rename-success`, `mysql-alter-do-only`, `mysql-alter-schedule-gap`.
+
+`mysql-alter-do-only` asserts the replaced body still audits: `ALTER EVENT ev DO DELETE FROM t` produces one `dml.where.require` blocker with `event`/`event_member` metadata. `mysql-alter-schedule-gap` asserts the schedule branch owes `missing_event_state` instead of a guessed warning, and both cases keep coverage `unverified` because the enabled state is unknown.
 
 ### IF EXISTS
 

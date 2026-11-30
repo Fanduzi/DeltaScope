@@ -802,7 +802,7 @@ def execute_ddl_case(manifest, anchor_key):
         "kind": "db_ddl",
         "anchor": anchor_key,
         "input_sql": [s["sql"] for s in manifest["ddl_steps"]],
-        "expected": {"steps": [{"name": s["name"], "rc": s["expect_rc"], "verify": s["verify"]} for s in manifest["ddl_steps"]]},
+        "expected": {"steps": [{"name": s["name"], "rc": s["expect_rc"], "verify": s["verify"], "stderr_contains": s.get("stderr_contains") or []} for s in manifest["ddl_steps"]]},
         "actual": {"steps": [], "database": {}},
         "assertions": [],
         "status": "pass",
@@ -848,6 +848,12 @@ def execute_ddl_case(manifest, anchor_key):
             "ok": rc == step["expect_rc"],
             "detail": f"rc={rc} expected={step['expect_rc']} stderr={err.strip()!r}",
         })
+        for marker in step.get("stderr_contains") or []:
+            case["assertions"].append({
+                "name": f"{step['name']} stderr marker {marker}",
+                "ok": marker in err,
+                "detail": f"marker={marker!r} stderr={err.strip()!r}",
+            })
         for verify in step["verify"]:
             vrec, vok, vtimeout = run_verify_check(anchor, verify)
             step_actual["verify"].append(vrec)
@@ -2070,7 +2076,8 @@ def manifest_expected(manifest, case):
     """Rebuild a case's expected record from the manifest, never the artifact."""
     kind = case.get("kind")
     if kind == "db_ddl":
-        return {"steps": [{"name": s["name"], "rc": s["expect_rc"], "verify": s["verify"]} for s in manifest["ddl_steps"]]}
+        return {"steps": [{"name": s["name"], "rc": s["expect_rc"], "verify": s["verify"],
+                          "stderr_contains": s.get("stderr_contains") or []} for s in manifest["ddl_steps"]]}
     if kind == "db_syntax_negative":
         return manifest["syntax_negative"]["expect"]
     if kind == "cli_audit":
@@ -8307,6 +8314,10 @@ def validate_artifact(artifact, manifest, baseline=None, verify_binary=True):
                     failures.append(f"case {case_id}: step {i} identity mismatch (name/sql differ from manifest)")
                 if step.get("rc") != mstep["expect_rc"]:
                     failures.append(f"case {case_id}: step {mstep['name']} rc {step.get('rc')} != {mstep['expect_rc']}")
+                step_stderr = step.get("stderr") or ""
+                for marker in mstep.get("stderr_contains") or []:
+                    if marker not in step_stderr:
+                        failures.append(f"case {case_id}: step {mstep['name']} stderr missing marker {marker!r}")
                 verifies = step.get("verify") or []
                 if len(verifies) != len(mstep["verify"]):
                     failures.append(f"case {case_id}: step {mstep['name']} verify count {len(verifies)} != manifest {len(mstep['verify'])}")
