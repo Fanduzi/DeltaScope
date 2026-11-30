@@ -8582,7 +8582,7 @@ rows:
             product_scope: registered
             parser_status: unrecognized
             audit_status: not_applicable
-            evidence: [file:testdata/ddl-inventory/evidence/postgresql.alter-table.constraints.alter-constraint-not-enforced.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T37.json#alter-table-constraints-alter-constraint-not-enforced]
+            evidence: [file:testdata/ddl-inventory/evidence/postgresql.alter-table.constraints.alter-constraint-not-enforced.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T37.json#alter-table-constraints-alter-constraint-not-enforced, file:testdata/ddl-golden/T37.json#pg-constraint-grammar-pg17-native]
       - subaction_id: NOT NULL NOT VALID
         parser_status: unrecognized
         audit_status: not_applicable
@@ -8593,7 +8593,7 @@ rows:
             product_scope: registered
             parser_status: unrecognized
             audit_status: not_applicable
-            evidence: [file:testdata/ddl-inventory/evidence/postgresql.alter-table.constraints.not-null-not-valid.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T37.json#alter-table-constraints-not-null-not-valid]
+            evidence: [file:testdata/ddl-inventory/evidence/postgresql.alter-table.constraints.not-null-not-valid.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T37.json#alter-table-constraints-not-null-not-valid, file:testdata/ddl-golden/T37.json#pg-constraint-grammar-pg17-native]
       - subaction_id: ALTER CONSTRAINT INHERIT/NO INHERIT
         parser_status: unrecognized
         audit_status: not_applicable
@@ -8604,7 +8604,7 @@ rows:
             product_scope: registered
             parser_status: unrecognized
             audit_status: not_applicable
-            evidence: [file:testdata/ddl-inventory/evidence/postgresql.alter-table.constraints.alter-constraint-inherit-no-inherit.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T37.json#alter-table-constraints-alter-constraint-inherit-no-inherit]
+            evidence: [file:testdata/ddl-inventory/evidence/postgresql.alter-table.constraints.alter-constraint-inherit-no-inherit.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T37.json#alter-table-constraints-alter-constraint-inherit-no-inherit, file:testdata/ddl-golden/T37.json#pg-constraint-grammar-pg17-native]
     acceptance:
       dimensions: official inventory denominator + observed per-shape classification evidence
       refs: [file:testdata/ddl-inventory/evidence/postgresql.alter-table.constraints.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T37.json, file:docs/decisions/2026-11-17-postgresql-alter-constraint-build-risk.md, file:docs/decisions/2026-11-17-postgresql-constraint-target-evidence.md]
