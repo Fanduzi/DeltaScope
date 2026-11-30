@@ -45,6 +45,10 @@ func corpusRuleDialectTargets(ruleID string) []string {
 		return []string{"mysql"}
 	case "ddl.view.options.ignored.warn":
 		return []string{"tidb"}
+	case "ddl.table.truncate.cascade.warn":
+		// The closure count only exists on PostgreSQL 17 with a live
+		// catalog; MySQL and TiDB never evaluate this rule.
+		return []string{"postgresql"}
 	case "ddl.alter.merge.mysql.require":
 		return []string{"mysql"}
 	case "ddl.alter.merge.tidb.require":

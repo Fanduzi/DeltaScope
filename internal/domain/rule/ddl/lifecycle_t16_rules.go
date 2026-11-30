@@ -493,6 +493,69 @@ func selectSourceSnapshots(statement spec.Statement) []*spec.TableSnapshot {
 	return statement.Metadata.SourceTables
 }
 
+// truncateCascadeDependentsRule warns when a proven TRUNCATE ... CASCADE
+// closure empties at least one dependent table (F10, issue #95). The finding
+// reports only the count — dependent identities stay private — and an
+// unreadable closure keeps a bounded gap rather than a silent pass.
+type truncateCascadeDependentsRule struct {
+	ruleID string
+	level  rule.Level
+}
+
+func newTruncateCascadeDependentsRule(ruleID string, fallbackLevel rule.Level, cfg policy.RulePolicy) (rule.StatementRule, error) {
+	return truncateCascadeDependentsRule{ruleID: ruleID, level: configuredLevel(cfg, fallbackLevel)}, nil
+}
+
+func (r truncateCascadeDependentsRule) ID() string { return r.ruleID }
+
+func (r truncateCascadeDependentsRule) AppliesTo(statement spec.Statement) bool {
+	return statement.Dialect == spec.DialectPostgreSQL && statement.Kind == spec.KindDDL &&
+		statement.Unsupported == nil && statement.DDL != nil &&
+		statement.DDL.Operation == spec.DDLOperationTruncateTable &&
+		statement.DDL.PGDestructiveTable != nil && statement.DDL.PGDestructiveTable.Cascade
+}
+
+func (r truncateCascadeDependentsRule) Evaluate(ctx context.Context, statement spec.Statement) ([]rule.Finding, error) {
+	if !r.AppliesTo(statement) {
+		return nil, nil
+	}
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if statement.Metadata == nil {
+		return nil, nil
+	}
+	targets := spec.PGTruncateCascadeTargets(statement)
+	facts := statement.Metadata.PGTruncateCascadeDependents
+	if len(targets) == 0 || facts == nil || !facts.Matches(targets) || facts.Dependents <= 0 {
+		return nil, nil
+	}
+	return []rule.Finding{{
+		RuleID:     r.ruleID,
+		Level:      r.level,
+		Message:    fmt.Sprintf("TRUNCATE ... CASCADE also empties %d dependent table(s)", facts.Dependents),
+		Suggestion: "Review the cascade scope or truncate the dependent tables explicitly",
+		Metadata:   map[string]any{"dependents": facts.Dependents},
+	}}, nil
+}
+
+func (r truncateCascadeDependentsRule) EvidenceGaps(statement spec.Statement) []rule.EvidenceGap {
+	if !r.AppliesTo(statement) || statement.Metadata == nil {
+		return nil
+	}
+	targets := spec.PGTruncateCascadeTargets(statement)
+	if len(targets) == 0 {
+		return nil
+	}
+	if facts := statement.Metadata.PGTruncateCascadeDependents; facts != nil && facts.Matches(targets) {
+		return nil
+	}
+	return []rule.EvidenceGap{{
+		ReasonCode:    "unproven_pg_truncate_cascade_dependents",
+		RequiredFacts: []string{"target_table.pg_truncate_cascade_dependents"},
+	}}
+}
+
 // truncateInboundFKRule fires when a TRUNCATE target carries a proven
 // inbound foreign-key edge — the native 1701 refusal. Only batch-derived
 // edges are provable; an unvouched inbound fact emits a bounded gap.

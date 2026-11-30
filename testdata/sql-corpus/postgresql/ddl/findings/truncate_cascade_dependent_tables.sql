@@ -1,0 +1,1 @@
+TRUNCATE app.parent CASCADE;

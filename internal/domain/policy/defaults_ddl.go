@@ -627,6 +627,11 @@ func ddlCoreRules() map[string]RulePolicy {
 				"limit": 100,
 			},
 		},
+		"ddl.table.truncate.cascade.warn": {
+			Enabled: true,
+			Level:   rule.LevelWarning,
+			Params:  map[string]any{},
+		},
 		"ddl.table.denylist.forbid": {
 			Enabled: true,
 			Level:   rule.LevelBlocker,

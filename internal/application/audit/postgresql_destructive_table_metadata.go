@@ -39,6 +39,19 @@ func enrichPGDestructiveTableRelations(ctx context.Context, request *MetadataReq
 			}
 		}
 		s.Metadata.PGDestructiveTableRelations = relations
+		if cascadeTargets := spec.PGTruncateCascadeTargets(s); len(cascadeTargets) > 0 {
+			cascadeLookup := spec.ObjectLookupRequest{Type: "truncate_cascade_dependents", PGDestructiveTargets: slices.Clone(cascadeTargets)}
+			cascadeObject, err := resolveObjectSnapshot(ctx, request, spec.DialectPostgreSQL, &cascadeLookup)
+			if err != nil {
+				return err
+			}
+			if cascadeObject != nil && cascadeObject.PGTruncateCascadeDependents != nil &&
+				cascadeObject.PGTruncateCascadeDependents.Matches(cascadeTargets) {
+				facts := *cascadeObject.PGTruncateCascadeDependents
+				facts.Targets = slices.Clone(facts.Targets)
+				s.Metadata.PGTruncateCascadeDependents = &facts
+			}
+		}
 		lookupType := "truncate_references"
 		targets = spec.PGTruncateReferenceTargets(s)
 		if s.DDL.Operation == spec.DDLOperationDropTable {
