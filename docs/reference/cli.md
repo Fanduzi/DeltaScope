@@ -705,7 +705,7 @@ Rules now covering PostgreSQL standalone `CREATE INDEX`:
 | `ddl.index.unique.prefix.require` | Unique index name does not start with the required prefix |
 | `ddl.index.columns.max_count` | Index spans more columns than the allowed maximum |
 
-`v0.49.0` extends the PostgreSQL `CREATE INDEX` path so partial indexes, expression indexes, `INCLUDE` covering indexes, and non-btree access methods are normalized at a coarse fact level. DeltaScope records access method, included columns, predicate presence, and expression-key presence/count, but it does not render or semantically analyze predicate SQL or expression SQL. Operator classes, NULLS NOT DISTINCT, and live schema index introspection remain out of scope.
+`v0.49.0` extends the PostgreSQL `CREATE INDEX` path so partial indexes, expression indexes, `INCLUDE` covering indexes, and non-btree access methods are normalized at a coarse fact level. DeltaScope records access method, included columns, predicate presence, and expression-key presence/count, but it does not render or semantically analyze predicate SQL or expression SQL. Operator classes, NULLS NOT DISTINCT and live schema index introspection were out of scope at v0.49.0. A later bounded rule, `ddl.pg.create_index.opclass.valid`, reads PostgreSQL 17 catalog facts for a qualified operator class on a plain single-column key: it checks membership, plain-key input compatibility and proven missing key-parameter support. Defaults, domains, arrays, polymorphic inputs, extension-defined methods, expression/predicate attachment and broader schema/index introspection remain open; NULLS NOT DISTINCT stays modeled without a dedicated rule.
 
 ### PostgreSQL ALTER TABLE ADD CONSTRAINT Audit (v0.39.0)
 

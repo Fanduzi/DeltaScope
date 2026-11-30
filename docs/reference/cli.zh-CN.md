@@ -648,7 +648,7 @@ deltascope audit \
 | `ddl.index.unique.prefix.require` | 唯一索引名未以要求的前缀开头 |
 | `ddl.index.columns.max_count` | 索引包含的列数超过允许的最大值 |
 
-`v0.49.0` 扩展了 PostgreSQL `CREATE INDEX` 路径：partial index、expression index、`INCLUDE` 覆盖索引以及非 btree 访问方法现在会以粗粒度事实形式完成规范化。DeltaScope 会记录访问方法、包含列、谓词是否存在、表达式键是否存在及数量，但不会渲染或语义分析谓词 SQL 或表达式 SQL。Operator class、NULLS NOT DISTINCT 和在线 schema 索引内省仍不在 scope 内。
+`v0.49.0` 扩展了 PostgreSQL `CREATE INDEX` 路径：partial index、expression index、`INCLUDE` 覆盖索引以及非 btree 访问方法现在会以粗粒度事实形式完成规范化。DeltaScope 会记录访问方法、包含列、谓词是否存在、表达式键是否存在及数量，但不会渲染或语义分析谓词 SQL 或表达式 SQL。Operator class、NULLS NOT DISTINCT 和在线 schema 索引内省在 v0.49.0 时不在 scope 内。后续有界规则 `ddl.pg.create_index.opclass.valid` 会对普通单列键上的限定名操作符类读取 PostgreSQL 17 目录事实，检查成员资格、普通键输入兼容性和已证实缺少键参数支持。默认操作符类、域、数组、多态输入、扩展定义的方法、表达式/谓词附加以及更广的 schema/索引内省仍开放；NULLS NOT DISTINCT 仍仅保留形态事实、没有专门规则。
 
 ### PostgreSQL ALTER TABLE ADD CONSTRAINT 审计（v0.39.0）
 
