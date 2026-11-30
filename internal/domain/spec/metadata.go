@@ -35,6 +35,7 @@ type Metadata struct {
 	PGOperatorFamilyMember        *PGOperatorFamilyMemberState      `json:"-"`
 	PGOperatorFamily              *PGOperatorFamilyState            `json:"-"`
 	PGIndexInclude                *PGIndexIncludeState              `json:"-"`
+	PGIndexOpclass                *PGIndexOpclassState              `json:"-"`
 	PGIndexOptions                *PGIndexOptionsState              `json:"-"`
 	PGIndexAttachment             *PGIndexAttachmentState           `json:"-"`
 	PGCreateStorage               *PGCreateStorageState             `json:"-"`
@@ -883,6 +884,7 @@ type ObjectSnapshot struct {
 	PGOperatorFamilyMember      *PGOperatorFamilyMemberState      `json:"-"`
 	PGOperatorFamily            *PGOperatorFamilyState            `json:"-"`
 	PGIndexInclude              *PGIndexIncludeState              `json:"-"`
+	PGIndexOpclass              *PGIndexOpclassState              `json:"-"`
 	PGIndexOptions              *PGIndexOptionsState              `json:"-"`
 	PGIndexAttachment           *PGIndexAttachmentState           `json:"-"`
 	PGCreateStorage             *PGCreateStorageState             `json:"-"`

@@ -685,6 +685,7 @@ func ddlPgRules() map[string]RulePolicy {
 		"ddl.pg.create_table.like.target.valid":          {Enabled: true, Level: rule.LevelBlocker},
 		"ddl.pg.create_view.output.valid":                {Enabled: true, Level: rule.LevelBlocker},
 		"ddl.pg.create_index.include.valid":              {Enabled: true, Level: rule.LevelBlocker},
+		"ddl.pg.create_index.opclass.valid":              {Enabled: true, Level: rule.LevelBlocker},
 		"ddl.pg.alter_index.destination.valid":           {Enabled: true, Level: rule.LevelBlocker},
 		"ddl.pg.alter_index.options.valid":               {Enabled: true, Level: rule.LevelBlocker},
 		"ddl.pg.alter_index.attach_partition.valid":      {Enabled: true, Level: rule.LevelBlocker},

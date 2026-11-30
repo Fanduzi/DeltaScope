@@ -33,6 +33,7 @@ type DDL struct {
 	PGCreateLikeUnbound        bool                        `json:"-"`
 	PGOperatorFamilyChange     *PGOperatorFamilyChange     `json:"-"`
 	PGIndexDestination         *PGIndexDestinationTarget   `json:"-"`
+	PGIndexOpclass             *PGIndexOpclassTarget       `json:"-"`
 	PGOperatorFamily           *PGOperatorFamilyTarget     `json:"-"`
 	PGOperatorFamilyMember     *PGOperatorFamilyMember     `json:"-"`
 	PGIndexAttachment          *PGIndexAttachment          `json:"-"`

@@ -48,6 +48,17 @@ func extractIndexStmt(statement spec.Statement, stmt *pg_query.IndexStmt) spec.S
 			"concurrently": strconv.FormatBool(stmt.GetConcurrent()),
 		},
 	}
+	if table := statement.DDL.Table; table != nil && !stmt.GetConcurrent() && len(stmt.GetIndexParams()) == 1 {
+		if key := stmt.GetIndexParams()[0].GetIndexElem(); key != nil && key.GetName() != "" && key.GetExpr() == nil && len(key.GetOpclassopts()) == 0 {
+			if names := key.GetOpclass(); len(names) == 2 {
+				statement.DDL.PGIndexOpclass = &spec.PGIndexOpclassTarget{
+					Table:  spec.PGDestructiveTableTarget{Table: *table, CatalogQualified: stmt.GetRelation().GetCatalogname() != ""},
+					Column: key.GetName(), Method: accessMethod,
+					Schema: stringNodeValue(names[0]), Name: stringNodeValue(names[1]),
+				}
+			}
+		}
+	}
 	return statement
 }
 

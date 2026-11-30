@@ -5,7 +5,7 @@
  "policy_profile": "pg-acceptance",
  "description": "INDEX/ACCESS METHOD/OPCLASS/OPFAMILY/TRANSFORM/CAST acceptance on postgresql17 (#122): index methods and access-object lifecycles execute natively.",
  "policy": {
-  "profiles": {"pg-operator-family-change": {"enable": {"ddl.pg.alter_operator_family.change.target.valid": {"level": "blocker"}}}, "pg-index-destination": {"enable": {"ddl.pg.alter_index.destination.valid": {"level": "blocker"}}}, "pg-operator-family-member": {"enable": {"ddl.pg.alter_operator_family.member.valid": {"level": "blocker"}}}, "pg-operator-family-target": {"enable": {"ddl.pg.create_operator_family.target.valid": {"level": "blocker"}}}, "pg-index-include": {"enable": {"ddl.pg.create_index.include.valid": {"level": "blocker"}}}, "pg-index-storage-options": {"enable": {"ddl.pg.alter_index.options.valid": {"level": "blocker"}}}, "pg-index-attach": {"enable": {"ddl.pg.alter_index.attach_partition.valid": {"level": "blocker"}}}},
+  "profiles": {"pg-index-opclass": {"enable": {"ddl.pg.create_index.opclass.valid": {"level": "blocker"}}}, "pg-operator-family-change": {"enable": {"ddl.pg.alter_operator_family.change.target.valid": {"level": "blocker"}}}, "pg-index-destination": {"enable": {"ddl.pg.alter_index.destination.valid": {"level": "blocker"}}}, "pg-operator-family-member": {"enable": {"ddl.pg.alter_operator_family.member.valid": {"level": "blocker"}}}, "pg-operator-family-target": {"enable": {"ddl.pg.create_operator_family.target.valid": {"level": "blocker"}}}, "pg-index-include": {"enable": {"ddl.pg.create_index.include.valid": {"level": "blocker"}}}, "pg-index-storage-options": {"enable": {"ddl.pg.alter_index.options.valid": {"level": "blocker"}}}, "pg-index-attach": {"enable": {"ddl.pg.alter_index.attach_partition.valid": {"level": "blocker"}}}},
   "enable": {
    "ddl.alter.add_column.exists.forbid": {
     "enabled": true
@@ -1822,6 +1822,51 @@
  },
  "cli_cases": [
    {
+     "id": "pg-index-opclass-offline",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "sql": "CREATE INDEX probe ON app.t(v pg_catalog.text_pattern_ops)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "review",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "unverified",
+       "statement_coverage": [
+         "unverified"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 1,
+       "evidence_gap_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "reason_code": "unproven_pg_index_opclass",
+           "required_facts": [
+             "instance.version"
+           ]
+         }
+       ],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "opclass_schema",
+         "opcnamespace",
+         "opcmethod"
+       ]
+     }
+   },
+   {
      "id": "operator-family-change-offline",
      "dialect": "postgresql",
      "policy": "pg-operator-family-change",
@@ -3592,6 +3637,867 @@
   }
  ],
  "metadata_cases": [
+   {
+     "id": "pg-index-opclass-btree",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "ds_r2_opclass_btree"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA ds_r2_opclass_btree CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_btree'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX probe ON ds_r2_opclass_btree.t(v pg_catalog.text_pattern_ops)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "require owned fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_btree'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA ds_r2_opclass_btree",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed a persistent table and data",
+         "sql": "CREATE TABLE ds_r2_opclass_btree.t(v text, n integer); INSERT INTO ds_r2_opclass_btree.t VALUES('probe', 7)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "pass",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "opclass_schema",
+         "opcnamespace",
+         "opcmethod"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('ds_r2_opclass_btree.probe')",
+         "expect": "0"
+       },
+       {
+         "assert": "original row unchanged",
+         "sql": "SELECT v||':'||n::text FROM ds_r2_opclass_btree.t",
+         "expect": "probe:7"
+       }
+     ],
+     "execute": [
+       {
+         "name": "native CREATE INDEX",
+         "sql": "CREATE INDEX probe ON ds_r2_opclass_btree.t(v pg_catalog.text_pattern_ops)",
+         "expect_rc": 0
+       }
+     ],
+     "structure": [
+       {
+         "assert": "exact installed operator class",
+         "sql": "SELECT m.amname::text||'|'||n.nspname::text||'|'||o.opcname::text FROM pg_catalog.pg_index i JOIN pg_catalog.pg_opclass o ON o.oid=i.indclass[0] JOIN pg_catalog.pg_am m ON m.oid=o.opcmethod JOIN pg_catalog.pg_namespace n ON n.oid=o.opcnamespace WHERE i.indexrelid='ds_r2_opclass_btree.probe'::regclass",
+         "expect": "btree|pg_catalog|text_pattern_ops"
+       },
+       {
+         "assert": "original row unchanged",
+         "sql": "SELECT v||':'||n::text FROM ds_r2_opclass_btree.t",
+         "expect": "probe:7"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA ds_r2_opclass_btree CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_btree'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-hash",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "ds_r2_opclass_hash"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA ds_r2_opclass_hash CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_hash'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX probe ON ds_r2_opclass_hash.t USING hash(v pg_catalog.text_pattern_ops)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "require owned fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_hash'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA ds_r2_opclass_hash",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed a persistent table and data",
+         "sql": "CREATE TABLE ds_r2_opclass_hash.t(v text, n integer); INSERT INTO ds_r2_opclass_hash.t VALUES('probe', 7)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "pass",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "opclass_schema",
+         "opcnamespace",
+         "opcmethod"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('ds_r2_opclass_hash.probe')",
+         "expect": "0"
+       },
+       {
+         "assert": "original row unchanged",
+         "sql": "SELECT v||':'||n::text FROM ds_r2_opclass_hash.t",
+         "expect": "probe:7"
+       }
+     ],
+     "execute": [
+       {
+         "name": "native CREATE INDEX",
+         "sql": "CREATE INDEX probe ON ds_r2_opclass_hash.t USING hash(v pg_catalog.text_pattern_ops)",
+         "expect_rc": 0
+       }
+     ],
+     "structure": [
+       {
+         "assert": "exact installed operator class",
+         "sql": "SELECT m.amname::text||'|'||n.nspname::text||'|'||o.opcname::text FROM pg_catalog.pg_index i JOIN pg_catalog.pg_opclass o ON o.oid=i.indclass[0] JOIN pg_catalog.pg_am m ON m.oid=o.opcmethod JOIN pg_catalog.pg_namespace n ON n.oid=o.opcnamespace WHERE i.indexrelid='ds_r2_opclass_hash.probe'::regclass",
+         "expect": "hash|pg_catalog|text_pattern_ops"
+       },
+       {
+         "assert": "original row unchanged",
+         "sql": "SELECT v||':'||n::text FROM ds_r2_opclass_hash.t",
+         "expect": "probe:7"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA ds_r2_opclass_hash CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_hash'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-wrong-method",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "ds_r2_opclass_wrong_method"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA ds_r2_opclass_wrong_method CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_wrong_method'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX probe ON ds_r2_opclass_wrong_method.t USING gin(v pg_catalog.text_pattern_ops)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "require owned fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_wrong_method'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA ds_r2_opclass_wrong_method",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed a persistent table and data",
+         "sql": "CREATE TABLE ds_r2_opclass_wrong_method.t(v text, n integer); INSERT INTO ds_r2_opclass_wrong_method.t VALUES('probe', 7)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "metadata": {
+             "reason_code": "index_opclass_absent"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "opclass_schema",
+         "opcnamespace",
+         "opcmethod"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('ds_r2_opclass_wrong_method.probe')",
+         "expect": "0"
+       },
+       {
+         "assert": "original row unchanged",
+         "sql": "SELECT v||':'||n::text FROM ds_r2_opclass_wrong_method.t",
+         "expect": "probe:7"
+       }
+     ],
+     "execute": [
+       {
+         "name": "native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX probe ON ds_r2_opclass_wrong_method.t USING gin(v pg_catalog.text_pattern_ops)",
+         "expect_rc": 3,
+         "via": "stdin",
+         "stderr_contains": [
+           "ERROR:  42704:"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native refusal left no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('ds_r2_opclass_wrong_method.probe')",
+         "expect": "0"
+       },
+       {
+         "assert": "original row unchanged",
+         "sql": "SELECT v||':'||n::text FROM ds_r2_opclass_wrong_method.t",
+         "expect": "probe:7"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA ds_r2_opclass_wrong_method CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_wrong_method'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-quoted-absent",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "ds_r2_opclass_quoted_absent"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA ds_r2_opclass_quoted_absent CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_quoted_absent'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX probe ON ds_r2_opclass_quoted_absent.t(v \"pg_catalog\".\"TEXT_PATTERN_OPS\")",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "require owned fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_quoted_absent'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA ds_r2_opclass_quoted_absent",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed a persistent table and data",
+         "sql": "CREATE TABLE ds_r2_opclass_quoted_absent.t(v text, n integer); INSERT INTO ds_r2_opclass_quoted_absent.t VALUES('probe', 7)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "metadata": {
+             "reason_code": "index_opclass_absent"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "opclass_schema",
+         "opcnamespace",
+         "opcmethod"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('ds_r2_opclass_quoted_absent.probe')",
+         "expect": "0"
+       },
+       {
+         "assert": "original row unchanged",
+         "sql": "SELECT v||':'||n::text FROM ds_r2_opclass_quoted_absent.t",
+         "expect": "probe:7"
+       }
+     ],
+     "execute": [
+       {
+         "name": "native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX probe ON ds_r2_opclass_quoted_absent.t(v \"pg_catalog\".\"TEXT_PATTERN_OPS\")",
+         "expect_rc": 3,
+         "via": "stdin",
+         "stderr_contains": [
+           "ERROR:  42704:"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native refusal left no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('ds_r2_opclass_quoted_absent.probe')",
+         "expect": "0"
+       },
+       {
+         "assert": "original row unchanged",
+         "sql": "SELECT v||':'||n::text FROM ds_r2_opclass_quoted_absent.t",
+         "expect": "probe:7"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA ds_r2_opclass_quoted_absent CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_quoted_absent'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-existing-index-guard",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "ds_r2_opclass_existing_index_guard"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA ds_r2_opclass_existing_index_guard CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_existing_index_guard'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX IF NOT EXISTS probe ON ds_r2_opclass_existing_index_guard.t(v pg_catalog.ds_r2_nonexistent_text_ops)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "require owned fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_existing_index_guard'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA ds_r2_opclass_existing_index_guard",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed a persistent table and data",
+         "sql": "CREATE TABLE ds_r2_opclass_existing_index_guard.t(v text, n integer); INSERT INTO ds_r2_opclass_existing_index_guard.t VALUES('probe', 7)",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed the index used by IF NOT EXISTS",
+         "sql": "CREATE INDEX probe ON ds_r2_opclass_existing_index_guard.t(v pg_catalog.text_pattern_ops)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_index.opclass.valid",
+           "metadata": {
+             "reason_code": "index_opclass_absent"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "opclass_schema",
+         "opcnamespace",
+         "opcmethod"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "exact installed operator class",
+         "sql": "SELECT m.amname::text||'|'||n.nspname::text||'|'||o.opcname::text FROM pg_catalog.pg_index i JOIN pg_catalog.pg_opclass o ON o.oid=i.indclass[0] JOIN pg_catalog.pg_am m ON m.oid=o.opcmethod JOIN pg_catalog.pg_namespace n ON n.oid=o.opcnamespace WHERE i.indexrelid='ds_r2_opclass_existing_index_guard.probe'::regclass",
+         "expect": "btree|pg_catalog|text_pattern_ops"
+       },
+       {
+         "assert": "original row unchanged",
+         "sql": "SELECT v||':'||n::text FROM ds_r2_opclass_existing_index_guard.t",
+         "expect": "probe:7"
+       }
+     ],
+     "execute": [
+       {
+         "name": "native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX IF NOT EXISTS probe ON ds_r2_opclass_existing_index_guard.t(v pg_catalog.ds_r2_nonexistent_text_ops)",
+         "expect_rc": 3,
+         "via": "stdin",
+         "stderr_contains": [
+           "ERROR:  42704:"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "exact installed operator class",
+         "sql": "SELECT m.amname::text||'|'||n.nspname::text||'|'||o.opcname::text FROM pg_catalog.pg_index i JOIN pg_catalog.pg_opclass o ON o.oid=i.indclass[0] JOIN pg_catalog.pg_am m ON m.oid=o.opcmethod JOIN pg_catalog.pg_namespace n ON n.oid=o.opcnamespace WHERE i.indexrelid='ds_r2_opclass_existing_index_guard.probe'::regclass",
+         "expect": "btree|pg_catalog|text_pattern_ops"
+       },
+       {
+         "assert": "original row unchanged",
+         "sql": "SELECT v||':'||n::text FROM ds_r2_opclass_existing_index_guard.t",
+         "expect": "probe:7"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA ds_r2_opclass_existing_index_guard CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_existing_index_guard'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-index-opclass-type-boundary",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-index-opclass",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "ds_r2_opclass_type_boundary"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA ds_r2_opclass_type_boundary CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_type_boundary'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE INDEX probe ON ds_r2_opclass_type_boundary.t(n pg_catalog.text_pattern_ops)",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "require owned fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_type_boundary'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA ds_r2_opclass_type_boundary",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed a persistent table and data",
+         "sql": "CREATE TABLE ds_r2_opclass_type_boundary.t(v text, n integer); INSERT INTO ds_r2_opclass_type_boundary.t VALUES('probe', 7)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "pass",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGIndexOpclass",
+         "opclass_schema",
+         "opcnamespace",
+         "opcmethod"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('ds_r2_opclass_type_boundary.probe')",
+         "expect": "0"
+       },
+       {
+         "assert": "original row unchanged",
+         "sql": "SELECT v||':'||n::text FROM ds_r2_opclass_type_boundary.t",
+         "expect": "probe:7"
+       }
+     ],
+     "execute": [
+       {
+         "name": "native CREATE INDEX",
+         "sql": "\\set VERBOSITY verbose\nCREATE INDEX probe ON ds_r2_opclass_type_boundary.t(n pg_catalog.text_pattern_ops)",
+         "expect_rc": 3,
+         "via": "stdin",
+         "stderr_contains": [
+           "ERROR:  42804:"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native refusal left no index",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_index WHERE indexrelid=pg_catalog.to_regclass('ds_r2_opclass_type_boundary.probe')",
+         "expect": "0"
+       },
+       {
+         "assert": "original row unchanged",
+         "sql": "SELECT v||':'||n::text FROM ds_r2_opclass_type_boundary.t",
+         "expect": "probe:7"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA ds_r2_opclass_type_boundary CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='ds_r2_opclass_type_boundary'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
    {
      "id": "pg-operator-family-change-operator-family-rename-clear",
      "anchor": "postgres17",
@@ -19073,6 +19979,13 @@
   }
  ],
  "required_case_ids": [
+  "T39.cli.pg-index-opclass-offline",
+  "T39.meta.pg-index-opclass-btree",
+  "T39.meta.pg-index-opclass-hash",
+  "T39.meta.pg-index-opclass-wrong-method",
+  "T39.meta.pg-index-opclass-quoted-absent",
+  "T39.meta.pg-index-opclass-existing-index-guard",
+  "T39.meta.pg-index-opclass-type-boundary",
   "T39.cli.operator-family-change-offline",
   "T39.meta.pg-operator-family-change-operator-family-rename-clear",
   "T39.meta.pg-operator-family-change-operator-family-rename-same",

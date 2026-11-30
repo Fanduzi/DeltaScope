@@ -865,6 +865,7 @@ func Register(registry *rule.Registry, cfg policy.Policy) error {
 		{ruleID: ruleIDPGCreateViewCheckOptionNotice, construct: newCreateViewCheckOptionNoticeRule},
 		{ruleID: ruleIDPGAlterViewRenameNotice, construct: newAlterViewRenameNoticeRule},
 		{ruleID: ruleIDPGIndexIncludeValid, construct: newPGIndexIncludeRule},
+		{ruleID: ruleIDPGIndexOpclassValid, construct: newPGIndexOpclassRule},
 		{ruleID: ruleIDPGIndexDestinationValid, construct: newPGIndexDestinationRule},
 		{ruleID: ruleIDPGIndexOptionsValid, construct: newPGIndexOptionsRule},
 		{ruleID: ruleIDPGIndexAttachmentValid, construct: newPGIndexAttachmentRule},

@@ -64,6 +64,8 @@ func (p *Provider) ResolveObject(ctx context.Context, dialect spec.Dialect, req 
 			return p.resolveOperatorFamily(ctx, req)
 		case "pg_index_include":
 			return p.resolveIndexInclude(ctx, req)
+		case "pg_index_opclass":
+			return p.resolveIndexOpclass(ctx, req)
 		case "pg_publication_change":
 			return p.resolvePublicationChange(ctx, req)
 		case "pg_subscription_change":

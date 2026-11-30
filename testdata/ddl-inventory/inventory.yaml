@@ -9337,15 +9337,15 @@ rows:
             evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-index.include-nulls-distinct.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T39.json#index-include-offline, file:testdata/ddl-golden/T39.json#pg-index-include-nonunique-nulls-not-distinct, file:testdata/ddl-golden/T39.json#pg-index-include-unique-nulls-not-distinct, file:testdata/ddl-golden/T39.json#pg-index-include-repeated-include, file:testdata/ddl-golden/T39.json#pg-index-include-include-repeats-key, file:testdata/ddl-golden/T39.json#pg-index-include-missing-included-column, file:testdata/ddl-golden/T39.json#pg-index-include-system-include, file:testdata/ddl-golden/T39.json#pg-index-include-hash-include, file:testdata/ddl-golden/T39.json#pg-index-include-gin-include, file:testdata/ddl-golden/T39.json#pg-index-include-expression-include, file:testdata/ddl-golden/T39.json#pg-index-include-unique-partition-without-partition-key, file:testdata/sql-corpus/postgresql/ddl/findings/index_include_missing_column.expected.yaml#ddl.pg.create_index.include.valid]
       - subaction_id: opclass/parameters
         parser_status: recognized
-        audit_status: audited
+        audit_status: mixed
         applicability:
           - anchor: postgresql17
             version_range: "17"
             official_presence: documented
             product_scope: registered
             parser_status: recognized
-            audit_status: audited
-            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-index.opclass-parameters.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T39.json#create-index-opclass-parameters]
+            audit_status: mixed
+            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-index.opclass-parameters.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T39.json#create-index-opclass-parameters, file:testdata/ddl-golden/T39.json#pg-index-opclass-offline, file:testdata/ddl-golden/T39.json#pg-index-opclass-btree, file:testdata/ddl-golden/T39.json#pg-index-opclass-hash, file:testdata/ddl-golden/T39.json#pg-index-opclass-wrong-method, file:testdata/ddl-golden/T39.json#pg-index-opclass-quoted-absent, file:testdata/ddl-golden/T39.json#pg-index-opclass-existing-index-guard, file:testdata/ddl-golden/T39.json#pg-index-opclass-type-boundary, file:testdata/sql-corpus/postgresql/ddl/findings/index_opclass_wrong_method.expected.yaml#ddl.pg.create_index.opclass.valid]
       - subaction_id: WITH/TABLESPACE
         parser_status: recognized
         audit_status: audited
