@@ -5,7 +5,7 @@
  "policy_profile": "pg-acceptance",
  "description": "CREATE TABLE core-semantics acceptance on postgresql17 (#119): column/constraint/identity/partition/temporary/LIKE/AS shapes execute natively; every inventory shape pins its audit answer.",
  "policy": {
-  "profiles": {"pg-create-columns": {"enable": {"ddl.pg.create_table.columns.valid": {"level": "blocker"}}}, "pg-create-inherits": {"enable": {"ddl.pg.create_table.inherits.valid": {"level": "blocker"}}}, "pg-create-fk": {"enable": {"ddl.pg.create_table.foreign_key.valid": {"level": "blocker"}}}, "pg-create-expression": {"enable": {"ddl.pg.create_table.expression.valid": {"level": "blocker"}}}, "pg-create-keys": {"enable": {"ddl.pg.create_table.keys.valid": {"level": "blocker"}}}, "pg-create-storage": {"enable": {"ddl.pg.create_table.storage.valid": {"level": "blocker"}}}, "pg-create-typed": {"enable": {"ddl.pg.create_table.of.valid": {"level": "blocker"}}}, "pg-create-commit": {"enable": {"ddl.pg.create_table.on_commit.valid": {"level": "blocker"}}}, "pg-create-like": {"enable": {"ddl.pg.create_table.like.target.valid": {"level": "blocker"}}}, "pg-generation-declaration": {"enable": {"ddl.pg.column.generation.declaration.valid": {"level": "blocker"}, "ddl.pg.column.identity.cycle.warn": {"level": "warning"}}}},
+  "profiles": {"pg-create-default-partition": {"enable": {"ddl.pg.create_table.default_partition.valid": {"level": "blocker"}}}, "pg-create-columns": {"enable": {"ddl.pg.create_table.columns.valid": {"level": "blocker"}}}, "pg-create-inherits": {"enable": {"ddl.pg.create_table.inherits.valid": {"level": "blocker"}}}, "pg-create-fk": {"enable": {"ddl.pg.create_table.foreign_key.valid": {"level": "blocker"}}}, "pg-create-expression": {"enable": {"ddl.pg.create_table.expression.valid": {"level": "blocker"}}}, "pg-create-keys": {"enable": {"ddl.pg.create_table.keys.valid": {"level": "blocker"}}}, "pg-create-storage": {"enable": {"ddl.pg.create_table.storage.valid": {"level": "blocker"}}}, "pg-create-typed": {"enable": {"ddl.pg.create_table.of.valid": {"level": "blocker"}}}, "pg-create-commit": {"enable": {"ddl.pg.create_table.on_commit.valid": {"level": "blocker"}}}, "pg-create-like": {"enable": {"ddl.pg.create_table.like.target.valid": {"level": "blocker"}}}, "pg-generation-declaration": {"enable": {"ddl.pg.column.generation.declaration.valid": {"level": "blocker"}, "ddl.pg.column.identity.cycle.warn": {"level": "warning"}}}},
   "enable": {
    "ddl.alter.add_column.exists.forbid": {
     "enabled": true
@@ -1763,6 +1763,52 @@
   }
  },
  "cli_cases": [
+   {
+     "id": "pg-default-partition-offline",
+     "dialect": "postgresql",
+     "policy": "pg-create-default-partition",
+     "sql": "CREATE TABLE app.probe PARTITION OF app.parent DEFAULT",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "review",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "unverified",
+       "statement_coverage": [
+         "unverified"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "rule_summary_applicable": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 1,
+       "evidence_gap_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.default_partition.valid",
+           "reason_code": "unproven_pg_default_partition",
+           "required_facts": [
+             "instance.version"
+           ]
+         }
+       ],
+       "serialized_not_contains": [
+         "PGCreateDefaultPartition",
+         "partdefid",
+         "inhdetachpending",
+         "private_existing_default"
+       ]
+     }
+   },
    {
      "id": "create-columns-offline",
      "dialect": "postgresql",
@@ -4268,6 +4314,1124 @@
   }
  ],
  "metadata_cases": [
+   {
+     "id": "pg-default-partition-range",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-default-partition",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2def_range"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2def_range CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_range'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE TABLE r2def_range.probe PARTITION OF r2def_range.parent DEFAULT",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "require owned fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_range'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2def_range",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed catalog witnesses",
+         "sql": "CREATE TABLE r2def_range.parent(id int) PARTITION BY RANGE(id); CREATE TABLE r2def_range.regular PARTITION OF r2def_range.parent FOR VALUES FROM (0) TO (9)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "review",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "unverified",
+       "statement_coverage": [
+         "unverified"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "rule_summary_applicable": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 1,
+       "evidence_gap_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.default_partition.valid",
+           "reason_code": "unproven_pg_default_partition",
+           "required_facts": [
+             "create_table.partition_inherited_definition"
+           ]
+         }
+       ],
+       "serialized_not_contains": [
+         "PGCreateDefaultPartition",
+         "partdefid",
+         "inhdetachpending",
+         "private_existing_default"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create or replace the target",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2def_range.probe')",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native partition DDL",
+         "sql": "\\set VERBOSITY verbose\nCREATE TABLE r2def_range.probe PARTITION OF r2def_range.parent DEFAULT",
+         "via": "stdin",
+         "expect_rc": 0
+       }
+     ],
+     "structure": [
+       {
+         "assert": "destination is the parent's exact default partition",
+         "sql": "SELECT partdefid=to_regclass('r2def_range.probe') FROM pg_catalog.pg_partitioned_table WHERE partrelid=to_regclass('r2def_range.parent')",
+         "expect": "t"
+       },
+       {
+         "assert": "destination inherited the parent's actual column",
+         "sql": "SELECT attname FROM pg_catalog.pg_attribute WHERE attrelid=to_regclass('r2def_range.probe') AND attnum>0 AND NOT attisdropped",
+         "expect": "id"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2def_range CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_range'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-default-partition-list",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-default-partition",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2def_list"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2def_list CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_list'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE TABLE r2def_list.probe PARTITION OF r2def_list.\"Parent\" DEFAULT",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "require owned fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_list'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2def_list",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed catalog witnesses",
+         "sql": "CREATE TABLE r2def_list.\"Parent\"(id int) PARTITION BY LIST(id)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "review",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "unverified",
+       "statement_coverage": [
+         "unverified"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "rule_summary_applicable": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 1,
+       "evidence_gap_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.default_partition.valid",
+           "reason_code": "unproven_pg_default_partition",
+           "required_facts": [
+             "create_table.partition_inherited_definition"
+           ]
+         }
+       ],
+       "serialized_not_contains": [
+         "PGCreateDefaultPartition",
+         "partdefid",
+         "inhdetachpending",
+         "private_existing_default"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create or replace the target",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2def_list.probe')",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native partition DDL",
+         "sql": "\\set VERBOSITY verbose\nCREATE TABLE r2def_list.probe PARTITION OF r2def_list.\"Parent\" DEFAULT",
+         "via": "stdin",
+         "expect_rc": 0
+       }
+     ],
+     "structure": [
+       {
+         "assert": "destination is the parent's exact default partition",
+         "sql": "SELECT partdefid=to_regclass('r2def_list.probe') FROM pg_catalog.pg_partitioned_table WHERE partrelid=to_regclass('r2def_list.\"Parent\"')",
+         "expect": "t"
+       },
+       {
+         "assert": "destination inherited the parent's actual column",
+         "sql": "SELECT attname FROM pg_catalog.pg_attribute WHERE attrelid=to_regclass('r2def_list.probe') AND attnum>0 AND NOT attisdropped",
+         "expect": "id"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2def_list CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_list'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-default-partition-occupied",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-default-partition",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2def_occupied"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2def_occupied CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_occupied'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE TABLE r2def_occupied.probe PARTITION OF r2def_occupied.parent DEFAULT",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "require owned fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_occupied'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2def_occupied",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed catalog witnesses",
+         "sql": "CREATE TABLE r2def_occupied.parent(id int) PARTITION BY RANGE(id); CREATE TABLE r2def_occupied.private_existing_default PARTITION OF r2def_occupied.parent DEFAULT",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "rule_summary_applicable": 1,
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.default_partition.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.default_partition.valid",
+           "metadata": {
+             "reason_code": "default_partition_occupied"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGCreateDefaultPartition",
+         "partdefid",
+         "inhdetachpending",
+         "private_existing_default"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create or replace the target",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2def_occupied.probe')",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native partition DDL",
+         "sql": "\\set VERBOSITY verbose\nCREATE TABLE r2def_occupied.probe PARTITION OF r2def_occupied.parent DEFAULT",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  42P17:"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native rejection left the target absent",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2def_occupied.probe')",
+         "expect": "0"
+       },
+       {
+         "assert": "previous default is unchanged",
+         "sql": "SELECT partdefid=to_regclass('r2def_occupied.private_existing_default') FROM pg_catalog.pg_partitioned_table WHERE partrelid=to_regclass('r2def_occupied.parent')",
+         "expect": "t"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2def_occupied CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_occupied'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-default-partition-hash",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-default-partition",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2def_hash"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2def_hash CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_hash'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE TABLE r2def_hash.probe PARTITION OF r2def_hash.parent DEFAULT",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "require owned fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_hash'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2def_hash",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed catalog witnesses",
+         "sql": "CREATE TABLE r2def_hash.parent(id int) PARTITION BY HASH(id)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "rule_summary_applicable": 1,
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.default_partition.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.default_partition.valid",
+           "metadata": {
+             "reason_code": "default_partition_hash_parent"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGCreateDefaultPartition",
+         "partdefid",
+         "inhdetachpending",
+         "private_existing_default"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create or replace the target",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2def_hash.probe')",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native partition DDL",
+         "sql": "\\set VERBOSITY verbose\nCREATE TABLE r2def_hash.probe PARTITION OF r2def_hash.parent DEFAULT",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  42P16:"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native rejection left the target absent",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2def_hash.probe')",
+         "expect": "0"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2def_hash CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_hash'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-default-partition-ordinary-parent",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-default-partition",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2def_ordinary_parent"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2def_ordinary_parent CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_ordinary_parent'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE TABLE r2def_ordinary_parent.probe PARTITION OF r2def_ordinary_parent.parent DEFAULT",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "require owned fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_ordinary_parent'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2def_ordinary_parent",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed catalog witnesses",
+         "sql": "CREATE TABLE r2def_ordinary_parent.parent(id int)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "rule_summary_applicable": 1,
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.default_partition.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.default_partition.valid",
+           "metadata": {
+             "reason_code": "default_partition_parent_not_partitioned"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGCreateDefaultPartition",
+         "partdefid",
+         "inhdetachpending",
+         "private_existing_default"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create or replace the target",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2def_ordinary_parent.probe')",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native partition DDL",
+         "sql": "\\set VERBOSITY verbose\nCREATE TABLE r2def_ordinary_parent.probe PARTITION OF r2def_ordinary_parent.parent DEFAULT",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  42P17:"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native rejection left the target absent",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2def_ordinary_parent.probe')",
+         "expect": "0"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2def_ordinary_parent CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_ordinary_parent'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-default-partition-missing-parent",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-default-partition",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2def_missing_parent"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2def_missing_parent CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_missing_parent'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE TABLE r2def_missing_parent.probe PARTITION OF r2def_missing_parent.parent DEFAULT",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "require owned fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_missing_parent'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2def_missing_parent",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "reject",
+       "statements": 1,
+       "findings": 1,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "rule_summary_applicable": 1,
+       "finding_entries": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.default_partition.valid",
+           "level": "blocker"
+         }
+       ],
+       "finding_metadata": [
+         {
+           "index": 0,
+           "rule_id": "ddl.pg.create_table.default_partition.valid",
+           "metadata": {
+             "reason_code": "default_partition_parent_absent"
+           }
+         }
+       ],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGCreateDefaultPartition",
+         "partdefid",
+         "inhdetachpending",
+         "private_existing_default"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create or replace the target",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2def_missing_parent.probe')",
+         "expect": "0"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native partition DDL",
+         "sql": "\\set VERBOSITY verbose\nCREATE TABLE r2def_missing_parent.probe PARTITION OF r2def_missing_parent.parent DEFAULT",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  42P01:"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native rejection left the target absent",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2def_missing_parent.probe')",
+         "expect": "0"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2def_missing_parent CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_missing_parent'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-default-partition-guard",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-default-partition",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2def_guard"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2def_guard CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_guard'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE TABLE IF NOT EXISTS r2def_guard.probe PARTITION OF r2def_guard.parent DEFAULT",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "require owned fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_guard'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2def_guard",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed catalog witnesses",
+         "sql": "CREATE TABLE r2def_guard.probe(id int)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "pass",
+       "statements": 1,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "complete",
+       "statement_coverage": [
+         "complete"
+       ],
+       "statement_indices": [
+         0
+       ],
+       "rule_summary_loaded": 1,
+       "rule_summary_applicable": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 0,
+       "evidence_gap_entries": [],
+       "serialized_not_contains": [
+         "PGCreateDefaultPartition",
+         "partdefid",
+         "inhdetachpending",
+         "private_existing_default"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create or replace the target",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2def_guard.probe')",
+         "expect": "1"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native partition DDL",
+         "sql": "\\set VERBOSITY verbose\nCREATE TABLE IF NOT EXISTS r2def_guard.probe PARTITION OF r2def_guard.parent DEFAULT",
+         "via": "stdin",
+         "expect_rc": 0,
+         "stderr_contains": [
+           "NOTICE:  42P07:"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "existing relation was not turned into a partition",
+         "sql": "SELECT relispartition FROM pg_catalog.pg_class WHERE oid=to_regclass('r2def_guard.probe')",
+         "expect": "f"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2def_guard CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_guard'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
+   {
+     "id": "pg-default-partition-stale",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-default-partition",
+     "connect": {
+       "host": "127.0.0.1",
+       "port": 25432,
+       "user": "postgres",
+       "database": "postgres",
+       "schema": "r2def_stale"
+     },
+     "fixture": {
+       "cleanup": [
+         {
+           "name": "remove owned schema",
+           "fixture_key": "schema",
+           "sql": "DROP SCHEMA r2def_stale CASCADE",
+           "verify": {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_stale'",
+             "expect": "0"
+           }
+         }
+       ]
+     },
+     "sql": "CREATE TABLE r2def_stale.earlier(id int);\nCREATE TABLE r2def_stale.probe PARTITION OF r2def_stale.parent DEFAULT",
+     "args": [
+       "--fail-on",
+       "none"
+     ],
+     "setup": [
+       {
+         "name": "require owned fixture schema absent",
+         "fixture_key": "schema",
+         "requires_absence": true,
+         "sql": "SELECT 1",
+         "expect_rc": 0,
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_stale'",
+             "expect": "0"
+           }
+         ]
+       },
+       {
+         "name": "claim fixture schema",
+         "fixture_key": "schema",
+         "creates_fixture": true,
+         "sql": "CREATE SCHEMA r2def_stale",
+         "expect_rc": 0
+       },
+       {
+         "name": "seed catalog witnesses",
+         "sql": "CREATE TABLE r2def_stale.parent(id int) PARTITION BY HASH(id)",
+         "expect_rc": 0
+       }
+     ],
+     "expect": {
+       "exit": 0,
+       "verdict": "review",
+       "statements": 2,
+       "findings": 0,
+       "diagnostics": 0,
+       "unsupported": 0,
+       "coverage": "unverified",
+       "statement_coverage": [
+         "complete",
+         "unverified"
+       ],
+       "statement_indices": [
+         0,
+         1
+       ],
+       "rule_summary_loaded": 1,
+       "rule_summary_applicable": 1,
+       "finding_entries": [],
+       "finding_metadata": [],
+       "evidence_gaps": 1,
+       "evidence_gap_entries": [
+         {
+           "index": 1,
+           "rule_id": "ddl.pg.create_table.default_partition.valid",
+           "reason_code": "unproven_pg_default_partition",
+           "required_facts": [
+             "create_table.partition_catalog"
+           ]
+         }
+       ],
+       "serialized_not_contains": [
+         "PGCreateDefaultPartition",
+         "partdefid",
+         "inhdetachpending",
+         "private_existing_default"
+       ]
+     },
+     "post_verify": [
+       {
+         "assert": "audit did not create or replace the target",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2def_stale.probe')",
+         "expect": "0"
+       },
+       {
+         "assert": "audit did not apply the earlier DDL",
+         "sql": "SELECT to_regclass('r2def_stale.earlier') IS NULL",
+         "expect": "t"
+       }
+     ],
+     "execute": [
+       {
+         "name": "execute native partition DDL",
+         "sql": "\\set VERBOSITY verbose\nCREATE TABLE r2def_stale.earlier(id int);\nCREATE TABLE r2def_stale.probe PARTITION OF r2def_stale.parent DEFAULT",
+         "via": "stdin",
+         "expect_rc": 3,
+         "stderr_contains": [
+           "ERROR:  42P16:"
+         ]
+       }
+     ],
+     "structure": [
+       {
+         "assert": "native rejection left the target absent",
+         "sql": "SELECT count(*) FROM pg_catalog.pg_class WHERE oid=to_regclass('r2def_stale.probe')",
+         "expect": "0"
+       }
+     ],
+     "teardown": [
+       {
+         "name": "remove owned schema",
+         "fixture_key": "schema",
+         "sql": "DROP SCHEMA r2def_stale CASCADE",
+         "verify": [
+           {
+             "assert": "fixture schema absent",
+             "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='r2def_stale'",
+             "expect": "0"
+           }
+         ],
+         "drops_fixture": true,
+         "expect_rc": 0
+       }
+     ]
+   },
    {
      "id": "pg-create-columns-named-options",
      "anchor": "postgres17",
@@ -27801,6 +28965,15 @@
   }
  ],
  "required_case_ids": [
+  "T36.cli.pg-default-partition-offline",
+  "T36.meta.pg-default-partition-range",
+  "T36.meta.pg-default-partition-list",
+  "T36.meta.pg-default-partition-occupied",
+  "T36.meta.pg-default-partition-hash",
+  "T36.meta.pg-default-partition-ordinary-parent",
+  "T36.meta.pg-default-partition-missing-parent",
+  "T36.meta.pg-default-partition-guard",
+  "T36.meta.pg-default-partition-stale",
   "T36.cli.create-columns-offline",
   "T36.meta.pg-create-columns-named-options",
   "T36.meta.pg-create-columns-duplicate-exact-column",

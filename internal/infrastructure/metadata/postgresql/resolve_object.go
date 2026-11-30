@@ -86,6 +86,8 @@ func (p *Provider) ResolveObject(ctx context.Context, dialect spec.Dialect, req 
 			return p.resolveCreateDestination(ctx, req)
 		case "pg_create_like", "pg_create_inheritance":
 			return p.resolveCreateSources(ctx, req)
+		case "pg_create_default_partition":
+			return p.resolveCreateDefaultPartition(ctx, req)
 		case "drop_view_set":
 			return p.resolveDropViewSet(ctx, req)
 		case "drop_view_target", "alter_view_options":

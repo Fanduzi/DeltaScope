@@ -145,6 +145,7 @@ Normalized statement specifications used as the stable input for rule evaluation
 - `PGOperatorFamilyTarget` binds the exact PostgreSQL operator family namespace, name and access method.
 - `PGCreateColumns` captures direct column-name refusals and ordered qualified type targets.
 - `PGCreateInheritance` retains exact parents in declaration order. `PGCreateSources` also binds private inheritance kind and partition facts.
+- `PGCreateDefaultPartition` binds the qualified `create_default_partition` destination and single parent under the dedicated operation. `PGCreateDefaultPartitionState` carries private catalog premises — destination guard, parent kind/persistence, strategy and default slot — never a synthesized inherited definition.
 - `PGCreateForeignKeys` preserves inline and table-level foreign-key declarations. `PGCreateForeignKeyReference` binds each exact remote directory and candidate key set.
 - `PGCreateExpressionRefusal` binds a bounded expression AST refusal to the specific table destination and guard.
 - `PGCreateKeys` preserves each direct primary and unique declaration. `PGCreateDestinationState` supplies exact schema and occupancy facts for key and ON COMMIT rules.

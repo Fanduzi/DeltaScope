@@ -1143,6 +1143,7 @@ These rules guard PostgreSQL view lifecycle operations beyond the base `CREATE V
 | `ddl.pg.alter_view.options.valid` | Checks ordinary PostgreSQL 17 ALTER VIEW SET/RESET targets and declarations. CHECK OPTION updatability requires separate evidence. | blocker | Yes |
 | `ddl.pg.create_table.columns.valid` | Checks duplicate and system column names, and bounded qualified type targets in PostgreSQL 17 CREATE TABLE. | blocker | Yes |
 | `ddl.pg.create_table.inherits.valid` | Checks qualified PostgreSQL 17 INHERITS parents, repeated parent names and relation eligibility. | blocker | Yes |
+| `ddl.pg.create_table.default_partition.valid` | Checks proved PostgreSQL 17 catalog refusals for bare, qualified DEFAULT partitions. | blocker | Yes |
 | `ddl.pg.create_table.foreign_key.valid` | Checks PostgreSQL 17 CREATE TABLE foreign-key references, member names, referenced key eligibility and ON DELETE SET membership. | blocker | Yes |
 | `ddl.pg.create_table.expression.valid` | Checks bounded PostgreSQL 17 CREATE TABLE default, CHECK and generated expression refusals. | blocker | Yes |
 | `ddl.pg.create_table.keys.valid` | Checks PostgreSQL 17 direct primary and unique key declarations, including exact members and creation guards. | blocker | Yes |

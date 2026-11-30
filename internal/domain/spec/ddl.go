@@ -22,6 +22,7 @@ type DDL struct {
 	PGCreateEnum               *PGCreateEnum               `json:"-"`
 	PGCreateColumns            *PGCreateColumns            `json:"-"`
 	PGCreateInheritance        *PGCreateInheritance        `json:"-"`
+	PGCreateDefaultPartition   *PGCreateDefaultPartition   `json:"-"`
 	PGCreateForeignKeys        *PGCreateForeignKeys        `json:"-"`
 	PGCreateExpression         *PGCreateExpressionRefusal  `json:"-"`
 	PGCreateKeys               *PGCreateKeys               `json:"-"`
@@ -299,6 +300,10 @@ const (
 	DDLOperationCreateIndex   DDLOperation = "create_index"
 	DDLOperationDropView      DDLOperation = "drop_view"
 	DDLOperationTruncateTable DDLOperation = "truncate_table"
+	// DDLOperationCreateDefaultPartition is the PostgreSQL `CREATE TABLE ...
+	// PARTITION OF ... DEFAULT` statement. PostgreSQL-only; it never
+	// enters the ordered-state CREATE TABLE path.
+	DDLOperationCreateDefaultPartition DDLOperation = "create_default_partition"
 	// DDLOperationSplitRegion is the standalone TiDB `SPLIT [REGION FOR]
 	// [PARTITION] TABLE ... [INDEX ...] [PARTITION (...)] BETWEEN|BY`
 	// statement. TiDB-only syntax; MySQL keeps a vendor boundary

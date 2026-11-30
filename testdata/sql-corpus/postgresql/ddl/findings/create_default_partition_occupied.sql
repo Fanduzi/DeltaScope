@@ -1,0 +1,1 @@
+CREATE TABLE app.dst PARTITION OF app.parent DEFAULT;

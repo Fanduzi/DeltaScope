@@ -1,0 +1,15 @@
+name: create_default_partition_occupied
+dialect: postgresql
+category: ddl
+metadata:
+  instance: {version: PostgreSQL 17.7}
+  pg_default_partitions:
+    - {schema: app, name: dst, parent_schema: app, parent_name: parent, schema_exists: true, parent_kind: p, parent_persistence: p, strategy: r, default_slot: occupied}
+expect:
+  parse_ok: true
+  operation: create_default_partition
+  statements: {count: 1}
+  unsupported: {count: 0}
+  findings:
+    include: [ddl.pg.create_table.default_partition.valid]
+    exclude: [ddl.table.primary_key.require, ddl.table.comment.require]

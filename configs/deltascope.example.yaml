@@ -2621,6 +2621,9 @@ rules:
   ddl.pg.create_table.inherits.valid:
     enabled: true
     level: blocker
+  ddl.pg.create_table.default_partition.valid:
+    enabled: true
+    level: blocker
   ddl.pg.create_table.foreign_key.valid:
     enabled: true
     level: blocker

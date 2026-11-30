@@ -293,6 +293,8 @@ func descriptionForRule(ruleID string, policy domainpolicy.RulePolicy) string {
 		return "Checks direct PostgreSQL 17 CREATE TABLE column declarations and exact qualified type existence and eligibility."
 	case "ddl.pg.create_table.inherits.valid":
 		return "Checks PostgreSQL 17 CREATE TABLE INHERITS exact parent identities, order and relation kind."
+	case "ddl.pg.create_table.default_partition.valid":
+		return "Checks PostgreSQL 17 qualified CREATE TABLE PARTITION OF DEFAULT catalog prerequisites."
 	case "ddl.pg.create_table.foreign_key.valid":
 		return "Checks direct PostgreSQL 17 CREATE TABLE foreign key targets, member names and candidate referenced keys."
 	case "ddl.pg.create_table.expression.valid":
@@ -720,7 +722,7 @@ func metadataKindsForRule(ruleID string) ([]MetadataKind, bool) {
 	switch ruleID {
 	case "ddl.pg.create_view.options.valid":
 		return []MetadataKind{MetadataKindInstance}, true
-	case "ddl.pg.alter.constraint_columns.valid", "ddl.pg.create_view.output.valid", "ddl.pg.create_table.like.target.valid", "ddl.pg.create_table.on_commit.valid", "ddl.pg.create_table.columns.valid", "ddl.pg.create_table.inherits.valid", "ddl.pg.create_table.foreign_key.valid", "ddl.pg.create_table.expression.valid", "ddl.pg.create_table.keys.valid", "ddl.pg.create_table.storage.valid", "ddl.pg.create_table.of.valid",
+	case "ddl.pg.alter.constraint_columns.valid", "ddl.pg.create_view.output.valid", "ddl.pg.create_table.like.target.valid", "ddl.pg.create_table.on_commit.valid", "ddl.pg.create_table.columns.valid", "ddl.pg.create_table.inherits.valid", "ddl.pg.create_table.default_partition.valid", "ddl.pg.create_table.foreign_key.valid", "ddl.pg.create_table.expression.valid", "ddl.pg.create_table.keys.valid", "ddl.pg.create_table.storage.valid", "ddl.pg.create_table.of.valid",
 		"ddl.pg.refresh_materialized_view.target.valid", "ddl.pg.drop_view.target.valid", "ddl.pg.alter_view.namespace.valid",
 		"ddl.pg.alter_view.owner.valid", "ddl.pg.alter_view.options.valid", "ddl.pg.alter_view.column_default.valid",
 		"ddl.pg.alter_materialized_view.options.valid", "ddl.pg.alter_materialized_view.extension.valid",
