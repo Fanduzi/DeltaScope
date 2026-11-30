@@ -3829,7 +3829,9 @@
               "audit_status": "mixed",
               "evidence": [
                 "file:docs/decisions/2026-11-21-mysql-routine-targets.md#parameters",
-                "file:testdata/ddl-golden/T27.json#mysql-params-modeled"
+                "file:internal/infrastructure/parser/tidb/mysql_routine_parameter_test.go#TestMySQLRoutineParameterModeling",
+                "file:testdata/ddl-golden/T27.json#mysql-params-modeled",
+                "file:testdata/ddl-golden/T28.json#mysql-shadowing"
               ]
             },
             {
@@ -3841,7 +3843,9 @@
               "audit_status": "mixed",
               "evidence": [
                 "file:docs/decisions/2026-11-21-mysql-routine-targets.md#parameters",
-                "file:testdata/ddl-golden/T27.json#mysql-params-modeled"
+                "file:internal/infrastructure/parser/tidb/mysql_routine_parameter_test.go#TestMySQLRoutineParameterModeling",
+                "file:testdata/ddl-golden/T27.json#mysql-params-modeled",
+                "file:testdata/ddl-golden/T28.json#mysql-shadowing"
               ]
             },
             {
@@ -3853,7 +3857,9 @@
               "audit_status": "mixed",
               "evidence": [
                 "file:docs/decisions/2026-11-21-mysql-routine-targets.md#parameters",
-                "file:testdata/ddl-golden/T27.json#mysql-params-modeled"
+                "file:internal/infrastructure/parser/tidb/mysql_routine_parameter_test.go#TestMySQLRoutineParameterModeling",
+                "file:testdata/ddl-golden/T27.json#mysql-params-modeled",
+                "file:testdata/ddl-golden/T28.json#mysql-shadowing"
               ]
             }
           ]
@@ -5594,7 +5600,9 @@
                 "file:testdata/ddl-golden/T30.json#f02-mysql57-event-rename-occupied",
                 "file:testdata/ddl-golden/T30.json#f02-mysql57-event-rename-self",
                 "file:testdata/ddl-golden/T30.json#f02-mysql57-event-rename-case-variant",
-                "file:testdata/ddl-golden/T30.json#f02-mysql57-event-rename-success"
+                "file:testdata/ddl-golden/T30.json#f02-mysql57-event-rename-success",
+                "file:testdata/ddl-golden/T30.json#mysql-alter-do-only",
+                "file:testdata/ddl-golden/T30.json#mysql-alter-schedule-gap"
               ]
             },
             {
@@ -5610,7 +5618,9 @@
                 "file:testdata/ddl-golden/T30.json#f02-mysql80-event-rename-occupied",
                 "file:testdata/ddl-golden/T30.json#f02-mysql80-event-rename-self",
                 "file:testdata/ddl-golden/T30.json#f02-mysql80-event-rename-case-variant",
-                "file:testdata/ddl-golden/T30.json#f02-mysql80-event-rename-success"
+                "file:testdata/ddl-golden/T30.json#f02-mysql80-event-rename-success",
+                "file:testdata/ddl-golden/T30.json#mysql-alter-do-only",
+                "file:testdata/ddl-golden/T30.json#mysql-alter-schedule-gap"
               ]
             },
             {
@@ -5626,7 +5636,9 @@
                 "file:testdata/ddl-golden/T30.json#f02-mysql84-event-rename-occupied",
                 "file:testdata/ddl-golden/T30.json#f02-mysql84-event-rename-self",
                 "file:testdata/ddl-golden/T30.json#f02-mysql84-event-rename-case-variant",
-                "file:testdata/ddl-golden/T30.json#f02-mysql84-event-rename-success"
+                "file:testdata/ddl-golden/T30.json#f02-mysql84-event-rename-success",
+                "file:testdata/ddl-golden/T30.json#mysql-alter-do-only",
+                "file:testdata/ddl-golden/T30.json#mysql-alter-schedule-gap"
               ]
             }
           ]
