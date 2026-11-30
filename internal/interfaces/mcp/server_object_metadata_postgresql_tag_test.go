@@ -1568,6 +1568,44 @@ func TestMCPPGIndexAttachmentTarget(t *testing.T) {
 	}
 }
 
+type opclassAuditClient struct{ *mcpMetadataAuditTestClient }
+
+func (opclassAuditClient) ResolveObject(_ context.Context, _ spec.Dialect, req spec.ObjectLookupRequest) (*spec.ObjectSnapshot, error) {
+	if req.Type != "pg_index_opclass" {
+		return nil, nil
+	}
+	target := spec.PGIndexOpclassTarget{Table: spec.PGDestructiveTableTarget{Table: spec.Table{Schema: "app", Name: "t"}}, Column: "i", Method: "btree", Schema: "pg_catalog", Name: "text_pattern_ops"}
+	return &spec.ObjectSnapshot{PGIndexOpclass: &spec.PGIndexOpclassState{Target: target, Exists: true, InputCompatibility: "incompatible"}}, nil
+}
+
+func TestMCPPGOpclassBinding(t *testing.T) {
+	ctx := context.Background()
+	session, err := connectClientSession(ctx, NewServer(Config{Version: "test"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+	client := opclassAuditClient{&mcpMetadataAuditTestClient{version: "PostgreSQL 17.7"}}
+	previous := prepareMetadataAudit
+	t.Cleanup(func() { prepareMetadataAudit = previous })
+	prepareMetadataAudit = func(context.Context, auditmeta.Request) (*auditmeta.PreparedAudit, error) {
+		return &auditmeta.PreparedAudit{Client: client, Dialect: spec.DialectPostgreSQL, Schema: "app"}, nil
+	}
+	for _, tc := range []struct{ clause, expected string }{{"", "index_opclass_input_type_mismatch"}, {" WHERE i IS NULL", "index.opclass_shape"}} {
+		result, err := session.CallTool(ctx, &sdkmcp.CallToolParams{Name: "audit_sql", Arguments: map[string]any{
+			"sql": "CREATE INDEX probe ON app.t(i pg_catalog.text_pattern_ops)" + tc.clause, "dialect": "postgresql",
+			"connection": map[string]any{"host": "127.0.0.1", "user": "auditor", "schema": "app"},
+		}})
+		if err != nil || result.IsError {
+			t.Fatalf("result=%+v err=%v", result, err)
+		}
+		body, err := json.Marshal(result.StructuredContent)
+		if err != nil || !strings.Contains(string(body), `"ddl.pg.create_index.opclass.valid"`) || !strings.Contains(string(body), tc.expected) || strings.Contains(string(body), "InputCompatibility") || strings.Contains(string(body), "PGIndexOpclass") {
+			t.Fatalf("body=%s err=%v", body, err)
+		}
+	}
+}
+
 type indexOptionsAuditClient struct{ *mcpMetadataAuditTestClient }
 
 func (indexOptionsAuditClient) ResolveObject(_ context.Context, _ spec.Dialect, req spec.ObjectLookupRequest) (*spec.ObjectSnapshot, error) {
