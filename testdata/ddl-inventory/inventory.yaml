@@ -9247,7 +9247,7 @@ rows:
     status: mixed_coverage
     parser_status: partial
     audit_status: mixed
-    status_evidence: "2026-11-24 T33 (#116) observed baseline: offline pg17 probes over 10 shapes -> 8 audited, 1 explicit_unsupported, 1 notice_only; golden manifests and native execution evidence land with the owner task"
+    status_evidence: "2026-11-24 T33 (#116) observed baseline: offline pg17 probes over 10 shapes -> 8 audited, 1 explicit_unsupported, 1 notice_only. 2026-12-01 evidence audit: USING method, expression index and partial WHERE are notice_only because their cases assert parsed shape metadata inside generic naming/non-concurrent warnings; access-method/key-type compatibility, expression legality and predicate validity remain unmodeled. Golden manifests and native execution evidence land with the owner task"
     targets: index kind, method, expressions, predicate, storage
     applicability:
       - anchor: postgresql17
@@ -9293,36 +9293,36 @@ rows:
             evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-index.concurrently.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T39.json#create-index-concurrently]
       - subaction_id: USING method
         parser_status: recognized
-        audit_status: audited
+        audit_status: notice_only
         applicability:
           - anchor: postgresql17
             version_range: "17"
             official_presence: documented
             product_scope: registered
             parser_status: recognized
-            audit_status: audited
+            audit_status: notice_only
             evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-index.using-method.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T39.json#create-index-using-method]
       - subaction_id: expression index
         parser_status: recognized
-        audit_status: audited
+        audit_status: notice_only
         applicability:
           - anchor: postgresql17
             version_range: "17"
             official_presence: documented
             product_scope: registered
             parser_status: recognized
-            audit_status: audited
+            audit_status: notice_only
             evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-index.expression-index.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T39.json#create-index-expression-index]
       - subaction_id: partial WHERE
         parser_status: recognized
-        audit_status: audited
+        audit_status: notice_only
         applicability:
           - anchor: postgresql17
             version_range: "17"
             official_presence: documented
             product_scope: registered
             parser_status: recognized
-            audit_status: audited
+            audit_status: notice_only
             evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-index.partial-where.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T39.json#create-index-partial-where]
       - subaction_id: INCLUDE / NULLS DISTINCT
         parser_status: partial
