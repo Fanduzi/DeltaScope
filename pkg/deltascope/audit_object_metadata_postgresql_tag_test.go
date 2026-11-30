@@ -1139,6 +1139,47 @@ func TestAuditPGCreateKeysThroughSDK(t *testing.T) {
 	t.Fatalf("missing CREATE TABLE key finding: %+v", result.Statements[0].Findings)
 }
 
+func TestAuditPGPartitionCreation(t *testing.T) {
+	target := spec.PGDestructiveTableTarget{Table: spec.Table{Schema: "app", Name: "new_t"}}
+	parent := spec.PGDestructiveTableTarget{Table: spec.Table{Schema: "app", Name: "parent"}}
+	const defaultSQL = "CREATE TABLE app.new_t PARTITION OF app.parent DEFAULT"
+	for _, tc := range []struct{ sql, slot, rule, reason, missing, lookup string }{
+		{defaultSQL, "occupied", "ddl.pg.create_table.default_partition.valid", "default_partition_occupied", "", "pg_create_default_partition"},
+		{defaultSQL, "free", "ddl.pg.create_table.default_partition.valid", "", "create_table.partition_inherited_definition", "pg_create_default_partition"},
+		{"CREATE TABLE app.new_t (id int, part int, PRIMARY KEY (id) INCLUDE (part)) PARTITION BY RANGE (part)", "", "ddl.pg.create_table.keys.valid", "create_keys_partition_column_missing", "", "pg_create_destination"},
+		{"CREATE TABLE app.new_t (id int, part int, UNIQUE (id, part)) PARTITION BY RANGE (part)", "", "ddl.pg.create_table.keys.valid", "", "create_table.partition_definition", "pg_create_destination"},
+	} {
+		p := &fakeMetadataProviderWithObjects{fakeMetadataProvider: fakeMetadataProvider{instance: &InstanceFacts{Version: "PostgreSQL 17.7"}}, objectSnapshot: &spec.ObjectSnapshot{
+			PGCreateDestination:      &spec.PGCreateDestinationState{Target: target, SchemaExists: true},
+			PGCreateDefaultPartition: &spec.PGCreateDefaultPartitionState{Target: target, Parent: parent, SchemaExists: true, ParentKind: "p", ParentPersistence: "p", Strategy: "r", DefaultSlot: tc.slot},
+		}}
+		r, err := Audit(context.Background(), Request{SQL: tc.sql, Dialect: DialectPostgreSQL, MetadataProvider: p})
+		if err != nil || len(r.Statements) != 1 || len(p.objectCalls) != 1 || p.objectCalls[0].Type != tc.lookup || p.objectCalls[0].Schema != "app" || p.objectCalls[0].Name != "new_t" {
+			t.Fatalf("%s: calls=%+v result=%+v err=%v", tc.sql, p.objectCalls, r, err)
+		}
+		if tc.slot != "" && (len(p.objectCalls[0].PGDestructiveTargets) != 1 || p.objectCalls[0].PGDestructiveTargets[0] != parent) {
+			t.Fatalf("%s: wrong parent in lookup: %+v", tc.sql, p.objectCalls[0])
+		}
+		var reason, missing string
+		for _, f := range r.Statements[0].Findings {
+			if f.RuleID == tc.rule {
+				if len(f.Metadata) != 3 || f.Metadata["schema"] != "app" || f.Metadata["table"] != "new_t" || f.Level != "blocker" {
+					t.Fatal(f)
+				}
+				reason, _ = f.Metadata["reason_code"].(string)
+			}
+		}
+		for _, g := range r.Statements[0].EvidenceGaps {
+			if g.RuleID == tc.rule && len(g.RequiredFacts) == 1 {
+				missing = g.RequiredFacts[0]
+			}
+		}
+		if reason != tc.reason || missing != tc.missing || (r.Verdict == VerdictReject) != (tc.reason != "") {
+			t.Fatalf("%s: reason=%q missing=%q verdict=%s", tc.sql, reason, missing, r.Verdict)
+		}
+	}
+}
+
 func TestAuditPGCreateExpressionThroughSDK(t *testing.T) {
 	provider := &fakeMetadataProviderWithObjects{
 		fakeMetadataProvider: fakeMetadataProvider{instance: &InstanceFacts{Version: "PostgreSQL 17.7"},

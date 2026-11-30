@@ -3532,6 +3532,10 @@ See [audit-capability-matrix.md](audit-capability-matrix.md) for the full capabi
 
 ---
 
+## PostgreSQL 17 partition creation
+
+`ddl.pg.create_table.default_partition.valid` and `ddl.pg.create_table.keys.valid` default to `blocker`. Use `enabled` and `level` to configure each rule. For bare schema-qualified declarations, the first checks the parent and DEFAULT slot. The second checks table-level primary and unique keys on RANGE roots. A free slot leaves `create_table.partition_inherited_definition` unverified. A key containing all partition columns leaves `create_table.partition_definition` unverified.
+
 ## PostgreSQL DDL Coverage (v0.21.0 / v0.23.0 / v0.24.0)
 
 `v0.21.0` expands PostgreSQL DDL normalization for common migration follow-up statements. `v0.23.0` expands common PostgreSQL `CREATE TABLE` constraint coverage. `v0.24.0` deepens the semantic value of the PostgreSQL `CREATE TABLE` shapes that `v0.23.0` brought into the shared audit pipeline. These are coverage and semantics improvements that reuse existing shared rules and metadata-aware semantics — they do **not** introduce new rule configuration items.

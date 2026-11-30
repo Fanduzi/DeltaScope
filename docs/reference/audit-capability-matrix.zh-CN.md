@@ -119,6 +119,15 @@
 | `ddl.constraint.check.name.suffix.require` | 显式命名的 CHECK 约束未以要求的 structured naming 后缀结尾 | ✓ | ✗ | warning |
 | `ddl.constraint.check.name.contains.require` | 显式命名的 CHECK 约束未包含任一已配置的 structured naming token（OR 语义） | ✓ | ✗ | warning |
 
+### PostgreSQL 17 分区建表
+
+| 规则 ID | 检查范围 | 离线 | 元数据 | 默认级别 |
+|---------|----------|:----:|:------:|:--------:|
+| `ddl.pg.create_table.default_partition.valid` | 对显式限定目标和父表的 `PARTITION OF … DEFAULT`，检查父表存在性、类型、分区策略和默认分区槽。 | 缺口 | ✓ | blocker |
+| `ddl.pg.create_table.keys.valid` | 对裸 `RANGE` 分区根，检查表级主键或唯一键是否包含每个分区列。只出现在 `INCLUDE` 中的列不能满足要求。 | 缺口 | ✓ | blocker |
+
+默认槽可用时，审核保留继承定义的缺口。RANGE 约束键完整时，分区定义仍需独立证据。[DEFAULT 分区](../decisions/2026-11-23-postgresql-create-default-partition.md) · [RANGE 约束键](../decisions/2026-11-23-postgresql-range-constraint-keys.md)
+
 ### 其他 CREATE TABLE 检查
 
 | 规则 ID | 检查描述 | 离线 | 元数据 | 默认级别 |

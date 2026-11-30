@@ -1816,6 +1816,12 @@ func TestMCPPGCreateLikeTarget(t *testing.T) {
 type createCommitAuditClient struct{ *mcpMetadataAuditTestClient }
 
 func (createCommitAuditClient) ResolveObject(_ context.Context, _ spec.Dialect, req spec.ObjectLookupRequest) (*spec.ObjectSnapshot, error) {
+	if req.Type == "pg_create_default_partition" && len(req.PGDestructiveTargets) == 1 {
+		return &spec.ObjectSnapshot{PGCreateDefaultPartition: &spec.PGCreateDefaultPartitionState{
+			Target: spec.PGDestructiveTableTarget{Table: spec.Table{Schema: req.Schema, Name: req.Name}}, Parent: req.PGDestructiveTargets[0],
+			SchemaExists: true, ParentKind: "p", ParentPersistence: "p", Strategy: "r", DefaultSlot: "occupied",
+		}}, nil
+	}
 	if req.Type != "pg_create_destination" {
 		return nil, nil
 	}
@@ -1941,6 +1947,21 @@ func TestMCPPGCreateKeysTarget(t *testing.T) {
 	body, err := json.Marshal(result.StructuredContent)
 	if err != nil || !strings.Contains(string(body), `"create_keys_column_absent"`) || !strings.Contains(string(body), `"ddl.pg.create_table.keys.valid"`) || strings.Contains(string(body), "PGCreateKeys") {
 		t.Fatalf("unexpected response: %s %v", body, err)
+	}
+	for _, tc := range []struct{ sql, rule, reason string }{
+		{"CREATE TABLE app.mv PARTITION OF app.parent DEFAULT", "ddl.pg.create_table.default_partition.valid", "default_partition_occupied"},
+		{"CREATE TABLE app.mv (id int, part int, PRIMARY KEY (id) INCLUDE (part)) PARTITION BY RANGE (part)", "ddl.pg.create_table.keys.valid", "create_keys_partition_column_missing"},
+	} {
+		result, err := session.CallTool(context.Background(), &sdkmcp.CallToolParams{Name: "audit_sql", Arguments: map[string]any{
+			"sql": tc.sql, "dialect": "postgresql", "connection": map[string]any{"host": "127.0.0.1", "user": "auditor", "schema": "app"},
+		}})
+		if err != nil || result.IsError {
+			t.Fatalf("%s: result=%+v err=%v", tc.sql, result, err)
+		}
+		body, err := json.Marshal(result.StructuredContent)
+		if err != nil || !strings.Contains(string(body), `"verdict":"reject"`) || !strings.Contains(string(body), tc.rule) || !strings.Contains(string(body), tc.reason) || strings.Contains(string(body), "PGCreateDefaultPartition") {
+			t.Fatalf("%s: body=%s err=%v", tc.sql, body, err)
+		}
 	}
 }
 
