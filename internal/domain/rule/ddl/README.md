@@ -67,6 +67,7 @@ Expanded DDL rule catalog for create-table governance, table options/object shap
 | postgresql_sequence_change_rules.go | Checks PostgreSQL 17 sequence declarations, bounds, guards, ownership and namespace changes. |
 | postgresql_collation_refresh_rules.go | Checks qualified PostgreSQL 17 collation refresh targets and supported version presence facts. |
 | postgresql_index_include_rules.go | Checks PostgreSQL 17 CREATE INDEX INCLUDE targets, method support and column eligibility. |
+| postgresql_index_opclass_rules.go | Rejects proved absence of the exact operator class for a qualified PostgreSQL 17 plain index key. |
 | postgresql_index_destination_rules.go | Checks PostgreSQL 17 ALTER INDEX rename and tablespace premises. |
 | postgresql_index_options_rules.go | Checks PostgreSQL 17 index SET/RESET targets and selected storage options. |
 | postgresql_index_attachment_rules.go | Checks qualified PostgreSQL 17 index partition attachment identities and direct catalog relationships. |

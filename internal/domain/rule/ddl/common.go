@@ -445,6 +445,7 @@ const (
 	ruleIDPGCreateLikeValid                = "ddl.pg.create_table.like.target.valid"
 	ruleIDPGCreateViewOutputValid          = "ddl.pg.create_view.output.valid"
 	ruleIDPGIndexIncludeValid              = "ddl.pg.create_index.include.valid"
+	ruleIDPGIndexOpclassValid              = "ddl.pg.create_index.opclass.valid"
 	ruleIDPGIndexDestinationValid          = "ddl.pg.alter_index.destination.valid"
 	ruleIDPGIndexOptionsValid              = "ddl.pg.alter_index.options.valid"
 	ruleIDPGIndexAttachmentValid           = "ddl.pg.alter_index.attach_partition.valid"

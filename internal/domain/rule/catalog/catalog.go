@@ -277,6 +277,8 @@ func descriptionForRule(ruleID string, policy domainpolicy.RulePolicy) string {
 		return "Checks qualified PostgreSQL 17 collation rename, namespace and owner targets."
 	case "ddl.pg.create_index.include.valid":
 		return "Checks exact PostgreSQL 17 CREATE INDEX INCLUDE targets, bounded access-method eligibility and user-column names."
+	case "ddl.pg.create_index.opclass.valid":
+		return "Checks exact PostgreSQL 17 operator-class membership for a qualified plain CREATE INDEX key."
 	case "ddl.pg.alter_index.destination.valid":
 		return "Checks qualified PostgreSQL 17 ALTER INDEX rename and tablespace source and destination premises."
 	case "ddl.pg.alter_index.options.valid":
@@ -733,7 +735,7 @@ func metadataKindsForRule(ruleID string) ([]MetadataKind, bool) {
 		"ddl.pg.alter_operator.change.target.valid", "ddl.pg.alter_type.change.target.valid", "ddl.pg.type.base.valid", "ddl.pg.type.composite.valid",
 		"ddl.pg.alter_type.enum.valid", "ddl.pg.create_type.range.valid", "ddl.pg.create_type.enum.valid",
 		"ddl.pg.text_search.change.target.valid", "ddl.pg.create_language.handler.valid", "ddl.pg.grant.declaration.valid", "ddl.pg.create_schema.target.valid", "ddl.pg.alter_collation.refresh.target.valid", "ddl.pg.alter_collation.change.target.valid",
-		"ddl.pg.create_index.include.valid", "ddl.pg.alter_index.options.valid", "ddl.pg.alter_index.attach_partition.valid", "ddl.pg.create_operator_family.target.valid",
+		"ddl.pg.create_index.include.valid", "ddl.pg.create_index.opclass.valid", "ddl.pg.alter_index.options.valid", "ddl.pg.alter_index.attach_partition.valid", "ddl.pg.create_operator_family.target.valid",
 		"ddl.pg.alter_operator_family.member.valid", "ddl.pg.alter_index.destination.valid", "ddl.pg.alter_operator_family.change.target.valid":
 		return []MetadataKind{MetadataKindTargetTable, MetadataKindInstance}, true
 	case "ddl.pg.alter.column.storage.valid", "ddl.pg.alter.column.compression.valid", "ddl.pg.alter.column.statistics.target.valid", "ddl.pg.alter.column.statistics.clamp.warn", "ddl.pg.alter.column.options.valid", "ddl.alter.drop_column.exists.require", "ddl.pg.alter.drop_column.advisory":

@@ -284,6 +284,16 @@ type corpusPGIndexInclude struct {
 	System  []string `yaml:"system"`
 }
 
+type corpusPGIndexOpclass struct {
+	Schema        string `yaml:"schema"`
+	Name          string `yaml:"name"`
+	Column        string `yaml:"column"`
+	Method        string `yaml:"method"`
+	OpclassSchema string `yaml:"opclass_schema"`
+	Opclass       string `yaml:"opclass"`
+	Exists        bool   `yaml:"exists"`
+}
+
 type corpusPGIndexOptions struct {
 	Schema string `yaml:"schema"`
 	Name   string `yaml:"name"`
@@ -372,6 +382,7 @@ type corpusMetadata struct {
 	PGDefaultPartitions          []corpusPGDefaultPartition               `yaml:"pg_default_partitions,omitempty"`
 	PGOperatorFamilies           []corpusPGOperatorFamily                 `yaml:"pg_operator_families,omitempty"`
 	PGIndexIncludes              []corpusPGIndexInclude                   `yaml:"pg_index_includes,omitempty"`
+	PGIndexOpclasses             []corpusPGIndexOpclass                   `yaml:"pg_index_opclasses,omitempty"`
 	PGReplicationTargets         []corpusPGReplicationTarget              `yaml:"pg_replication_targets,omitempty"`
 	PGLanguages                  []corpusPGLanguage                       `yaml:"pg_languages,omitempty"`
 	PGGrants                     []corpusPGGrant                          `yaml:"pg_grants,omitempty"`

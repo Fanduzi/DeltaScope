@@ -12720,7 +12720,7 @@
         {
           "subaction_id": "opclass/parameters",
           "parser_status": "recognized",
-          "audit_status": "audited",
+          "audit_status": "mixed",
           "applicability": [
             {
               "anchor": "postgresql17",
@@ -12728,11 +12728,19 @@
               "official_presence": "documented",
               "product_scope": "registered",
               "parser_status": "recognized",
-              "audit_status": "audited",
+              "audit_status": "mixed",
               "evidence": [
                 "file:testdata/ddl-inventory/evidence/postgresql.create-index.opclass-parameters.probes.txt",
                 "file:internal/application/audit/catalogdata/ddl-coverage-catalog.json",
-                "file:testdata/ddl-golden/T39.json#create-index-opclass-parameters"
+                "file:testdata/ddl-golden/T39.json#create-index-opclass-parameters",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-offline",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-btree",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-hash",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-wrong-method",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-quoted-absent",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-existing-index-guard",
+                "file:testdata/ddl-golden/T39.json#pg-index-opclass-type-boundary",
+                "file:testdata/sql-corpus/postgresql/ddl/findings/index_opclass_wrong_method.expected.yaml#ddl.pg.create_index.opclass.valid"
               ]
             }
           ]
