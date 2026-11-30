@@ -5487,7 +5487,7 @@
               "audit_status": "mixed",
               "evidence": [
                 "file:docs/decisions/2026-11-21-mysql-trigger-event-identities.md#DO body",
-                "file:testdata/ddl-golden/T30.json#f02-mysql57-event-create-duplicate"
+                "file:testdata/ddl-golden/T30.json#mysql57-event-lifecycle"
               ]
             },
             {
@@ -5499,7 +5499,7 @@
               "audit_status": "mixed",
               "evidence": [
                 "file:docs/decisions/2026-11-21-mysql-trigger-event-identities.md#DO body",
-                "file:testdata/ddl-golden/T30.json#f02-mysql80-event-create-duplicate"
+                "file:testdata/ddl-golden/T30.json#mysql80-event-lifecycle"
               ]
             },
             {
@@ -5511,7 +5511,7 @@
               "audit_status": "mixed",
               "evidence": [
                 "file:docs/decisions/2026-11-21-mysql-trigger-event-identities.md#DO body",
-                "file:testdata/ddl-golden/T30.json#f02-mysql84-event-create-duplicate"
+                "file:testdata/ddl-golden/T30.json#mysql84-event-lifecycle"
               ]
             }
           ]
@@ -12771,7 +12771,7 @@
         {
           "subaction_id": "WITH/TABLESPACE",
           "parser_status": "recognized",
-          "audit_status": "audited",
+          "audit_status": "mixed",
           "applicability": [
             {
               "anchor": "postgresql17",
@@ -12779,11 +12779,12 @@
               "official_presence": "documented",
               "product_scope": "registered",
               "parser_status": "recognized",
-              "audit_status": "audited",
+              "audit_status": "mixed",
               "evidence": [
                 "file:testdata/ddl-inventory/evidence/postgresql.create-index.with-tablespace.probes.txt",
                 "file:internal/application/audit/catalogdata/ddl-coverage-catalog.json",
-                "file:testdata/ddl-golden/T39.json#create-index-with-tablespace"
+                "file:testdata/ddl-golden/T39.json#create-index-with-tablespace",
+                "file:testdata/ddl-golden/T39.json#create-index-with-tablespace-no-storage-verdict"
               ]
             }
           ]
