@@ -50961,6 +50961,199 @@
      "expect_rc": 0
     }
    ]
+  },
+  {
+   "id": "pg-constraint-grammar-pg17-native",
+   "anchor": "postgres17",
+   "dialect": "postgresql",
+   "policy": "all-rules-disabled",
+   "sql": "ALTER TABLE pgf09_constraint_grammar.t ALTER CONSTRAINT fk NOT ENFORCED;\nALTER TABLE pgf09_constraint_grammar.t ADD CONSTRAINT nn NOT NULL id NOT VALID;\nALTER TABLE pgf09_constraint_grammar.t ALTER CONSTRAINT ck INHERIT;\nALTER TABLE pgf09_constraint_grammar.t ALTER CONSTRAINT ck NO INHERIT;",
+   "args": [
+    "--fail-on",
+    "none"
+   ],
+   "connect": {
+    "host": "127.0.0.1",
+    "port": 25432,
+    "user": "postgres",
+    "database": "postgres",
+    "schema": "pgf09_constraint_grammar"
+   },
+   "fixture": {
+    "cleanup": [
+     {
+      "name": "remove owned grammar fixture",
+      "fixture_key": "schema",
+      "sql": "DROP SCHEMA pgf09_constraint_grammar CASCADE",
+      "verify": {
+       "assert": "fixture schema absent",
+       "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgf09_constraint_grammar'",
+       "expect": "0"
+      }
+     }
+    ]
+   },
+   "setup": [
+    {
+     "name": "prove fixture absent",
+     "fixture_key": "schema",
+     "requires_absence": true,
+     "sql": "SELECT 1",
+     "expect_rc": 0,
+     "verify": [
+      {
+       "assert": "fixture schema absent",
+       "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgf09_constraint_grammar'",
+       "expect": "0"
+      }
+     ]
+    },
+    {
+     "name": "create fixture schema",
+     "fixture_key": "schema",
+     "creates_fixture": true,
+     "sql": "CREATE SCHEMA pgf09_constraint_grammar",
+     "expect_rc": 0
+    },
+    {
+     "name": "seed a check and foreign key",
+     "sql": "CREATE TABLE pgf09_constraint_grammar.parent(id int PRIMARY KEY); CREATE TABLE pgf09_constraint_grammar.t(id int, CONSTRAINT ck CHECK (id > 0), CONSTRAINT fk FOREIGN KEY(id) REFERENCES pgf09_constraint_grammar.parent(id)); INSERT INTO pgf09_constraint_grammar.parent VALUES (1); INSERT INTO pgf09_constraint_grammar.t VALUES (1)",
+     "expect_rc": 0
+    }
+   ],
+   "expect": {
+    "exit": 2,
+    "verdict": "",
+    "statements": 0,
+    "findings": 0,
+    "diagnostics": 4,
+    "unsupported": 0,
+    "coverage": "incomplete",
+    "statement_coverage": [],
+    "statement_sql": [],
+    "diagnostic_entries": [
+     {
+      "line": 1,
+      "column": 1,
+      "classification": "parser_error",
+      "audited": false,
+      "dialect": "postgresql",
+      "guidance_code": "parser_upgrade_candidate"
+     },
+     {
+      "line": 2,
+      "column": 1,
+      "classification": "parser_error",
+      "audited": false,
+      "dialect": "postgresql",
+      "guidance_code": "parser_upgrade_candidate"
+     },
+     {
+      "line": 3,
+      "column": 1,
+      "classification": "parser_error",
+      "audited": false,
+      "dialect": "postgresql",
+      "guidance_code": "parser_upgrade_candidate"
+     },
+     {
+      "line": 4,
+      "column": 1,
+      "classification": "parser_error",
+      "audited": false,
+      "dialect": "postgresql",
+      "guidance_code": "parser_upgrade_candidate"
+     }
+    ],
+    "finding_entries": []
+   },
+   "post_verify": [
+    {
+     "assert": "constraint definitions and flags preserved",
+     "sql": "SELECT pg_catalog.string_agg(c.conname::text || ':' || pg_catalog.pg_get_constraintdef(c.oid) || ':' || c.convalidated::text || ':' || c.condeferrable::text, '|' ORDER BY c.conname) FROM pg_catalog.pg_constraint c WHERE c.conrelid='pgf09_constraint_grammar.t'::regclass",
+     "expect": "ck:CHECK ((id > 0)):true:false|fk:FOREIGN KEY (id) REFERENCES pgf09_constraint_grammar.parent(id):true:false"
+    },
+    {
+     "assert": "fixture rows preserved",
+     "sql": "SELECT (SELECT count(*) FROM pgf09_constraint_grammar.parent WHERE id=1)::text || '|' || (SELECT count(*) FROM pgf09_constraint_grammar.t WHERE id=1)::text",
+     "expect": "1|1"
+    }
+   ],
+   "execute": [
+    {
+     "name": "native not enforced",
+     "sql": "\\set VERBOSITY verbose\nALTER TABLE pgf09_constraint_grammar.t ALTER CONSTRAINT fk NOT ENFORCED;",
+     "via": "stdin",
+     "expect_rc": 3,
+     "stderr_contains": [
+      "ERROR:  42601:"
+     ]
+    },
+    {
+     "name": "native not null not valid",
+     "sql": "\\set VERBOSITY verbose\nALTER TABLE pgf09_constraint_grammar.t ADD CONSTRAINT nn NOT NULL id NOT VALID;",
+     "via": "stdin",
+     "expect_rc": 3,
+     "stderr_contains": [
+      "ERROR:  42601:"
+     ]
+    },
+    {
+     "name": "native inherit",
+     "sql": "\\set VERBOSITY verbose\nALTER TABLE pgf09_constraint_grammar.t ALTER CONSTRAINT ck INHERIT;",
+     "via": "stdin",
+     "expect_rc": 3,
+     "stderr_contains": [
+      "ERROR:  42601:"
+     ]
+    },
+    {
+     "name": "native no inherit",
+     "sql": "\\set VERBOSITY verbose\nALTER TABLE pgf09_constraint_grammar.t ALTER CONSTRAINT ck NO INHERIT;",
+     "via": "stdin",
+     "expect_rc": 3,
+     "stderr_contains": [
+      "ERROR:  0A000:"
+     ]
+    },
+    {
+     "name": "valid deferrability change rolls back",
+     "sql": "BEGIN; ALTER TABLE pgf09_constraint_grammar.t ALTER CONSTRAINT fk DEFERRABLE; SELECT CASE WHEN condeferrable THEN 'deferrable_witness_true' ELSE 'invalid_witness' END FROM pg_catalog.pg_constraint WHERE conrelid='pgf09_constraint_grammar.t'::regclass AND conname='fk'; ROLLBACK",
+     "via": "stdin",
+     "expect_rc": 0,
+     "stdout_contains": [
+      "deferrable_witness_true"
+     ]
+    }
+   ],
+   "structure": [
+    {
+     "assert": "constraint definitions and flags preserved",
+     "sql": "SELECT pg_catalog.string_agg(c.conname::text || ':' || pg_catalog.pg_get_constraintdef(c.oid) || ':' || c.convalidated::text || ':' || c.condeferrable::text, '|' ORDER BY c.conname) FROM pg_catalog.pg_constraint c WHERE c.conrelid='pgf09_constraint_grammar.t'::regclass",
+     "expect": "ck:CHECK ((id > 0)):true:false|fk:FOREIGN KEY (id) REFERENCES pgf09_constraint_grammar.parent(id):true:false"
+    },
+    {
+     "assert": "fixture rows preserved",
+     "sql": "SELECT (SELECT count(*) FROM pgf09_constraint_grammar.parent WHERE id=1)::text || '|' || (SELECT count(*) FROM pgf09_constraint_grammar.t WHERE id=1)::text",
+     "expect": "1|1"
+    }
+   ],
+   "teardown": [
+    {
+     "name": "remove owned grammar fixture",
+     "fixture_key": "schema",
+     "sql": "DROP SCHEMA pgf09_constraint_grammar CASCADE",
+     "verify": [
+      {
+       "assert": "fixture schema absent",
+       "sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgf09_constraint_grammar'",
+       "expect": "0"
+      }
+     ],
+     "drops_fixture": true,
+     "expect_rc": 0
+    }
+   ]
   }
  ],
  "required_case_ids": [
@@ -51709,6 +51902,7 @@
   "T37.meta.pg-partition-identity-restart-only-root",
   "T37.meta.pg-partition-identity-drop-root",
   "T37.meta.pg-partition-identity-mode-root",
-  "T37.meta.pg-partition-identity-guard-absent"
+  "T37.meta.pg-partition-identity-guard-absent",
+  "T37.meta.pg-constraint-grammar-pg17-native"
  ]
 }

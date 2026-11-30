@@ -1987,6 +1987,7 @@ def main():
         results.extend(t23_instance_fact_tests(tmp))
         results.extend(t23n_verify_primitive_tests(tmp))
         results.extend(t23s_manifest_tests(tmp))
+        results.extend(ordered_diagnostic_tests())
         results.extend(t31_all_mode_tests())
         results.extend(t24_evidence_tests(tmp))
 
@@ -6741,6 +6742,27 @@ def t23s_manifest_tests(tmp):
     report("nonzero findings never emit zero-findings label",
            all("zero findings" not in finding_count_names(n) for n in (0, 1, 3)))
 
+    return results
+
+
+def ordered_diagnostic_tests():
+    first = dict(line=1, column=1, classification="parser_error", audited=False,
+                 dialect="postgresql", guidance_code="parser_upgrade_candidate")
+    second = dict(first, line=2)
+    expect = dict(exit=2, verdict="", statements=0, findings=0, diagnostics=2,
+                  unsupported=0, diagnostic_entries=[first, second])
+    results = []
+    for name, entries, want in [
+            ("exact", [first, second], True),
+            ("reordered", [second, first], False),
+            ("wrong guidance", [dict(first, guidance_code=""), second], False),
+            ("wrong classification", [dict(first, classification="unsupported_statement"), second], False),
+            ("numeric audited flag", [dict(first, audited=0), second], False),
+            ("malformed entry", [None, second], False)]:
+        checks = ddl_golden.cli_case_expect_checks({"verdict": "", "diagnostics": entries}, 2, expect)
+        actual, = [ok for label, ok, _ in checks if label == "ordered diagnostic entries"]
+        results.append(actual == want)
+        print(("PASS " if results[-1] else "FAIL ") + "ordered diagnostics: " + name)
     return results
 
 

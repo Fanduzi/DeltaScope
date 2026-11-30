@@ -996,6 +996,14 @@ def cli_case_expect_checks(parsed, rc, expect):
         ("diagnostics count", parsed is not None and len(diagnostics) == expect["diagnostics"], f"diagnostics={diagnostics!r}"),
         ("unsupported count", parsed is not None and len(unsupported) == expect["unsupported"], f"unsupported={unsupported!r}"),
     ]
+    if "diagnostic_entries" in expect:
+        fields = ("line", "column", "classification", "audited", "dialect", "guidance_code")
+        observed = [{key: entry.get(key) for key in fields} if isinstance(entry, dict) else None
+                    for entry in diagnostics]
+        wanted = expect["diagnostic_entries"]
+        checks.append(("ordered diagnostic entries",
+                       parsed is not None and json.dumps(observed, sort_keys=True) == json.dumps(wanted, sort_keys=True),
+                       f"diagnostics={observed!r} expected={wanted!r}"))
     if "rule_summary_loaded" in expect:
         got = rule_summary_int_count(parsed, "loaded")
         checks.append(("loaded rule count", got == expect["rule_summary_loaded"], f"loaded={got!r}"))

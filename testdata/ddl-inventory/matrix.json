@@ -11424,7 +11424,8 @@
               "evidence": [
                 "file:testdata/ddl-inventory/evidence/postgresql.alter-table.constraints.alter-constraint-not-enforced.probes.txt",
                 "file:internal/application/audit/catalogdata/ddl-coverage-catalog.json",
-                "file:testdata/ddl-golden/T37.json#alter-table-constraints-alter-constraint-not-enforced"
+                "file:testdata/ddl-golden/T37.json#alter-table-constraints-alter-constraint-not-enforced",
+                "file:testdata/ddl-golden/T37.json#pg-constraint-grammar-pg17-native"
               ]
             }
           ]
@@ -11444,7 +11445,8 @@
               "evidence": [
                 "file:testdata/ddl-inventory/evidence/postgresql.alter-table.constraints.not-null-not-valid.probes.txt",
                 "file:internal/application/audit/catalogdata/ddl-coverage-catalog.json",
-                "file:testdata/ddl-golden/T37.json#alter-table-constraints-not-null-not-valid"
+                "file:testdata/ddl-golden/T37.json#alter-table-constraints-not-null-not-valid",
+                "file:testdata/ddl-golden/T37.json#pg-constraint-grammar-pg17-native"
               ]
             }
           ]
@@ -11464,7 +11466,8 @@
               "evidence": [
                 "file:testdata/ddl-inventory/evidence/postgresql.alter-table.constraints.alter-constraint-inherit-no-inherit.probes.txt",
                 "file:internal/application/audit/catalogdata/ddl-coverage-catalog.json",
-                "file:testdata/ddl-golden/T37.json#alter-table-constraints-alter-constraint-inherit-no-inherit"
+                "file:testdata/ddl-golden/T37.json#alter-table-constraints-alter-constraint-inherit-no-inherit",
+                "file:testdata/ddl-golden/T37.json#pg-constraint-grammar-pg17-native"
               ]
             }
           ]

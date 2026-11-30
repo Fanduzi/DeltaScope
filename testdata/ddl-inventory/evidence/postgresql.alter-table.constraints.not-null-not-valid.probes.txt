@@ -6,3 +6,9 @@ subaction_id: NOT NULL NOT VALID
 === version 17 (target 17.x) rc=2 ===
 {"verdict":"","coverage":{"status":"incomplete"},"summary":{"statements":0,"blockers":0,"warnings":0,"notices":0},"diagnostics":[{"classification":"parser_error","reason":"statement was not audited because the selected dialect parser could not parse it; no audit findings were inferred","action_hint":"verify the selected dialect and syntax, split multi-statement input if needed, or upgrade DeltaScope when parser support becomes available","audited":false,"dialect":"postgresql","guidance_code":"parser_upgrade_candidate","evidence_ref":"https://github.com/Fanduzi/DeltaScope/blob/main/docs/reference/cli.md#parser-upgrade-candidate-evidence-v02500","line":1,"column":1}],"fail_on_triggered":false,"context":{"mode":"offline","dialect":"postgresql","dialect_source":"flag","note":"existence not checked (no database connection)","unproven":["column_exists","table_exists"]}}
 
+
+Observed independently with PostgreSQL server_version_num=170007 and the CLI from efb599c4e9a1705c8738bf6fec2c9b4daa54c849.
+ALTER TABLE app.t ADD CONSTRAINT nn NOT NULL id NOT VALID;
+  PostgreSQL SQLSTATE 42601. CLI exit 2, parser_error, audited=false, coverage=incomplete.
+The positive control altered the foreign key to DEFERRABLE in a transaction and verified the catalog flag before rollback. Constraint definitions and seed rows were preserved.
+Canonical control: T37.meta.pg-constraint-grammar-pg17-native
