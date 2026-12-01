@@ -10158,15 +10158,15 @@ rows:
             evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-view.check-option.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T40.json#pg-create-view-options-both-check-options, file:testdata/ddl-golden/T40.json#pg-create-view-options-not-updatable-check-option, file:testdata/ddl-golden/T40.json#pg-create-view-options-literal-check-clause]
       - subaction_id: RECURSIVE
         parser_status: recognized
-        audit_status: notice_only
+        audit_status: mixed
         applicability:
           - anchor: postgresql17
             version_range: "17"
             official_presence: documented
             product_scope: registered
             parser_status: recognized
-            audit_status: notice_only
-            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-view.recursive.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T40.json#create-view-recursive]
+            audit_status: mixed
+            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-view.recursive.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T40.json#create-view-recursive, file:testdata/ddl-golden/T40.json#pg-create-view-recursive-self-reference, file:testdata/ddl-golden/T40.json#pg-create-view-recursive-missing-column]
     acceptance:
       dimensions: official inventory denominator + observed per-shape classification evidence
       refs: [file:testdata/ddl-inventory/evidence/postgresql.create-view.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json]

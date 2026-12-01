@@ -11,3 +11,7 @@ The rule also checks a proved missing schema, an occupied relation under CREATE,
 - [Native and audit controls](../../testdata/ddl-golden/T40.json)
 
 The standalone T40 preview passed 128 cases and 3,692 assertions. Twenty evidence selectors bind three PostgreSQL 17 inventory cells.
+
+### Recursive view evidence
+
+T40 compares a bounded recursive declaration with a variant that references a missing column. With only the output rule enabled, both return `unproven_pg_view_output` and require `view.query_output`. PostgreSQL 17.7 stores the valid declaration with column `n integer` and refuses the invalid one with SQLSTATE `42703`. Catalog checks prove that audit leaves no view and that the native transaction leaves no view after rollback or refusal. The recursive inventory cell records both the general view prohibition and the output evidence gap. Query binding and execution remain outside the literal-output check.

@@ -13963,7 +13963,7 @@
         {
           "subaction_id": "RECURSIVE",
           "parser_status": "recognized",
-          "audit_status": "notice_only",
+          "audit_status": "mixed",
           "applicability": [
             {
               "anchor": "postgresql17",
@@ -13971,11 +13971,13 @@
               "official_presence": "documented",
               "product_scope": "registered",
               "parser_status": "recognized",
-              "audit_status": "notice_only",
+              "audit_status": "mixed",
               "evidence": [
                 "file:testdata/ddl-inventory/evidence/postgresql.create-view.recursive.probes.txt",
                 "file:internal/application/audit/catalogdata/ddl-coverage-catalog.json",
-                "file:testdata/ddl-golden/T40.json#create-view-recursive"
+                "file:testdata/ddl-golden/T40.json#create-view-recursive",
+                "file:testdata/ddl-golden/T40.json#pg-create-view-recursive-self-reference",
+                "file:testdata/ddl-golden/T40.json#pg-create-view-recursive-missing-column"
               ]
             }
           ]
