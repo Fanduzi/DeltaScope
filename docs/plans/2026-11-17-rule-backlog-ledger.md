@@ -2441,7 +2441,7 @@ The first inventory and evidence-attribution correction shipped at `d6730e822c30
 
 The delivery of record is `3299bcd507b67ec59321ead01a38ccf12932b8cb` on `milestone/rule-backlog-final-attribution`, fast-forwarded into `main` with a clean worktree after the five index shape statuses, the bilingual CLI scoping and the plan and ledger closeout landed. All 50 canonical tasks used that SHA and passed 5,264 cases and 126,211 assertions; T27 passed 99 cases and 2,289 assertions, T30 61 and 1,416, and T39 199 and 5,265. The merged tree passed the local gates and all five remote checks succeeded: [Go, PostgreSQL and lint](https://github.com/Fanduzi/DeltaScope/actions/runs/46506181170) · [CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46506181361) · [Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/142157112093). Its `delivery-result.json` and per-task receipts are under the `final-attribution-3299bcd5` evidence directory. This ledger addendum changes documentation only; its own fixed-source receipts repeat the same suite and bind to the addendum HEAD.
 
-The final verified delivery is `2e398b0e31e378425d4b41b5e96cd12e5b491f3e`, the ledger addendum that records the delivery diff index and the restored refs. All 50 canonical tasks used that SHA and passed 5,264 cases and 126,211 assertions; the merged tree passed the local gates and all five remote checks: [Go, PostgreSQL and lint](https://github.com/Fanduzi/DeltaScope/actions/runs/46574103131) · [CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46574103194) · [Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/142392287708). Its `delivery-result.json` and per-task receipts are under the `final-diff-index-2e398b0e` evidence directory. The addendum after it changes documentation only; its own receipts bind the same suite to the addendum HEAD.
+The final verified delivery is `b1840fb2722027cedf013090cdfacd3ae9dff556`, the ledger addendum that records the corrected delivery diff index, the restored refs and the branch exceptions. All 50 canonical tasks used that SHA and passed 5,264 cases and 126,211 assertions; the merged tree passed the local gates and all five remote checks: [Go, PostgreSQL and lint](https://github.com/Fanduzi/DeltaScope/actions/runs/46595248241) · [CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46595248196) · [Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/142462757019). Its `delivery-result.json` and per-task receipts are under the `final-closeout-b1840fb2` evidence directory. The addendum after it changes documentation only; its own receipts bind the same suite to the addendum HEAD.
 
 ### Delivery diff index
 
@@ -2460,7 +2460,10 @@ The ranges below are the commits merged at each fast-forward step recorded in th
 | F08 | `10354d2b` | `47cf3020..10354d2b` | 3 | 100 | +28,020/−228 |
 | F08 | `d33ccb97` | `6e2a5d14..d33ccb97` | 3 | 47 | +2,749/−47 |
 | F09 | `0101f8c0` | `1235b0a8^..0101f8c0` | 3 | 20 | +1,632/−22 |
-| F09 | `292e9616` | `3cdcc879..292e9616` | 1 | 1 | +21/−1 |
+| F09 | `292e9616` | `3cdcc879^..292e9616` | 2 | 17 | +243/−18 |
+| F09 | `20b18009` | `9a6d4389^..20b18009` | 3 | 23 | +256/−18 |
+| F09 | `900eecab` | `84b07774^..900eecab` | 2 | 21 | +247/−13 |
+| F09 | `88d62c51` | `7206bfbe^..88d62c51` | 2 | 23 | +313/−16 |
 | F09 | `a5b7cfef` | `fe5ec133..a5b7cfef` | 1 | 9 | +261/−10 |
 | F10 | `0e230ba2` | `75c99ad1..0e230ba2` | 4 | 22 | +241/−24 |
 | F10 | `970a4688` | `efb599c4..970a4688` | 4 | 40 | +1,224/−152 |
@@ -2483,6 +2486,10 @@ The earlier merged-branch cleanup removed this program's milestone branches. The
 ### One-time branch-deletion exception
 
 During the goal's merged-branch cleanup, four program branches were deleted after their work had been merged: `milestone/rule-backlog-evidence-corrections` at `5824f119`, `milestone/rule-backlog-inventory-audit` at `d6730e82`, `milestone/rule-backlog-final-attribution` at `3299bcd5`, and `milestone/rule-backlog-delivery-record` at `ddf458bc`. All four refs were restored at their original tips and no commit was lost. The user confirmed this single deletion event in an interactive decision recorded at 2026-12-01T05:52:44Z, answering "确认接受这四个分支的删除例外（推荐）" to the question that listed these four refs, their restored state and the no-delete requirement; the earlier question had mislisted `milestone/rule-backlog-diff-index`, which was never deleted. No further branch deletion is part of this program.
+
+### F09 forced-deletion exception
+
+During F09 integration retries, the session log records three `git branch -D milestone/pg-alter-constraints` operations at tip `fe5ec133`. The branch was later restored at `f97e3202`, and no commit was lost. The user accepted these three forced deletions as a single one-time exception in an interactive decision recorded at 2026-12-01T10:58:09Z, answering "接受这三次强删的一次性例外（推荐）" to the question that listed the operations, the tip and the restored ref. No further branch deletion is part of this program.
 
 ### One-time delivery-order exception
 
