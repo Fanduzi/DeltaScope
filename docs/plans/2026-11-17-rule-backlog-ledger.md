@@ -1731,8 +1731,8 @@ and [Pages](https://github.com/Fanduzi/DeltaScope/runs/136975898675) passed at t
 | `postgresql.revoke` / `CASCADE/RESTRICT` | The parser preserves behavior and the existing warning remains. T47 retains the native test and scoped column control. | Transitive grant effects need complete grant-chain evidence. |
 | `postgresql.revoke` / `role membership` | Native `REVOKE ADMIN OPTION FOR ... RESTRICT` changes the owned membership tuple. | Audit retains the explicit unsupported marker. |
 | `postgresql.revoke` / `object kinds` | Named schema and supported relation classes share exact identity and privilege checks. | Unsupported kinds and effective privileges retain their own boundary. |
-| `postgresql.create-language` / `CREATE LANGUAGE` | The parameterless form lowers to extension creation. Under the default policy T47 records only the generic `ddl.pg.create_extension.notice`; under the isolated `pg-language-catalog` profile the handler rule loads and reports `applicable=0`, so the shorthand has no language audit. The inventory cell is `notice_only`. | Extension installation, availability and scripts belong to the extension path. |
-| `postgresql.create-language` / `OR REPLACE TRUSTED` | The parameterless form becomes `CREATE EXTENSION IF NOT EXISTS` and only the generic extension notice applies; the inventory cell is `notice_only`. Explicit HANDLER replacement preserves the language OID and owner and is audited under the handler rule. | The parameterless TRUSTED keyword carries no execution premise. |
+| `postgresql.create-language` / `CREATE LANGUAGE` | The parameterless form lowers to extension creation. Under the default policy T47 records exactly one finding, the generic `ddl.pg.create_extension.notice`, although two rules are applicable; under the isolated `pg-language-catalog` profile the handler rule loads and reports `applicable=0`, so the shorthand has no language audit. The inventory cell is `notice_only`. | Extension installation, availability and scripts belong to the extension path. |
+| `postgresql.create-language` / `OR REPLACE TRUSTED` | The parameterless form becomes `CREATE EXTENSION IF NOT EXISTS` and the only finding is the generic extension notice, with two applicable rules; the native step also requires PostgreSQL's `42710` `already exists, skipping` notice. The inventory cell is `notice_only`. Explicit HANDLER replacement preserves the language OID and owner and is audited under the handler rule. | The parameterless TRUSTED keyword carries no execution premise. |
 | `postgresql.create-language` / `HANDLER form` | Qualified handler, INLINE and VALIDATOR signatures, return type, callback order, local database and language-name conflict. | Unqualified callback lookup, actor privileges and callback execution require separate evidence. |
 
 The three rows retain `mixed_coverage`. See [T47](../../testdata/ddl-golden/T47.json),
@@ -1741,9 +1741,10 @@ and [language declarations](../decisions/2026-11-21-postgresql-language-declarat
 
 The 2026-12-02 evidence correction reclassified the `CREATE LANGUAGE` and `OR REPLACE TRUSTED`
 cells from `audited` to `notice_only`: both parameterless shapes lower to extension creation, and
-their only rule is the generic extension notice. T47 now binds a default-policy case to each shape
-that records that notice, and the isolated `pg-language-catalog` cases assert `applicable=0` so the
-language handler rule cannot be credited for the shorthand. The explicit `HANDLER` replacement
+their only finding is the generic extension notice with two applicable rules. T47 now binds a
+default-policy case to each shape that records that notice, requires the native `42710` skipping
+notice on the replacement path, and the isolated `pg-language-catalog` cases assert `applicable=0` so
+the language handler rule cannot be credited for the shorthand. The explicit `HANDLER` replacement
 stays `mixed` with its own signature, identity and owner evidence.
 
 The joint T47 preview passed 125 cases and 3,324 assertions. Delivered at `eacc45d46940f6080c045fe0a4ba0e64b19d0195`. All 50 canonical tasks passed with 4,826 cases and
