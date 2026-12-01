@@ -21367,7 +21367,7 @@
         {
           "subaction_id": "CREATE LANGUAGE",
           "parser_status": "recognized",
-          "audit_status": "audited",
+          "audit_status": "notice_only",
           "applicability": [
             {
               "anchor": "postgresql17",
@@ -21375,10 +21375,11 @@
               "official_presence": "documented",
               "product_scope": "registered",
               "parser_status": "recognized",
-              "audit_status": "audited",
+              "audit_status": "notice_only",
               "evidence": [
                 "file:testdata/ddl-inventory/evidence/postgresql.create-language.create-language.probes.txt",
                 "file:internal/application/audit/catalogdata/ddl-coverage-catalog.json",
+                "file:testdata/ddl-golden/T47.json#pg-language-extension-notice",
                 "file:testdata/ddl-golden/T47.json#pg-language-extension-installed",
                 "file:testdata/ddl-golden/T47.json#pg-language-extension-absent",
                 "file:testdata/ddl-golden/T47.json#pg-language-known-language-extension-availability"
@@ -21389,7 +21390,7 @@
         {
           "subaction_id": "OR REPLACE TRUSTED",
           "parser_status": "recognized",
-          "audit_status": "audited",
+          "audit_status": "notice_only",
           "applicability": [
             {
               "anchor": "postgresql17",
@@ -21397,10 +21398,11 @@
               "official_presence": "documented",
               "product_scope": "registered",
               "parser_status": "recognized",
-              "audit_status": "audited",
+              "audit_status": "notice_only",
               "evidence": [
                 "file:testdata/ddl-inventory/evidence/postgresql.create-language.or-replace-trusted.probes.txt",
                 "file:internal/application/audit/catalogdata/ddl-coverage-catalog.json",
+                "file:testdata/ddl-golden/T47.json#pg-language-replacement-extension-notice",
                 "file:testdata/ddl-golden/T47.json#pg-language-replacement-extension-installed"
               ]
             }

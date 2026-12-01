@@ -10,6 +10,19 @@ Unqualified callbacks require the effective search path. Actor privileges, callb
 
 The PostgreSQL grammar emits a `CreateExtensionStmt` for parameterless `CREATE LANGUAGE`. Its `OR REPLACE` sets the extension `IF NOT EXISTS` flag and `TRUSTED` has no effect. Extension availability, installation permissions and scripts remain governed by the extension path. The native fixtures compare installed and unavailable extensions and preserve the existing extension classification.
 
+## Extension shorthand boundary
+
+`CREATE LANGUAGE name` and `CREATE OR REPLACE TRUSTED LANGUAGE name` without callbacks are extension
+statements, not language declarations. The parser lowers both to `CreateExtensionStmt`, and the only
+rule that applies is the generic `ddl.pg.create_extension.notice`. The language handler rule loads but
+reports `applicable=0` for these shapes, so no language-specific finding can be credited to them.
+
+T47 records both sides. Two default-policy cases (`pg-language-extension-notice`,
+`pg-language-replacement-extension-notice`) assert the notice finding and one applicable rule, and the
+four isolated `pg-language-catalog` shorthand cases assert `applicable=0`. The inventory cells for the
+two shorthand subactions are therefore `notice_only`; the explicit `HANDLER` replacement remains
+`mixed` under the handler rule.
+
 ## Verification
 
 - [Canonical T47](../../testdata/ddl-golden/T47.json)
