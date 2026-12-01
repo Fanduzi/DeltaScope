@@ -1772,6 +1772,17 @@ and this ledger distinguish two applicable rules from the single extension-notic
 [CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46722006122) ·
 [Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/142909960324).
 
+The inventory wording correction shipped at `6c3d7ce60213fea13129ae6a6517fc1ffbeb4466` on
+`milestone/pg-language-inventory-wording`. The `postgresql.create-language` status evidence now
+states two applicable rules and exactly one finding for the default-policy shorthand cases, and
+records the measured native results: the installed `CREATE LANGUAGE plpgsql` refuses with `42710`,
+unavailable extensions refuse with `0A000`, and both `OR REPLACE` cases require the `42710` skipping
+notice. No rule, default or classification changed. T47 passed 127 cases and 3,420 assertions; all
+50 canonical tasks passed 5,268 cases and 126,355 assertions.
+[Go, PostgreSQL and lint](https://github.com/Fanduzi/DeltaScope/actions/runs/46738015882) ·
+[CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46738015822) ·
+[Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/142967411455).
+
 ## F06 exact dimension review
 
 | Original cell | TiDB 8.5 evidence | Audit boundary |
