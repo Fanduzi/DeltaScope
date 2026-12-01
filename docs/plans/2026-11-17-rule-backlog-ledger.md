@@ -1755,6 +1755,12 @@ read-only review, owned resource cleanup and merged-root gates passed.
 [TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/44954200431/job/136998584537),
 and [Pages](https://github.com/Fanduzi/DeltaScope/runs/136998660126) passed at the delivered SHA.
 
+The 2026-12-02 language correction shipped at `1731978ce309153e7a1fcf7086488a898c323438` on
+`milestone/pg-language-evidence`. T47 passed 127 cases and 3,418 assertions; all 50 canonical tasks
+passed 5,268 cases and 126,353 assertions. [Go, PostgreSQL and lint](https://github.com/Fanduzi/DeltaScope/actions/runs/46704664114) ·
+[CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46704663954) ·
+[Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/142847580568).
+
 ## F06 exact dimension review
 
 | Original cell | TiDB 8.5 evidence | Audit boundary |
@@ -1967,6 +1973,14 @@ read-only review, owned resource cleanup and merged-root gates passed.
 [Lint](https://github.com/Fanduzi/DeltaScope/actions/runs/45011808279/job/137175555249),
 [TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/45011808292/job/137175555724),
 and [Pages](https://github.com/Fanduzi/DeltaScope/runs/137175629084) passed at the delivered SHA.
+
+The 2026-12-01 evidence correction shipped at `cbdd8f6a92cb2a23356203cb35ec5af6031e656b` on
+`milestone/pg-recursive-view-evidence`. It adds the two isolated recursive output cases above and
+binds the inventory RECURSIVE cell to them, keeping the general prohibition control. T40 passed 189
+cases and 5,698 assertions; all 50 canonical tasks passed 5,266 cases and 126,259 assertions.
+[Go, PostgreSQL and lint](https://github.com/Fanduzi/DeltaScope/actions/runs/46687742217) ·
+[CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46687742433) ·
+[Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/142786489766).
 
 ## F09 deferrability on partition-derived foreign keys (D54)
 
@@ -2449,6 +2463,10 @@ The inventory and CLI reference corrections shipped at `3299bcd507b67ec59321ead0
 
 The branch restoration and range corrections were verified at `b1840fb2722027cedf013090cdfacd3ae9dff556`. Its 50 tasks passed 5,264 cases and 126,211 assertions. The parent of this report, `64a4ed905179ff8887be2c16bdc074793c20983f`, then shipped on `milestone/rule-backlog-final-index` with a clean delivery worktree. Its own 50 tasks passed 5,264 cases and 126,211 assertions, including T27 (99/2,289), T30 (61/1,416) and T39 (199/5,265). `final-index-64a4ed90/delivery-result.json` identifies the CLI and the five successful remote checks. [Checks at b1840fb2](https://github.com/Fanduzi/DeltaScope/commit/b1840fb2722027cedf013090cdfacd3ae9dff556/checks) · [Go, PostgreSQL and lint at 64a4ed90](https://github.com/Fanduzi/DeltaScope/actions/runs/46642839283) · [CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46642839412) · [Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/142626342576)
 
+The commit-index report then shipped as `d092a8922804f7bedd1105aa412298d8f8b5773c` on `milestone/rule-backlog-commit-index`. Its fixed-source run passed all 50 tasks with 5,264 cases and 126,211 assertions; T39 passed 199 cases and 5,265 assertions. [Go, PostgreSQL and lint](https://github.com/Fanduzi/DeltaScope/actions/runs/46665115070) · [CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46665114922) · [Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/142705118263)
+
+Two review corrections followed on dedicated milestone branches. `cbdd8f6a92cb2a23356203cb35ec5af6031e656b` bound the RECURSIVE view cell to two native output cases; 50 tasks passed 5,266 cases and 126,259 assertions, T40 189 and 5,698. `1731978ce309153e7a1fcf7086488a898c323438` reclassified the two language shorthand cells to `notice_only` and added the default-policy notice cases; 50 tasks passed 5,268 cases and 126,353 assertions, T47 127 and 3,418. Each merged with a clean worktree, passed the merged-root gates and five remote checks: [cbdd8f6a](https://github.com/Fanduzi/DeltaScope/commit/cbdd8f6a92cb2a23356203cb35ec5af6031e656b/checks) · [1731978c](https://github.com/Fanduzi/DeltaScope/commit/1731978ce309153e7a1fcf7086488a898c323438/checks)
+
 ### Verification of this report
 
 The report itself is the single documentation commit on `milestone/rule-backlog-commit-index` immediately after `64a4ed905179ff8887be2c16bdc074793c20983f`. Its task and milestone diffs both cover the plan and this ledger. In a checkout containing the delivery, the following commands resolve the immutable child on the published first-parent chain and show its exact file scope and CI runs.
@@ -2464,6 +2482,8 @@ gh api "repos/Fanduzi/DeltaScope/commits/$report_sha/check-runs" --jq '.check_ru
 ```
 
 The local delivery receipt is `/private/tmp/ds-r2-opclass.CUubqR/commit-index.kn4PZd/delivery-result.json`. Its `head` and `golden.sha` identify the report revision. The same directory holds the aggregate `full/all/artifact.json`, the 50 per-task receipts, the post-merge gate log and `program-accounting.json`. The published commit lookup remains available through the report’s unique commit subject. [Report commit](https://github.com/Fanduzi/DeltaScope/search?q=%22index+every+merged+rule+family+delivery%22&type=commits)
+
+The diff index ends at `64a4ed90`. The report commit is its first child; later first-parent commits record the two evidence corrections and this ledger revision. `git log --first-parent --format='%H %s' 64a4ed90..origin/main` lists the chain, and the [closeout](#program-closeout-for-the-19-planned-families) names each delivered SHA with its golden totals and remote checks.
 
 ### Delivery diff index
 
