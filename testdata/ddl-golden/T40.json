@@ -9326,6 +9326,62 @@
      ]
    },
    {
+     "id": "pg-create-view-recursive-self-reference",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-view-output",
+     "connect": {"host": "127.0.0.1", "port": 25432, "user": "postgres", "database": "postgres", "schema": "public"},
+     "sql": "CREATE RECURSIVE VIEW public.t40_recursive_view (n) AS SELECT 1 UNION ALL SELECT n+1 FROM t40_recursive_view WHERE n < 3",
+     "args": ["--fail-on", "none"],
+     "setup": [{
+       "name": "check target before audit",
+       "sql": "SELECT 1",
+       "expect_rc": 0,
+       "verify": [{"assert": "target absent", "sql": "SELECT to_regclass('public.t40_recursive_view') IS NULL", "expect": "t"}]
+     }],
+     "expect": {
+       "exit": 0, "verdict": "review", "statements": 1, "findings": 0, "diagnostics": 0, "unsupported": 0,
+       "coverage": "unverified", "statement_coverage": ["unverified"], "statement_indices": [0],
+       "rule_summary_loaded": 1, "rule_summary_applicable": 1, "finding_entries": [], "evidence_gaps": 1,
+       "evidence_gap_entries": [{"index": 0, "rule_id": "ddl.pg.create_view.output.valid", "reason_code": "unproven_pg_view_output", "required_facts": ["view.query_output"]}]
+     },
+     "post_verify": [{"assert": "audit left target absent", "sql": "SELECT to_regclass('public.t40_recursive_view') IS NULL", "expect": "t"}],
+     "execute": [{
+       "name": "create recursive view and read its output column before rollback",
+       "sql": "BEGIN;\nCREATE RECURSIVE VIEW public.t40_recursive_view (n) AS SELECT 1 UNION ALL SELECT n+1 FROM t40_recursive_view WHERE n < 3;\nSELECT 'view='||c.relkind::text||':'||a.attname||':'||a.atttypid::regtype::text FROM pg_catalog.pg_class c JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid WHERE c.oid='public.t40_recursive_view'::regclass AND a.attnum=1 AND NOT a.attisdropped;\nROLLBACK;",
+       "via": "stdin", "expect_rc": 0, "stdout_contains": ["view=v:n:integer"]
+     }],
+     "structure": [{"assert": "rollback removed the view", "sql": "SELECT to_regclass('public.t40_recursive_view') IS NULL", "expect": "t"}]
+   },
+   {
+     "id": "pg-create-view-recursive-missing-column",
+     "anchor": "postgres17",
+     "dialect": "postgresql",
+     "policy": "pg-create-view-output",
+     "connect": {"host": "127.0.0.1", "port": 25432, "user": "postgres", "database": "postgres", "schema": "public"},
+     "sql": "CREATE RECURSIVE VIEW public.t40_recursive_view (n) AS SELECT 1 UNION ALL SELECT missing_n+1 FROM t40_recursive_view WHERE n < 3",
+     "args": ["--fail-on", "none"],
+     "setup": [{
+       "name": "check target before audit",
+       "sql": "SELECT 1",
+       "expect_rc": 0,
+       "verify": [{"assert": "target absent", "sql": "SELECT to_regclass('public.t40_recursive_view') IS NULL", "expect": "t"}]
+     }],
+     "expect": {
+       "exit": 0, "verdict": "review", "statements": 1, "findings": 0, "diagnostics": 0, "unsupported": 0,
+       "coverage": "unverified", "statement_coverage": ["unverified"], "statement_indices": [0],
+       "rule_summary_loaded": 1, "rule_summary_applicable": 1, "finding_entries": [], "evidence_gaps": 1,
+       "evidence_gap_entries": [{"index": 0, "rule_id": "ddl.pg.create_view.output.valid", "reason_code": "unproven_pg_view_output", "required_facts": ["view.query_output"]}]
+     },
+     "post_verify": [{"assert": "audit left target absent", "sql": "SELECT to_regclass('public.t40_recursive_view') IS NULL", "expect": "t"}],
+     "execute": [{
+       "name": "refuse the undefined recursive column",
+       "sql": "\\set VERBOSITY verbose\nBEGIN;\nCREATE RECURSIVE VIEW public.t40_recursive_view (n) AS SELECT 1 UNION ALL SELECT missing_n+1 FROM t40_recursive_view WHERE n < 3;\nROLLBACK;",
+       "via": "stdin", "expect_rc": 3, "stderr_contains": ["ERROR:  42703:"]
+     }],
+     "structure": [{"assert": "refusal left target absent", "sql": "SELECT to_regclass('public.t40_recursive_view') IS NULL", "expect": "t"}]
+   },
+   {
      "id": "pg-matview-extension-add-exact-installed-extension",
      "anchor": "postgres17",
      "dialect": "postgresql",
@@ -27285,6 +27341,8 @@
   "T40.meta.pg-create-view-output-empty-output-create",
   "T40.meta.pg-create-view-output-unlogged-view",
   "T40.meta.pg-create-view-output-explicit-temp-alias",
+  "T40.meta.pg-create-view-recursive-self-reference",
+  "T40.meta.pg-create-view-recursive-missing-column",
   "T40.cli.matview-extension-offline",
   "T40.meta.pg-matview-extension-add-exact-installed-extension",
   "T40.meta.pg-matview-extension-add-same-attachment",
