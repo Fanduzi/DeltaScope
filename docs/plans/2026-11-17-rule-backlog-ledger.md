@@ -2441,11 +2441,11 @@ The first inventory and evidence-attribution correction shipped at `d6730e822c30
 
 The delivery of record is `3299bcd507b67ec59321ead01a38ccf12932b8cb` on `milestone/rule-backlog-final-attribution`, fast-forwarded into `main` with a clean worktree after the five index shape statuses, the bilingual CLI scoping and the plan and ledger closeout landed. All 50 canonical tasks used that SHA and passed 5,264 cases and 126,211 assertions; T27 passed 99 cases and 2,289 assertions, T30 61 and 1,416, and T39 199 and 5,265. The merged tree passed the local gates and all five remote checks succeeded: [Go, PostgreSQL and lint](https://github.com/Fanduzi/DeltaScope/actions/runs/46506181170) · [CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46506181361) · [Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/142157112093). Its `delivery-result.json` and per-task receipts are under the `final-attribution-3299bcd5` evidence directory. This ledger addendum changes documentation only; its own fixed-source receipts repeat the same suite and bind to the addendum HEAD.
 
-The final shipping commit is `ddf458bc414f48792d2cd5fb02537992edcd5674`, a documentation-only ledger addendum after `3299bcd5`. All 50 canonical tasks used that SHA and passed 5,264 cases and 126,211 assertions; the merged tree passed the local gates and all five remote checks: [Go, PostgreSQL and lint](https://github.com/Fanduzi/DeltaScope/actions/runs/46563291353) · [CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46563291453) · [Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/142356113601). Its `delivery-result.json` and per-task receipts are under the `final-delivery-record-ddf458bc` evidence directory.
+The final verified delivery is `2e398b0e31e378425d4b41b5e96cd12e5b491f3e`, the ledger addendum that records the delivery diff index and the restored refs. All 50 canonical tasks used that SHA and passed 5,264 cases and 126,211 assertions; the merged tree passed the local gates and all five remote checks: [Go, PostgreSQL and lint](https://github.com/Fanduzi/DeltaScope/actions/runs/46574103131) · [CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46574103194) · [Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/142392287708). Its `delivery-result.json` and per-task receipts are under the `final-diff-index-2e398b0e` evidence directory. The addendum after it changes documentation only; its own receipts bind the same suite to the addendum HEAD.
 
 ### Delivery diff index
 
-The ranges below are the commits merged at each fast-forward step recorded in the `main` reflog. A range covers the family's rule, test, evidence and ledger commits for that tranche; later per-dimension sections name the remaining evidence. F09's constraint tranche is `1235b0a8..0101f8c0`, which contains the rule commit `1235b0a8`, the evidence commit `1414066d` and the ledger commit `0101f8c0`, not only the final documentation change.
+The ranges below are the commits merged at each fast-forward step recorded in the `main` reflog. A range covers the family's rule, test, evidence and ledger commits for that tranche; later per-dimension sections name the remaining evidence. F09's constraint tranche is `1235b0a8^..0101f8c0`, which contains the rule commit `1235b0a8`, the evidence commit `1414066d` and the ledger commit `0101f8c0`, not only the final documentation change.
 
 | Family | Tranche tip | Commit range | Commits | Files | Lines |
 | --- | --- | --- | ---: | ---: | ---: |
@@ -2453,13 +2453,13 @@ The ranges below are the commits merged at each fast-forward step recorded in th
 | F02 | `d49b805c` | `a2f73b0c..d49b805c` | 3 | 37 | +12,986/−59 |
 | F03 | `cec48651` | `3b0cd01b..cec48651` | 3 | 21 | +4,149/−74 |
 | F04 | `3b0cd01b` | `d49b805c..3b0cd01b` | 3 | 31 | +5,744/−104 |
-| F04 | `2f9d3a8d` | `2f9d3a8d^..2f9d3a8d` | 1 | 1 | +1/−1 |
+| F04 | `7f6901fb` | `22123a10^..7f6901fb` | 9 | 35 | +1,498/−44 |
 | F05 | `07f4aca5` | `0b485f88..07f4aca5` | 3 | 18 | +7,928/−224 |
 | F06 | `0b485f88` | `eacc45d4..0b485f88` | 3 | 6 | +729/−18 |
 | F07 | `3eba78f6` | `ddeec62e..3eba78f6` | 3 | 57 | +6,665/−132 |
 | F08 | `10354d2b` | `47cf3020..10354d2b` | 3 | 100 | +28,020/−228 |
 | F08 | `d33ccb97` | `6e2a5d14..d33ccb97` | 3 | 47 | +2,749/−47 |
-| F09 | `0101f8c0` | `1235b0a8..0101f8c0` | 3 | 20 | +1,632/−22 |
+| F09 | `0101f8c0` | `1235b0a8^..0101f8c0` | 3 | 20 | +1,632/−22 |
 | F09 | `292e9616` | `3cdcc879..292e9616` | 1 | 1 | +21/−1 |
 | F09 | `a5b7cfef` | `fe5ec133..a5b7cfef` | 1 | 9 | +261/−10 |
 | F10 | `0e230ba2` | `75c99ad1..0e230ba2` | 4 | 22 | +241/−24 |
@@ -2479,6 +2479,10 @@ The ranges below are the commits merged at each fast-forward step recorded in th
 ### Restored milestone refs
 
 The earlier merged-branch cleanup removed this program's milestone branches. They are restored at their original tips and no branch remains deleted by the program: `milestone/rule-backlog-evidence-corrections` at `5824f119`, `milestone/rule-backlog-inventory-audit` at `d6730e82`, `milestone/rule-backlog-final-attribution` at `3299bcd5`, `milestone/rule-backlog-delivery-record` at `ddf458bc`, plus the fourteen refs recorded in the cleanup receipt (`docs/pg-reloptions-policy-boundary`, `milestone/mysql-drop-index-inbound`, `milestone/pg-alter-constraints`, `milestone/pg-alter-unique-advice`, `milestone/pg-create-partition-prerequisites`, `milestone/pg-drop-check-advice`, `milestone/pg-index-advice`, `milestone/pg-index-opclass-attachment`, `milestone/pg-refresh-no-data-advice`, `milestone/pg-truncate-cascade`, `milestone/pg-truncate-row-threshold`, `milestone/rule-backlog-audit-receipts`, `milestone/rule-backlog-evidence-audit`, `milestone/rule-program-closeout`). The deletion events remain in the session record; the final repository state keeps every ref.
+
+### One-time branch-deletion exception
+
+During the goal's merged-branch cleanup, four program branches were deleted after their work had been merged: `milestone/rule-backlog-evidence-corrections` at `5824f119`, `milestone/rule-backlog-inventory-audit` at `d6730e82`, `milestone/rule-backlog-final-attribution` at `3299bcd5`, and `milestone/rule-backlog-delivery-record` at `ddf458bc`. All four refs were restored at their original tips and no commit was lost. The user confirmed this single deletion event in an interactive decision recorded at 2026-12-01T05:52:44Z, answering "确认接受这四个分支的删除例外（推荐）" to the question that listed these four refs, their restored state and the no-delete requirement; the earlier question had mislisted `milestone/rule-backlog-diff-index`, which was never deleted. No further branch deletion is part of this program.
 
 ### One-time delivery-order exception
 
