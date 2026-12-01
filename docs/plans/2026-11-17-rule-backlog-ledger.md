@@ -1762,6 +1762,16 @@ passed 5,268 cases and 126,353 assertions. [Go, PostgreSQL and lint](https://git
 [CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46704663954) ·
 [Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/142847580568).
 
+The skip-notice correction shipped at `e353976e6f00537319c21b11f394e9e56efabe33` on
+`milestone/pg-language-skip-evidence`. T47 now requires PostgreSQL's `42710`
+`already exists, skipping` notice on both replacement cases, so the native skip cannot be read as an
+in-place modification, while the installed shorthand keeps its `42710` refusal. The decision record
+and this ledger distinguish two applicable rules from the single extension-notice finding. T47 passed
+127 cases and 3,420 assertions; all 50 canonical tasks passed 5,268 cases and 126,355 assertions.
+[Go, PostgreSQL and lint](https://github.com/Fanduzi/DeltaScope/actions/runs/46722006167) ·
+[CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46722006122) ·
+[Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/142909960324).
+
 ## F06 exact dimension review
 
 | Original cell | TiDB 8.5 evidence | Audit boundary |
