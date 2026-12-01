@@ -13,15 +13,19 @@ The PostgreSQL grammar emits a `CreateExtensionStmt` for parameterless `CREATE L
 ## Extension shorthand boundary
 
 `CREATE LANGUAGE name` and `CREATE OR REPLACE TRUSTED LANGUAGE name` without callbacks are extension
-statements, not language declarations. The parser lowers both to `CreateExtensionStmt`, and the only
-rule that applies is the generic `ddl.pg.create_extension.notice`. The language handler rule loads but
-reports `applicable=0` for these shapes, so no language-specific finding can be credited to them.
+statements, not language declarations. The parser lowers both to `CreateExtensionStmt`. Under the
+default policy the only finding is the generic `ddl.pg.create_extension.notice`, while two rules are
+applicable; the receipt distinguishes the applicable-rule count from the single finding. The
+language handler rule loads but reports `applicable=0` for these shapes, so no language-specific
+finding can be credited to them.
 
 T47 records both sides. Two default-policy cases (`pg-language-extension-notice`,
-`pg-language-replacement-extension-notice`) assert the notice finding and one applicable rule, and the
-four isolated `pg-language-catalog` shorthand cases assert `applicable=0`. The inventory cells for the
-two shorthand subactions are therefore `notice_only`; the explicit `HANDLER` replacement remains
-`mixed` under the handler rule.
+`pg-language-replacement-extension-notice`) assert exactly one finding, the generic notice, with two
+applicable rules, and the four isolated `pg-language-catalog` shorthand cases assert `applicable=0`.
+The replacement shape also requires PostgreSQL's `42710` `already exists, skipping` notice, so the
+skip path cannot be read as an in-place modification. The inventory cells for the two shorthand
+subactions are therefore `notice_only`; the explicit `HANDLER` replacement remains `mixed` under the
+handler rule.
 
 ## Verification
 

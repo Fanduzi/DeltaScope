@@ -13890,6 +13890,9 @@
      "expect_rc": 0,
      "stdout_contains": [
       "changed=true"
+     ],
+     "stderr_contains": [
+      "NOTICE:  42710: extension \"plpgsql\" already exists, skipping"
      ]
     }
    ],
@@ -14400,6 +14403,9 @@
      "expect_rc": 0,
      "stdout_contains": [
       "changed=true"
+     ],
+     "stderr_contains": [
+      "NOTICE:  42710: extension \"plpgsql\" already exists, skipping"
      ]
     }
    ],
