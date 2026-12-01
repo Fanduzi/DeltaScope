@@ -15479,7 +15479,7 @@ rows:
     status: mixed_coverage
     parser_status: partial
     audit_status: mixed
-    status_evidence: "2026-11-24 T33 (#116) observed baseline: offline pg17 probes over 4 shapes -> 3 audited, 1 explicit_unsupported; golden manifests and native execution evidence land with the owner task"
+    status_evidence: "2026-12-02 review correction: the parameterless CREATE LANGUAGE and OR REPLACE TRUSTED shapes lower to extension creation and only the generic extension notice applies (T47 default-policy cases); the language handler rule audits the explicit HANDLER form, which stays mixed. Native T47 controls cover installed, unavailable and replacement paths"
     targets: language name, trusted flag, handlers
     applicability:
       - anchor: postgresql17
@@ -15492,26 +15492,26 @@ rows:
     subaction_status:
       - subaction_id: CREATE LANGUAGE
         parser_status: recognized
-        audit_status: audited
+        audit_status: notice_only
         applicability:
           - anchor: postgresql17
             version_range: "17"
             official_presence: documented
             product_scope: registered
             parser_status: recognized
-            audit_status: audited
-            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-language.create-language.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T47.json#pg-language-extension-installed, file:testdata/ddl-golden/T47.json#pg-language-extension-absent, file:testdata/ddl-golden/T47.json#pg-language-known-language-extension-availability]
+            audit_status: notice_only
+            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-language.create-language.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T47.json#pg-language-extension-notice, file:testdata/ddl-golden/T47.json#pg-language-extension-installed, file:testdata/ddl-golden/T47.json#pg-language-extension-absent, file:testdata/ddl-golden/T47.json#pg-language-known-language-extension-availability]
       - subaction_id: OR REPLACE TRUSTED
         parser_status: recognized
-        audit_status: audited
+        audit_status: notice_only
         applicability:
           - anchor: postgresql17
             version_range: "17"
             official_presence: documented
             product_scope: registered
             parser_status: recognized
-            audit_status: audited
-            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-language.or-replace-trusted.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T47.json#pg-language-replacement-extension-installed]
+            audit_status: notice_only
+            evidence: [file:testdata/ddl-inventory/evidence/postgresql.create-language.or-replace-trusted.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T47.json#pg-language-replacement-extension-notice, file:testdata/ddl-golden/T47.json#pg-language-replacement-extension-installed]
       - subaction_id: HANDLER form
         parser_status: recognized
         audit_status: mixed

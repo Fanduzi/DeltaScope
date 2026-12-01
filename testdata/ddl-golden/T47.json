@@ -13605,7 +13605,8 @@
      "PGLanguageState",
      "HandlerReturn",
      "catalog_only_callback"
-    ]
+    ],
+    "rule_summary_applicable": 0
    },
    "post_verify": [
     {
@@ -13856,7 +13857,8 @@
      "PGLanguageState",
      "HandlerReturn",
      "catalog_only_callback"
-    ]
+    ],
+    "rule_summary_applicable": 0
    },
    "post_verify": [
     {
@@ -13950,6 +13952,516 @@
       {
        "assert": "owned schema absent",
        "sql": "SELECT count(*) FROM pg_namespace WHERE nspname='pglang_2'",
+       "expect": "0"
+      }
+     ],
+     "drops_fixture": true,
+     "expect_rc": 0
+    }
+   ]
+  },
+  {
+   "id": "pg-language-extension-notice",
+   "anchor": "postgres17",
+   "dialect": "postgresql",
+   "connect": {
+    "host": "127.0.0.1",
+    "port": 25432,
+    "user": "postgres",
+    "database": "postgres",
+    "schema": "pglang_19"
+   },
+   "fixture": {
+    "cleanup": [
+     {
+      "name": "remove owned language",
+      "fixture_key": "language",
+      "sql": "DROP LANGUAGE \"pglang_19 Owned PL\"",
+      "verify": {
+       "assert": "owned language absent",
+       "sql": "SELECT count(*) FROM pg_language WHERE lanname='pglang_19 Owned PL'",
+       "expect": "0"
+      }
+     },
+     {
+      "name": "remove owned role",
+      "fixture_key": "role",
+      "sql": "DROP ROLE pglang_19_owner",
+      "verify": {
+       "assert": "owned role absent",
+       "sql": "SELECT count(*) FROM pg_roles WHERE rolname='pglang_19_owner'",
+       "expect": "0"
+      }
+     },
+     {
+      "name": "remove owned schema",
+      "fixture_key": "schema",
+      "sql": "DROP SCHEMA pglang_19 CASCADE",
+      "verify": {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_namespace WHERE nspname='pglang_19'",
+       "expect": "0"
+      }
+     }
+    ]
+   },
+   "sql": "CREATE LANGUAGE plpgsql",
+   "args": [
+    "--fail-on",
+    "none"
+   ],
+   "setup": [
+    {
+     "name": "prove schema absent",
+     "fixture_key": "schema",
+     "requires_absence": true,
+     "sql": "SELECT 1",
+     "expect_rc": 0,
+     "verify": [
+      {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_namespace WHERE nspname='pglang_19'",
+       "expect": "0"
+      }
+     ]
+    },
+    {
+     "name": "create owned schema",
+     "fixture_key": "schema",
+     "creates_fixture": true,
+     "sql": "CREATE SCHEMA pglang_19",
+     "expect_rc": 0
+    },
+    {
+     "name": "create witness objects",
+     "expect_rc": 0,
+     "sql": "CREATE FUNCTION pglang_19.bad_handler() RETURNS int LANGUAGE sql AS 'SELECT 1';\nCREATE FUNCTION pglang_19.catalog_only_callback() RETURNS int LANGUAGE sql AS 'SELECT 1';\nCREATE TABLE pglang_19.t(id int);\nINSERT INTO pglang_19.t VALUES (7);\nCREATE SEQUENCE pglang_19.guard START 7;"
+    },
+    {
+     "name": "prove role absent",
+     "fixture_key": "role",
+     "requires_absence": true,
+     "sql": "SELECT 1",
+     "expect_rc": 0,
+     "verify": [
+      {
+       "assert": "owned role absent",
+       "sql": "SELECT count(*) FROM pg_roles WHERE rolname='pglang_19_owner'",
+       "expect": "0"
+      }
+     ]
+    },
+    {
+     "name": "create owned role",
+     "fixture_key": "role",
+     "creates_fixture": true,
+     "sql": "CREATE ROLE pglang_19_owner",
+     "expect_rc": 0
+    },
+    {
+     "name": "prove language absent",
+     "fixture_key": "language",
+     "requires_absence": true,
+     "sql": "SELECT 1",
+     "expect_rc": 0,
+     "verify": [
+      {
+       "assert": "owned language absent",
+       "sql": "SELECT count(*) FROM pg_language WHERE lanname='pglang_19 Owned PL'",
+       "expect": "0"
+      }
+     ]
+    },
+    {
+     "name": "create owned language",
+     "fixture_key": "language",
+     "creates_fixture": true,
+     "sql": "CREATE LANGUAGE \"pglang_19 Owned PL\" HANDLER pg_catalog.plpgsql_call_handler",
+     "expect_rc": 0
+    },
+    {
+     "name": "record prior language and extension state",
+     "expect_rc": 0,
+     "sql": "ALTER LANGUAGE \"pglang_19 Owned PL\" OWNER TO pglang_19_owner;\nCREATE TABLE pglang_19.lang_before AS SELECT oid,lanname,lanowner,lanispl,lanpltrusted,lanplcallfoid,laninline,lanvalidator FROM pg_language WHERE lanname IN ('pglang_19 Owned PL','pglang_19 New PL','pglang_19 owned PL','plpgsql');\nCREATE TABLE pglang_19.ext_before AS SELECT name,default_version,installed_version FROM pg_available_extensions WHERE name IN ('plpgsql','plpython3u','pglang_19_unavailable');"
+    }
+   ],
+   "expect": {
+    "exit": 0,
+    "verdict": "pass",
+    "statements": 1,
+    "findings": 1,
+    "diagnostics": 0,
+    "unsupported": 0,
+    "coverage": "complete",
+    "statement_coverage": [
+     "complete"
+    ],
+    "statement_indices": [
+     0
+    ],
+    "finding_entries": [
+     {
+      "index": 0,
+      "rule_id": "ddl.pg.create_extension.notice",
+      "level": "notice"
+     }
+    ],
+    "finding_metadata": [],
+    "evidence_gaps": 0,
+    "evidence_gap_entries": [],
+    "serialized_not_contains": [
+     "PGLanguageState",
+     "HandlerReturn",
+     "catalog_only_callback"
+    ]
+   },
+   "post_verify": [
+    {
+     "assert": "lang_before unchanged",
+     "sql": "SELECT count(*) FROM ((TABLE pglang_19.lang_before EXCEPT (SELECT oid,lanname,lanowner,lanispl,lanpltrusted,lanplcallfoid,laninline,lanvalidator FROM pg_language WHERE lanname IN ('pglang_19 Owned PL','pglang_19 New PL','pglang_19 owned PL','plpgsql'))) UNION ALL ((SELECT oid,lanname,lanowner,lanispl,lanpltrusted,lanplcallfoid,laninline,lanvalidator FROM pg_language WHERE lanname IN ('pglang_19 Owned PL','pglang_19 New PL','pglang_19 owned PL','plpgsql')) EXCEPT TABLE pglang_19.lang_before)) AS delta",
+     "expect": "0"
+    },
+    {
+     "assert": "ext_before unchanged",
+     "sql": "SELECT count(*) FROM ((TABLE pglang_19.ext_before EXCEPT (SELECT name,default_version,installed_version FROM pg_available_extensions WHERE name IN ('plpgsql','plpython3u','pglang_19_unavailable'))) UNION ALL ((SELECT name,default_version,installed_version FROM pg_available_extensions WHERE name IN ('plpgsql','plpython3u','pglang_19_unavailable')) EXCEPT TABLE pglang_19.ext_before)) AS delta",
+     "expect": "0"
+    },
+    {
+     "assert": "witness row remains",
+     "sql": "SELECT id FROM pglang_19.t",
+     "expect": "7"
+    },
+    {
+     "assert": "sequence unchanged",
+     "sql": "SELECT last_value::text||':'||is_called::text FROM pglang_19.guard",
+     "expect": "7:false"
+    }
+   ],
+   "execute": [
+    {
+     "name": "run native PostgreSQL language DDL",
+     "sql": "\\set VERBOSITY verbose\nBEGIN; CREATE LANGUAGE plpgsql; ROLLBACK;",
+     "via": "stdin",
+     "expect_rc": 3,
+     "stderr_contains": [
+      "ERROR:  42710:"
+     ]
+    }
+   ],
+   "structure": [
+    {
+     "assert": "lang_before unchanged",
+     "sql": "SELECT count(*) FROM ((TABLE pglang_19.lang_before EXCEPT (SELECT oid,lanname,lanowner,lanispl,lanpltrusted,lanplcallfoid,laninline,lanvalidator FROM pg_language WHERE lanname IN ('pglang_19 Owned PL','pglang_19 New PL','pglang_19 owned PL','plpgsql'))) UNION ALL ((SELECT oid,lanname,lanowner,lanispl,lanpltrusted,lanplcallfoid,laninline,lanvalidator FROM pg_language WHERE lanname IN ('pglang_19 Owned PL','pglang_19 New PL','pglang_19 owned PL','plpgsql')) EXCEPT TABLE pglang_19.lang_before)) AS delta",
+     "expect": "0"
+    },
+    {
+     "assert": "ext_before unchanged",
+     "sql": "SELECT count(*) FROM ((TABLE pglang_19.ext_before EXCEPT (SELECT name,default_version,installed_version FROM pg_available_extensions WHERE name IN ('plpgsql','plpython3u','pglang_19_unavailable'))) UNION ALL ((SELECT name,default_version,installed_version FROM pg_available_extensions WHERE name IN ('plpgsql','plpython3u','pglang_19_unavailable')) EXCEPT TABLE pglang_19.ext_before)) AS delta",
+     "expect": "0"
+    },
+    {
+     "assert": "witness row remains",
+     "sql": "SELECT id FROM pglang_19.t",
+     "expect": "7"
+    },
+    {
+     "assert": "sequence unchanged",
+     "sql": "SELECT last_value::text||':'||is_called::text FROM pglang_19.guard",
+     "expect": "7:false"
+    }
+   ],
+   "teardown": [
+    {
+     "name": "remove owned language",
+     "fixture_key": "language",
+     "sql": "DROP LANGUAGE \"pglang_19 Owned PL\"",
+     "verify": [
+      {
+       "assert": "owned language absent",
+       "sql": "SELECT count(*) FROM pg_language WHERE lanname='pglang_19 Owned PL'",
+       "expect": "0"
+      }
+     ],
+     "drops_fixture": true,
+     "expect_rc": 0
+    },
+    {
+     "name": "remove owned role",
+     "fixture_key": "role",
+     "sql": "DROP ROLE pglang_19_owner",
+     "verify": [
+      {
+       "assert": "owned role absent",
+       "sql": "SELECT count(*) FROM pg_roles WHERE rolname='pglang_19_owner'",
+       "expect": "0"
+      }
+     ],
+     "drops_fixture": true,
+     "expect_rc": 0
+    },
+    {
+     "name": "remove owned schema",
+     "fixture_key": "schema",
+     "sql": "DROP SCHEMA pglang_19 CASCADE",
+     "verify": [
+      {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_namespace WHERE nspname='pglang_19'",
+       "expect": "0"
+      }
+     ],
+     "drops_fixture": true,
+     "expect_rc": 0
+    }
+   ]
+  },
+  {
+   "id": "pg-language-replacement-extension-notice",
+   "anchor": "postgres17",
+   "dialect": "postgresql",
+   "connect": {
+    "host": "127.0.0.1",
+    "port": 25432,
+    "user": "postgres",
+    "database": "postgres",
+    "schema": "pglang_20"
+   },
+   "fixture": {
+    "cleanup": [
+     {
+      "name": "remove owned language",
+      "fixture_key": "language",
+      "sql": "DROP LANGUAGE \"pglang_20 Owned PL\"",
+      "verify": {
+       "assert": "owned language absent",
+       "sql": "SELECT count(*) FROM pg_language WHERE lanname='pglang_20 Owned PL'",
+       "expect": "0"
+      }
+     },
+     {
+      "name": "remove owned role",
+      "fixture_key": "role",
+      "sql": "DROP ROLE pglang_20_owner",
+      "verify": {
+       "assert": "owned role absent",
+       "sql": "SELECT count(*) FROM pg_roles WHERE rolname='pglang_20_owner'",
+       "expect": "0"
+      }
+     },
+     {
+      "name": "remove owned schema",
+      "fixture_key": "schema",
+      "sql": "DROP SCHEMA pglang_20 CASCADE",
+      "verify": {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_namespace WHERE nspname='pglang_20'",
+       "expect": "0"
+      }
+     }
+    ]
+   },
+   "sql": "CREATE OR REPLACE TRUSTED LANGUAGE plpgsql",
+   "args": [
+    "--fail-on",
+    "none"
+   ],
+   "setup": [
+    {
+     "name": "prove schema absent",
+     "fixture_key": "schema",
+     "requires_absence": true,
+     "sql": "SELECT 1",
+     "expect_rc": 0,
+     "verify": [
+      {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_namespace WHERE nspname='pglang_20'",
+       "expect": "0"
+      }
+     ]
+    },
+    {
+     "name": "create owned schema",
+     "fixture_key": "schema",
+     "creates_fixture": true,
+     "sql": "CREATE SCHEMA pglang_20",
+     "expect_rc": 0
+    },
+    {
+     "name": "create witness objects",
+     "expect_rc": 0,
+     "sql": "CREATE FUNCTION pglang_20.bad_handler() RETURNS int LANGUAGE sql AS 'SELECT 1';\nCREATE FUNCTION pglang_20.catalog_only_callback() RETURNS int LANGUAGE sql AS 'SELECT 1';\nCREATE TABLE pglang_20.t(id int);\nINSERT INTO pglang_20.t VALUES (7);\nCREATE SEQUENCE pglang_20.guard START 7;"
+    },
+    {
+     "name": "prove role absent",
+     "fixture_key": "role",
+     "requires_absence": true,
+     "sql": "SELECT 1",
+     "expect_rc": 0,
+     "verify": [
+      {
+       "assert": "owned role absent",
+       "sql": "SELECT count(*) FROM pg_roles WHERE rolname='pglang_20_owner'",
+       "expect": "0"
+      }
+     ]
+    },
+    {
+     "name": "create owned role",
+     "fixture_key": "role",
+     "creates_fixture": true,
+     "sql": "CREATE ROLE pglang_20_owner",
+     "expect_rc": 0
+    },
+    {
+     "name": "prove language absent",
+     "fixture_key": "language",
+     "requires_absence": true,
+     "sql": "SELECT 1",
+     "expect_rc": 0,
+     "verify": [
+      {
+       "assert": "owned language absent",
+       "sql": "SELECT count(*) FROM pg_language WHERE lanname='pglang_20 Owned PL'",
+       "expect": "0"
+      }
+     ]
+    },
+    {
+     "name": "create owned language",
+     "fixture_key": "language",
+     "creates_fixture": true,
+     "sql": "CREATE LANGUAGE \"pglang_20 Owned PL\" HANDLER pg_catalog.plpgsql_call_handler",
+     "expect_rc": 0
+    },
+    {
+     "name": "record prior language and extension state",
+     "expect_rc": 0,
+     "sql": "ALTER LANGUAGE \"pglang_20 Owned PL\" OWNER TO pglang_20_owner;\nCREATE TABLE pglang_20.lang_before AS SELECT oid,lanname,lanowner,lanispl,lanpltrusted,lanplcallfoid,laninline,lanvalidator FROM pg_language WHERE lanname IN ('pglang_20 Owned PL','pglang_20 New PL','pglang_20 owned PL','plpgsql');\nCREATE TABLE pglang_20.ext_before AS SELECT name,default_version,installed_version FROM pg_available_extensions WHERE name IN ('plpgsql','plpython3u','pglang_20_unavailable');"
+    }
+   ],
+   "expect": {
+    "exit": 0,
+    "verdict": "pass",
+    "statements": 1,
+    "findings": 1,
+    "diagnostics": 0,
+    "unsupported": 0,
+    "coverage": "complete",
+    "statement_coverage": [
+     "complete"
+    ],
+    "statement_indices": [
+     0
+    ],
+    "finding_entries": [
+     {
+      "index": 0,
+      "rule_id": "ddl.pg.create_extension.notice",
+      "level": "notice"
+     }
+    ],
+    "finding_metadata": [],
+    "evidence_gaps": 0,
+    "evidence_gap_entries": [],
+    "serialized_not_contains": [
+     "PGLanguageState",
+     "HandlerReturn",
+     "catalog_only_callback"
+    ]
+   },
+   "post_verify": [
+    {
+     "assert": "lang_before unchanged",
+     "sql": "SELECT count(*) FROM ((TABLE pglang_20.lang_before EXCEPT (SELECT oid,lanname,lanowner,lanispl,lanpltrusted,lanplcallfoid,laninline,lanvalidator FROM pg_language WHERE lanname IN ('pglang_20 Owned PL','pglang_20 New PL','pglang_20 owned PL','plpgsql'))) UNION ALL ((SELECT oid,lanname,lanowner,lanispl,lanpltrusted,lanplcallfoid,laninline,lanvalidator FROM pg_language WHERE lanname IN ('pglang_20 Owned PL','pglang_20 New PL','pglang_20 owned PL','plpgsql')) EXCEPT TABLE pglang_20.lang_before)) AS delta",
+     "expect": "0"
+    },
+    {
+     "assert": "ext_before unchanged",
+     "sql": "SELECT count(*) FROM ((TABLE pglang_20.ext_before EXCEPT (SELECT name,default_version,installed_version FROM pg_available_extensions WHERE name IN ('plpgsql','plpython3u','pglang_20_unavailable'))) UNION ALL ((SELECT name,default_version,installed_version FROM pg_available_extensions WHERE name IN ('plpgsql','plpython3u','pglang_20_unavailable')) EXCEPT TABLE pglang_20.ext_before)) AS delta",
+     "expect": "0"
+    },
+    {
+     "assert": "witness row remains",
+     "sql": "SELECT id FROM pglang_20.t",
+     "expect": "7"
+    },
+    {
+     "assert": "sequence unchanged",
+     "sql": "SELECT last_value::text||':'||is_called::text FROM pglang_20.guard",
+     "expect": "7:false"
+    }
+   ],
+   "execute": [
+    {
+     "name": "run native PostgreSQL language DDL",
+     "sql": "BEGIN; CREATE OR REPLACE TRUSTED LANGUAGE plpgsql; SELECT 'changed='||(EXISTS (SELECT 1 FROM pg_extension WHERE extname='plpgsql'))::text; ROLLBACK;",
+     "via": "stdin",
+     "expect_rc": 0,
+     "stdout_contains": [
+      "changed=true"
+     ]
+    }
+   ],
+   "structure": [
+    {
+     "assert": "lang_before unchanged",
+     "sql": "SELECT count(*) FROM ((TABLE pglang_20.lang_before EXCEPT (SELECT oid,lanname,lanowner,lanispl,lanpltrusted,lanplcallfoid,laninline,lanvalidator FROM pg_language WHERE lanname IN ('pglang_20 Owned PL','pglang_20 New PL','pglang_20 owned PL','plpgsql'))) UNION ALL ((SELECT oid,lanname,lanowner,lanispl,lanpltrusted,lanplcallfoid,laninline,lanvalidator FROM pg_language WHERE lanname IN ('pglang_20 Owned PL','pglang_20 New PL','pglang_20 owned PL','plpgsql')) EXCEPT TABLE pglang_20.lang_before)) AS delta",
+     "expect": "0"
+    },
+    {
+     "assert": "ext_before unchanged",
+     "sql": "SELECT count(*) FROM ((TABLE pglang_20.ext_before EXCEPT (SELECT name,default_version,installed_version FROM pg_available_extensions WHERE name IN ('plpgsql','plpython3u','pglang_20_unavailable'))) UNION ALL ((SELECT name,default_version,installed_version FROM pg_available_extensions WHERE name IN ('plpgsql','plpython3u','pglang_20_unavailable')) EXCEPT TABLE pglang_20.ext_before)) AS delta",
+     "expect": "0"
+    },
+    {
+     "assert": "witness row remains",
+     "sql": "SELECT id FROM pglang_20.t",
+     "expect": "7"
+    },
+    {
+     "assert": "sequence unchanged",
+     "sql": "SELECT last_value::text||':'||is_called::text FROM pglang_20.guard",
+     "expect": "7:false"
+    }
+   ],
+   "teardown": [
+    {
+     "name": "remove owned language",
+     "fixture_key": "language",
+     "sql": "DROP LANGUAGE \"pglang_20 Owned PL\"",
+     "verify": [
+      {
+       "assert": "owned language absent",
+       "sql": "SELECT count(*) FROM pg_language WHERE lanname='pglang_20 Owned PL'",
+       "expect": "0"
+      }
+     ],
+     "drops_fixture": true,
+     "expect_rc": 0
+    },
+    {
+     "name": "remove owned role",
+     "fixture_key": "role",
+     "sql": "DROP ROLE pglang_20_owner",
+     "verify": [
+      {
+       "assert": "owned role absent",
+       "sql": "SELECT count(*) FROM pg_roles WHERE rolname='pglang_20_owner'",
+       "expect": "0"
+      }
+     ],
+     "drops_fixture": true,
+     "expect_rc": 0
+    },
+    {
+     "name": "remove owned schema",
+     "fixture_key": "schema",
+     "sql": "DROP SCHEMA pglang_20 CASCADE",
+     "verify": [
+      {
+       "assert": "owned schema absent",
+       "sql": "SELECT count(*) FROM pg_namespace WHERE nspname='pglang_20'",
        "expect": "0"
       }
      ],
@@ -14107,7 +14619,8 @@
      "PGLanguageState",
      "HandlerReturn",
      "catalog_only_callback"
-    ]
+    ],
+    "rule_summary_applicable": 0
    },
    "post_verify": [
     {
@@ -14358,7 +14871,8 @@
      "PGLanguageState",
      "HandlerReturn",
      "catalog_only_callback"
-    ]
+    ],
+    "rule_summary_applicable": 0
    },
    "post_verify": [
     {
@@ -18193,6 +18707,8 @@
   "T47.cli.pg-language-offline",
   "T47.meta.pg-language-extension-installed",
   "T47.meta.pg-language-replacement-extension-installed",
+  "T47.meta.pg-language-extension-notice",
+  "T47.meta.pg-language-replacement-extension-notice",
   "T47.meta.pg-language-extension-absent",
   "T47.meta.pg-language-known-language-extension-availability",
   "T47.meta.pg-language-built-in-valid-declarations",
