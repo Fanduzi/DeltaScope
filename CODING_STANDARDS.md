@@ -15,7 +15,10 @@ Every task's final report must state whether an ADR was required and explain why
 ## Changes
 
 - Preserve layer ownership: `cmd/` holds thin flag/startup entrypoints; `internal/interfaces/` translates CLI/HTTP/MCP requests; `internal/application/` orchestrates; `internal/domain/` owns rules/specs; `internal/infrastructure/` implements external adapters. `pkg/deltascope` is the stable public API.
-- Preserve the file-header convention. Update a package's README with changes to its exports, responsibilities, or dependencies.
+- Keep standard Go package comments (`// Package ...`) where they clarify the package. Templated L3
+  `input:`/`output:`/`pos:`/`note:` file headers are retired. Do not add them. The shared `three-level-doc`
+  skill and its checker are outside this repository's gates. Update a package's README with changes to
+  its exports, responsibilities, or dependencies.
 - Synchronize `README.md`, `README_ZH.md`, and relevant release docs when installation or release documentation changes.
 - Rule behavior changes require fixtures in `testdata/sql-corpus/`.
 - Run focused Go tests during development; finish with `make test`.
