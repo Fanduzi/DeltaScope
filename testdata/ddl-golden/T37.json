@@ -47930,19 +47930,20 @@
    ],
    "expect": {
     "exit": 0,
-    "verdict": "review",
+    "verdict": "reject",
     "statements": 3,
-    "findings": 3,
+    "findings": 4,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "unverified",
-    "statement_coverage": ["unverified","unverified","unverified"],
+    "statement_coverage": ["unverified","complete","unverified"],
     "statement_indices": [0,1,2],
-    "finding_entries": [{"index": 0,"rule_id": "ddl.pg.alter.set_reloptions.warn","level": "warning"},{"index": 1,"rule_id": "ddl.pg.alter.set_reloptions.warn","level": "warning"},{"index": 2,"rule_id": "ddl.pg.alter.set_reloptions.warn","level": "warning"}],
-    "evidence_gaps": 3,
-    "evidence_gap_entries": [{"index": 0,"rule_id": "ddl.pg.alter.reloptions.valid","reason_code": "unproven_table_reloptions","required_facts": ["target_table.pg_heap"]},{"index": 1,"rule_id": "ddl.pg.alter.reloptions.valid","reason_code": "unproven_table_reloptions","required_facts": ["target_table.pg_heap"]},{"index": 2,"rule_id": "ddl.pg.alter.reloptions.valid","reason_code": "unproven_table_reloptions","required_facts": ["target_table.pg_heap"]}],
+    "finding_entries": [{"index": 0,"rule_id": "ddl.pg.alter.set_reloptions.warn","level": "warning"},{"index": 1,"rule_id": "ddl.pg.alter.set_reloptions.warn","level": "warning"},{"index": 1,"rule_id": "ddl.pg.alter.reloptions.valid","level": "blocker"},{"index": 2,"rule_id": "ddl.pg.alter.set_reloptions.warn","level": "warning"}],
+    "evidence_gaps": 2,
+    "evidence_gap_entries": [{"index": 0,"rule_id": "ddl.pg.alter.reloptions.valid","reason_code": "unproven_table_reloptions","required_facts": ["target_table.pg_heap"]},{"index": 2,"rule_id": "ddl.pg.alter.reloptions.valid","reason_code": "unproven_table_reloptions","required_facts": ["target_table.pg_heap"]}],
     "serialized_not_contains": ["PGTableReloptions","PGRelation"],
-    "rule_summary_loaded": 3
+    "rule_summary_loaded": 3,
+    "finding_metadata": [{"index": 1,"rule_id": "ddl.pg.alter.reloptions.valid","metadata": {"reason_code": "table_reloptions_partition_root_inapplicable","parameter": "fillfactor"}}]
    },
    "post_verify": [
     {"assert": "audit preserves complete relation and TOAST options and file identities","sql": "SELECT count(*) FROM ((TABLE pgrl_scope.receipt EXCEPT (SELECT c.oid,c.relname,c.relkind,c.relfilenode,c.reloptions,toast.reloptions AS toast_options FROM pg_class c LEFT JOIN pg_class toast ON toast.oid=c.reltoastrelid WHERE c.relnamespace='pgrl_scope'::regnamespace AND c.relname<>'receipt')) UNION ALL ((SELECT c.oid,c.relname,c.relkind,c.relfilenode,c.reloptions,toast.reloptions AS toast_options FROM pg_class c LEFT JOIN pg_class toast ON toast.oid=c.reltoastrelid WHERE c.relnamespace='pgrl_scope'::regnamespace AND c.relname<>'receipt') EXCEPT TABLE pgrl_scope.receipt)) AS delta","expect": "0"},
@@ -47959,6 +47960,58 @@
    ],
    "teardown": [
     {"name": "drop owned schema","fixture_key": "schema","sql": "DROP SCHEMA pgrl_scope CASCADE","verify": [{"assert": "owned schema absent","sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgrl_scope'","expect": "0"}],"drops_fixture": true,"expect_rc": 0}
+   ]
+  },
+  {
+   "id": "pg-table-reloptions-partition-root",
+   "anchor": "postgres17",
+   "dialect": "postgresql",
+   "policy": "pg-table-reloptions",
+   "connect": {"host": "127.0.0.1","port": 25432,"user": "postgres","database": "postgres","schema": "pgrl_partition_root"},
+   "fixture": {"cleanup": [{"name": "remove owned schema","fixture_key": "schema","sql": "DROP SCHEMA pgrl_partition_root CASCADE","verify": {"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgrl_partition_root'","expect": "0","assert": "owned schema absent"}}]},
+   "sql": "ALTER TABLE ONLY pgrl_partition_root.root SET (fillfactor=5);ALTER TABLE pgrl_partition_root.root SET (autovacuum_enabled=false);ALTER TABLE pgrl_partition_root.root RESET (fillfactor=80);ALTER TABLE pgrl_partition_root.root RESET (autovacuum_enabled=false);ALTER TABLE pgrl_partition_root.root RESET (fillfactor);ALTER TABLE pgrl_partition_root.root SET (toast.autovacuum_enabled=false);ALTER TABLE pgrl_partition_root.root SET (fillfactor=80, bogus.fillfactor=80)",
+   "args": ["--fail-on","none"],
+   "setup": [
+    {"name": "prove schema absent","fixture_key": "schema","requires_absence": true,"sql": "SELECT 1","expect_rc": 0,"verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgrl_partition_root'","expect": "0","assert": "owned schema absent"}]},
+    {"name": "claim schema","fixture_key": "schema","creates_fixture": true,"sql": "CREATE SCHEMA pgrl_partition_root","expect_rc": 0},
+    {"name": "seed partition root and leaf and record catalog","sql": "CREATE TABLE pgrl_partition_root.root(id int,payload text) PARTITION BY RANGE(id); CREATE TABLE pgrl_partition_root.leaf PARTITION OF pgrl_partition_root.root FOR VALUES FROM (0) TO (10) WITH (fillfactor=80); INSERT INTO pgrl_partition_root.root VALUES(1,'keep'); CREATE TABLE pgrl_partition_root.before_alter AS SELECT c.oid,c.relkind,c.relfilenode,c.reloptions,t.reloptions AS toast_options FROM pg_catalog.pg_class c LEFT JOIN pg_catalog.pg_class t ON t.oid=c.reltoastrelid WHERE c.oid IN ('pgrl_partition_root.root'::regclass,'pgrl_partition_root.leaf'::regclass)","expect_rc": 0}
+   ],
+   "expect": {
+    "exit": 0,
+    "verdict": "reject",
+    "statements": 7,
+    "findings": 11,
+    "diagnostics": 0,
+    "unsupported": 0,
+    "coverage": "unverified",
+    "statement_coverage": ["complete","complete","complete","complete","unverified","unverified","unverified"],
+    "statement_indices": [0,1,2,3,4,5,6],
+    "finding_entries": [{"index": 0,"rule_id": "ddl.pg.alter.set_reloptions.warn","level": "warning"},{"index": 0,"rule_id": "ddl.pg.alter.reloptions.valid","level": "blocker"},{"index": 1,"rule_id": "ddl.pg.alter.set_reloptions.warn","level": "warning"},{"index": 1,"rule_id": "ddl.pg.alter.reloptions.valid","level": "blocker"},{"index": 2,"rule_id": "ddl.pg.alter.reset_reloptions.notice","level": "notice"},{"index": 2,"rule_id": "ddl.pg.alter.reloptions.valid","level": "blocker"},{"index": 3,"rule_id": "ddl.pg.alter.reset_reloptions.notice","level": "notice"},{"index": 3,"rule_id": "ddl.pg.alter.reloptions.valid","level": "blocker"},{"index": 4,"rule_id": "ddl.pg.alter.reset_reloptions.notice","level": "notice"},{"index": 5,"rule_id": "ddl.pg.alter.set_reloptions.warn","level": "warning"},{"index": 6,"rule_id": "ddl.pg.alter.set_reloptions.warn","level": "warning"}],
+    "evidence_gaps": 3,
+    "evidence_gap_entries": [{"index": 4,"rule_id": "ddl.pg.alter.reloptions.valid","reason_code": "unproven_table_reloptions","required_facts": ["target_table.pg_heap"]},{"index": 5,"rule_id": "ddl.pg.alter.reloptions.valid","reason_code": "unproven_table_reloptions","required_facts": ["target_table.pg_heap"]},{"index": 6,"rule_id": "ddl.pg.alter.reloptions.valid","reason_code": "unproven_table_reloptions","required_facts": ["target_table.pg_heap"]}],
+    "serialized_not_contains": ["PGTableReloptions","PGRelation","PersistentPartitionRoot"],
+    "rule_summary_loaded": 3,
+    "finding_metadata": [{"index": 0,"rule_id": "ddl.pg.alter.reloptions.valid","metadata": {"reason_code": "table_reloptions_partition_root_inapplicable","parameter": "fillfactor"}},{"index": 1,"rule_id": "ddl.pg.alter.reloptions.valid","metadata": {"reason_code": "table_reloptions_partition_root_inapplicable","parameter": "autovacuum_enabled"}},{"index": 2,"rule_id": "ddl.pg.alter.reloptions.valid","metadata": {"reason_code": "table_reloption_reset_has_value","parameter": "fillfactor"}},{"index": 3,"rule_id": "ddl.pg.alter.reloptions.valid","metadata": {"reason_code": "table_reloption_reset_has_value","parameter": "autovacuum_enabled"}}]
+   },
+   "post_verify": [
+    {"assert": "root and leaf catalog options and file identities unchanged","sql": "SELECT count(*) FROM ((TABLE pgrl_partition_root.before_alter EXCEPT (SELECT c.oid,c.relkind,c.relfilenode,c.reloptions,t.reloptions AS toast_options FROM pg_catalog.pg_class c LEFT JOIN pg_catalog.pg_class t ON t.oid=c.reltoastrelid WHERE c.oid IN ('pgrl_partition_root.root'::regclass,'pgrl_partition_root.leaf'::regclass))) UNION ALL ((SELECT c.oid,c.relkind,c.relfilenode,c.reloptions,t.reloptions AS toast_options FROM pg_catalog.pg_class c LEFT JOIN pg_catalog.pg_class t ON t.oid=c.reltoastrelid WHERE c.oid IN ('pgrl_partition_root.root'::regclass,'pgrl_partition_root.leaf'::regclass)) EXCEPT TABLE pgrl_partition_root.before_alter)) AS delta","expect": "0"},
+    {"assert": "routed tuple unchanged","sql": "SELECT count(*)=1 AND bool_and(id=1 AND payload='keep' AND tableoid='pgrl_partition_root.leaf'::regclass) FROM pgrl_partition_root.root","expect": "t"}
+   ],
+   "execute": [
+    {"name": "native SET (fillfactor=5) refuses with 42809","sql": "\\set VERBOSITY verbose\nALTER TABLE ONLY pgrl_partition_root.root SET (fillfactor=5)","via": "stdin","expect_rc": 3,"stderr_contains": ["ERROR:  42809:"]},
+    {"name": "native SET (autovacuum_enabled=false) refuses with 42809","sql": "\\set VERBOSITY verbose\nALTER TABLE pgrl_partition_root.root SET (autovacuum_enabled=false)","via": "stdin","expect_rc": 3,"stderr_contains": ["ERROR:  42809:"]},
+    {"name": "native RESET (fillfactor=80) refuses with 42601","sql": "\\set VERBOSITY verbose\nALTER TABLE pgrl_partition_root.root RESET (fillfactor=80)","via": "stdin","expect_rc": 3,"stderr_contains": ["ERROR:  42601:"]},
+    {"name": "native RESET (autovacuum_enabled=false) refuses with 42601","sql": "\\set VERBOSITY verbose\nALTER TABLE pgrl_partition_root.root RESET (autovacuum_enabled=false)","via": "stdin","expect_rc": 3,"stderr_contains": ["ERROR:  42601:"]},
+    {"name": "native RESET (fillfactor) succeeds before rollback","sql": "BEGIN; ALTER TABLE pgrl_partition_root.root RESET (fillfactor); ROLLBACK;","via": "stdin","expect_rc": 0},
+    {"name": "native SET (toast.autovacuum_enabled=false) succeeds before rollback","sql": "BEGIN; ALTER TABLE pgrl_partition_root.root SET (toast.autovacuum_enabled=false); ROLLBACK;","via": "stdin","expect_rc": 0},
+    {"name": "native SET (fillfactor=80, bogus.fillfactor=80) refuses with 22023","sql": "\\set VERBOSITY verbose\nALTER TABLE pgrl_partition_root.root SET (fillfactor=80, bogus.fillfactor=80)","via": "stdin","expect_rc": 3,"stderr_contains": ["ERROR:  22023:"]}
+   ],
+   "structure": [
+    {"assert": "root and leaf catalog options and file identities unchanged","sql": "SELECT count(*) FROM ((TABLE pgrl_partition_root.before_alter EXCEPT (SELECT c.oid,c.relkind,c.relfilenode,c.reloptions,t.reloptions AS toast_options FROM pg_catalog.pg_class c LEFT JOIN pg_catalog.pg_class t ON t.oid=c.reltoastrelid WHERE c.oid IN ('pgrl_partition_root.root'::regclass,'pgrl_partition_root.leaf'::regclass))) UNION ALL ((SELECT c.oid,c.relkind,c.relfilenode,c.reloptions,t.reloptions AS toast_options FROM pg_catalog.pg_class c LEFT JOIN pg_catalog.pg_class t ON t.oid=c.reltoastrelid WHERE c.oid IN ('pgrl_partition_root.root'::regclass,'pgrl_partition_root.leaf'::regclass)) EXCEPT TABLE pgrl_partition_root.before_alter)) AS delta","expect": "0"},
+    {"assert": "routed tuple unchanged","sql": "SELECT count(*)=1 AND bool_and(id=1 AND payload='keep' AND tableoid='pgrl_partition_root.leaf'::regclass) FROM pgrl_partition_root.root","expect": "t"}
+   ],
+   "teardown": [
+    {"name": "drop owned schema","fixture_key": "schema","sql": "DROP SCHEMA pgrl_partition_root CASCADE","verify": [{"sql": "SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname='pgrl_partition_root'","expect": "0","assert": "owned schema absent"}],"drops_fixture": true,"expect_rc": 0}
    ]
   },
   {
@@ -51684,6 +51737,7 @@
   "T37.meta.pg-table-reloptions-reset-valued",
   "T37.meta.pg-table-reloptions-opaque-values",
   "T37.meta.pg-table-reloptions-scope",
+  "T37.meta.pg-table-reloptions-partition-root",
   "T37.meta.pg-table-reloptions-freshness",
   "T37.meta.pg-table-reloptions-guard-absent",
   "T37.cli.replica-index-offline",

@@ -12,6 +12,9 @@ func TestPGTableReloptionsAssessment(t *testing.T) {
 	integer := func(n int32) spec.PGTableReloption {
 		return spec.PGTableReloption{Name: "fillfactor", HasValue: true, Value: spec.PGTableReloptionInteger, Integer: n}
 	}
+	root := func(s *spec.Statement) {
+		s.Metadata.TargetTable.PGRelation = spec.PGRelationState{Name: "t", Kind: "p", PersistentPartitionRoot: true}
+	}
 	for _, tc := range []struct {
 		name, action, reason, parameter, gap string
 		options                              []spec.PGTableReloption
@@ -33,6 +36,16 @@ func TestPGTableReloptionsAssessment(t *testing.T) {
 		{name: "reset valued opaque", action: "reset_reloptions", options: []spec.PGTableReloption{{Name: "private_key", HasValue: true}}, reason: "table_reloption_reset_has_value"},
 		{name: "no AST members", gap: "table.reloptions"},
 		{name: "offline", gap: "instance.version", change: func(s *spec.Statement) { s.Metadata = nil }},
+		{name: "root SET precedes range check", options: []spec.PGTableReloption{integer(5)}, reason: "table_reloptions_partition_root_inapplicable", parameter: "fillfactor", change: root},
+		{name: "root RESET with value", action: "reset_reloptions", options: []spec.PGTableReloption{integer(80)}, reason: "table_reloption_reset_has_value", parameter: "fillfactor", change: root},
+		{name: "root RESET without value", action: "reset_reloptions", options: []spec.PGTableReloption{{Name: "fillfactor"}}, gap: "target_table.pg_heap", change: root},
+		{name: "root namespaced option", options: []spec.PGTableReloption{{Name: "autovacuum_enabled", Namespace: "toast"}}, gap: "target_table.pg_heap", change: root},
+		{name: "root unknown option", options: []spec.PGTableReloption{{Name: "custom_option"}}, gap: "target_table.pg_heap", change: root},
+		{name: "root option list", options: []spec.PGTableReloption{integer(80), {Name: "autovacuum_enabled"}}, gap: "target_table.pg_heap", change: root},
+		{name: "root persistence unproved", options: []spec.PGTableReloption{integer(80)}, gap: "target_table.pg_heap", change: func(s *spec.Statement) {
+			root(s)
+			s.Metadata.TargetTable.PGRelation.PersistentPartitionRoot = false
+		}},
 		{name: "not heap", options: []spec.PGTableReloption{integer(9)}, gap: "target_table.pg_heap", change: func(s *spec.Statement) { s.Metadata.TargetTable.PGRelation.Heap = false }},
 		{name: "typed", gap: "target_table.pg_heap", change: func(s *spec.Statement) { s.Metadata.TargetTable.PGColumns.Typed = true }},
 		{name: "unqualified", gap: "target_table.pg_heap", change: func(s *spec.Statement) { s.DDL.Table.Schema = "" }},

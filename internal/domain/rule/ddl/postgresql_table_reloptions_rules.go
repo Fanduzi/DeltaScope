@@ -28,10 +28,24 @@ func assessPGTableReloptions(s spec.Statement) (reason, parameter, fact string) 
 	if exists, known := pgAlterRelation(s); s.DDL.PGTableIfExists && known && !exists {
 		return "", "", ""
 	}
-	if len(s.DDL.Alter) != 1 || !spec.PGOrdinaryTableBound(s) || !s.Metadata.TargetTable.PGRelation.Heap {
+	if len(s.DDL.Alter) != 1 {
 		return "", "", "target_table.pg_heap"
 	}
 	a := s.DDL.Alter[0]
+	if spec.PGPartitionedTableBound(s) && s.Metadata.TargetTable.PGRelation.PersistentPartitionRoot && len(a.PGTableReloptions) == 1 {
+		o := a.PGTableReloptions[0]
+		if o.Namespace == "" && (o.Name == "fillfactor" || o.Name == "autovacuum_enabled") {
+			if a.Action == "set_reloptions" {
+				return "table_reloptions_partition_root_inapplicable", o.Name, ""
+			}
+			if a.Action == "reset_reloptions" && o.HasValue {
+				return "table_reloption_reset_has_value", o.Name, ""
+			}
+		}
+	}
+	if !spec.PGOrdinaryTableBound(s) || !s.Metadata.TargetTable.PGRelation.Heap {
+		return "", "", "target_table.pg_heap"
+	}
 	return assessPGTableReloptionDeclarations(a.PGTableReloptions, a.Action == "reset_reloptions")
 }
 
@@ -98,8 +112,12 @@ func (r pgTableReloptionsRule) Evaluate(ctx context.Context, s spec.Statement) (
 	if parameter != "" {
 		metadata["parameter"] = parameter
 	}
+	suggestion := "Use one valid value for each SET parameter and omit values from RESET"
+	if reason == "table_reloptions_partition_root_inapplicable" {
+		suggestion = "Set storage parameters on the leaf partitions instead"
+	}
 	return []rule.Finding{{Level: r.level, Message: "PostgreSQL rejects this table storage option declaration",
-		Suggestion: "Use one valid value for each SET parameter and omit values from RESET", Metadata: metadata}}, nil
+		Suggestion: suggestion, Metadata: metadata}}, nil
 }
 
 func (r pgTableReloptionsRule) EvidenceGaps(s spec.Statement) []rule.EvidenceGap {

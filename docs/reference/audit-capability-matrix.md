@@ -243,7 +243,10 @@ declarations with fresh exact PG17 ordinary persistent non-typed heap evidence.
 It checks integer fillfactor range, observed autovacuum Boolean forms, duplicate
 known SET options and valued RESET. Unknown SET options, other scopes, and
 opaque values remain unverified. An unvalued unknown or repeated RESET key can
-succeed. Successful fillfactor SET does not itself rewrite rows.
+succeed. Successful fillfactor SET does not itself rewrite rows. For a fresh
+qualified persistent PG17 partition root, a single unnamespaced `fillfactor`
+or `autovacuum_enabled` SET or valued RESET produces a finding. Root unvalued
+RESET, namespaced and unknown options, and option lists retain a gap.
 
 ### PostgreSQL replica identity index attachment
 

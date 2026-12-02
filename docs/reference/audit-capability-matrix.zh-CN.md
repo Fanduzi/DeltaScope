@@ -638,6 +638,8 @@ ALTER 列载荷）。
 | `ddl.pg.alter.add_exclusion_constraint.notice` | `ALTER TABLE ... ADD CONSTRAINT ... EXCLUDE USING` 添加排除约束 | ✓ | ✗ | notice (v0.170.0) |
 | `ddl.pg.alter.move_all_tablespace.notice` | `ALTER TABLE ALL IN TABLESPACE ... SET TABLESPACE ...` 移动表空间中的所有表 | ✓ | ✗ | notice (v0.170.0) |
 
+`ddl.pg.alter.reloptions.valid` 的默认级别为 blocker。对精确绑定且目录新鲜的 PostgreSQL 17 持久分区根表，审核单动作中的一个无命名空间选项 `fillfactor` 或 `autovacuum_enabled`，覆盖 `SET` 及带值 `RESET` 的拒绝。无值 `RESET`、带命名空间的选项、未知选项及选项列表保留证据缺口。
+
 > **说明：** 触发器范围形式（`ENABLE/DISABLE TRIGGER ALL/USER`）已规范化，复用上方的 `enable_trigger` 和 `disable_trigger` 规则。`REPLICA IDENTITY DEFAULT` 已规范化且故意静默。这不是完整的 PostgreSQL ALTER TABLE 覆盖。这些规则均为离线规则，不需要数据库连接。DeltaScope 不会验证 `REPLICA IDENTITY USING INDEX` 所引用的索引是否有效、唯一或非部分索引。DeltaScope 不会验证目标表当前是否为 logged 或 unlogged 状态。v0.130.0 发现不输出 trigger 函数名、trigger 函数体、rule 查询/命令文本、tablespace 名称、access method 名称或 reloption 键/值。v0.140.0 发现不输出原始 SQL、选项名/值、存储参数名、压缩方法名、compression_kind、分区边界或 catalog 索引名。v0.150.0 发现不输出父表名称或类型表类型名称。v0.170.0 发现不输出表达式主体、序列选项、排除操作符/谓词或原始 SQL。
 
 ---
