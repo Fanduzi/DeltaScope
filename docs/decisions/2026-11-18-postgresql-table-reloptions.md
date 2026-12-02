@@ -40,6 +40,19 @@ PostgreSQL 17.7 refuses these SET forms with `42809`, even for `fillfactor=5`. V
 
 [T37](../../testdata/ddl-golden/T37.json) compares each `pg-table-reloptions-partition-root` variant in its own audit request and native step, with catalog and row checks after both. The existing `pg-table-reloptions-scope` batch retains the gap after prior DDL has invalidated the relation catalog proof. The [corpus fixture](../../testdata/sql-corpus/postgresql/ddl/findings/partition_root_reloptions.expected.yaml) exercises parser and rule integration. Only the PostgreSQL 17 inventory cell for SET/RESET storage parameters receives the new bindings.
 
+## Partition-root delivery record
+
+The partition-root follow-up was developed on `milestone/pg-partition-root-reloptions` and fast-forwarded from `588f8d3e2ed171d5a6e5ac25d24a015a927520cc` to `6ed821d1a7a467ae838e8cf429398ab6269fcc09` on `main`. The slice changes 14 files. `5eaaa053` implements the rule, and `6ed821d1` isolates the live audit requests in the final four-file test correction. [Complete slice](https://github.com/Fanduzi/DeltaScope/compare/588f8d3e2ed171d5a6e5ac25d24a015a927520cc...6ed821d1a7a467ae838e8cf429398ab6269fcc09) · [Final task diff](https://github.com/Fanduzi/DeltaScope/commit/6ed821d1a7a467ae838e8cf429398ab6269fcc09)
+
+GitHub records five successful checks at the delivered SHA. [Go tests, PostgreSQL unit tests and lint](https://github.com/Fanduzi/DeltaScope/actions/runs/46882311129) · [CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46882311150) · [Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/143464483453)
+
+The delivery report recorded 754 cases and 23,238 assertions passing in T37, and 50 tasks, 5,275 cases and 126,580 assertions passing in the full Golden run at `6ed821d1`. The original temporary artifacts are unavailable. These counts are historical delivery results. For fresh per-case evidence, check out `6ed821d1` in a clean worktree with the canonical Docker fixtures and run the following commands. Use an absolute artifact directory on persistent storage and keep the CLI and all per-task artifacts alongside the aggregate.
+
+```sh
+make ddl-golden TASK=all ARTIFACT_DIR="$artifact_dir"
+python3 scripts/ddl_golden.py validate --artifact "$artifact_dir/all/artifact.json"
+```
+
 ## Baseline evidence
 
 At `cb2e7c36`, 38 native PG17.7 statements gave 23 successes and 15 exact
