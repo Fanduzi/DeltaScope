@@ -11848,6 +11848,12 @@
                 "file:testdata/ddl-golden/T37.json#pg-table-reloptions-guard-absent",
                 "file:testdata/sql-corpus/postgresql/ddl/findings/table_reloptions_validity.expected.yaml#ddl.pg.alter.reloptions.valid",
                 "file:testdata/ddl-golden/T37.json#pg-table-reloptions-partition-root",
+                "file:testdata/ddl-golden/T37.json#pg-table-reloptions-partition-root-autovacuum",
+                "file:testdata/ddl-golden/T37.json#pg-table-reloptions-partition-root-reset-fillfactor",
+                "file:testdata/ddl-golden/T37.json#pg-table-reloptions-partition-root-reset-autovacuum",
+                "file:testdata/ddl-golden/T37.json#pg-table-reloptions-partition-root-reset-unvalued",
+                "file:testdata/ddl-golden/T37.json#pg-table-reloptions-partition-root-toast",
+                "file:testdata/ddl-golden/T37.json#pg-table-reloptions-partition-root-mixed-namespace",
                 "file:testdata/sql-corpus/postgresql/ddl/findings/partition_root_reloptions.expected.yaml#ddl.pg.alter.reloptions.valid"
               ]
             }

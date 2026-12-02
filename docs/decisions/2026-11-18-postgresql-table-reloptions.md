@@ -38,7 +38,7 @@ The original decision kept partition-root declarations at `unproven_table_relopt
 
 PostgreSQL 17.7 refuses these SET forms with `42809`, even for `fillfactor=5`. Valued RESET refuses with `42601`. Unvalued RESET and `SET (toast.autovacuum_enabled=false)` can succeed. Mixed namespaces can change error precedence. The single-action checks therefore retain an evidence gap for unvalued RESET, namespaced or unknown options, option lists, and unproven target scope. Ordinary heap checks and the existing SET/RESET advice remain in effect. Permissions, effects on child partitions, and runtime behavior require separate evidence.
 
-[T37](../../testdata/ddl-golden/T37.json) compares the CLI result and independent native steps in `pg-table-reloptions-partition-root`, with catalog and row checks after audit and native execution. The original `pg-table-reloptions-scope` case checks the same root alongside typed and unqualified controls. The [corpus fixture](../../testdata/sql-corpus/postgresql/ddl/findings/partition_root_reloptions.expected.yaml) exercises parser and rule integration. Only the PostgreSQL 17 inventory cell for SET/RESET storage parameters receives the new bindings.
+[T37](../../testdata/ddl-golden/T37.json) compares each `pg-table-reloptions-partition-root` variant in its own audit request and native step, with catalog and row checks after both. The existing `pg-table-reloptions-scope` batch retains the gap after prior DDL has invalidated the relation catalog proof. The [corpus fixture](../../testdata/sql-corpus/postgresql/ddl/findings/partition_root_reloptions.expected.yaml) exercises parser and rule integration. Only the PostgreSQL 17 inventory cell for SET/RESET storage parameters receives the new bindings.
 
 ## Baseline evidence
 
