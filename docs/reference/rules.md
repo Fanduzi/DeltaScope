@@ -1531,6 +1531,11 @@ and unknown names. Unknown SET keys, TOAST and extension namespaces, opaque
 numerics and unproven scope yield `unproven_table_reloptions`. The original
 advice still describes the requested changes and their effects.
 
+On a fresh, exactly bound, schema-qualified persistent PostgreSQL 17 partition
+root, the same rule rejects a single SET action or a valued RESET for one
+unnamespaced `fillfactor` or `autovacuum_enabled`. Unvalued RESET, namespaces,
+unknown options and lists on the root retain `unproven_table_reloptions`.
+
 ### PostgreSQL replica identity index attachment
 
 `ddl.pg.alter.replica_identity_using_index.valid` is a default blocker on

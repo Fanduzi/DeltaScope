@@ -32,13 +32,13 @@ describes the requested configuration, including the absence of an immediate
 fillfactor rewrite. This does not assess permissions, table data, effective
 autovacuum behavior or arbitrary extension parameters.
 
-## Partition roots: retain the evidence gap
+## Partition roots
 
-Do not extend `ddl.pg.alter.reloptions.valid` to reject partition-root SET or valued RESET by default. The existing report already identifies an evidence gap. Confirming a native refusal explains what the server will do, but does not by itself justify changing a team's result from review to reject. The shipped ordinary-heap checks, configured rule level, and independent storage advice remain unchanged.
+The original decision kept partition-root declarations at `unproven_table_reloptions`. The approved follow-up extends the existing rule to a single SET or RESET action on a fresh, exactly bound, schema-qualified persistent PostgreSQL 17 partition root. For a single unnamespaced `fillfactor` or `autovacuum_enabled` option, SET, including `ONLY`, reports `table_reloptions_partition_root_inapplicable`. The rule directs the operator to leaf partitions. Valued RESET reports `table_reloption_reset_has_value`. Both use the configured rule level. The finding may name the recognized option. The option value and private catalog facts stay out of finding metadata.
 
-To reproduce the distinction on PostgreSQL 17.7, create `CREATE TABLE p (id int) PARTITION BY RANGE (id)` in an empty schema. Run each ALTER separately: `ALTER TABLE p SET (fillfactor=80)` refuses with `42809`; `ALTER TABLE p RESET (fillfactor=80)` refuses with `42601`; `ALTER TABLE p RESET (fillfactor)` succeeds. On a childless root, `SET (autovacuum_enabled=false)` also refuses with `42809`. Do not generalize the refusal to all namespaces: `SET (toast.autovacuum_enabled=false)` succeeded in the native control. Live audits at `3cdcc879` retained `unproven_table_reloptions` without changing the fixture.
+PostgreSQL 17.7 refuses these SET forms with `42809`, even for `fillfactor=5`. Valued RESET refuses with `42601`. Unvalued RESET and `SET (toast.autovacuum_enabled=false)` can succeed. Mixed namespaces can change error precedence. The single-action checks therefore retain an evidence gap for unvalued RESET, namespaced or unknown options, option lists, and unproven target scope. Ordinary heap checks and the existing SET/RESET advice remain in effect. Permissions, effects on child partitions, and runtime behavior require separate evidence.
 
-Reopen if a team needs its configured storage-option rule to gate these exact root declarations before deployment. First compare the live report under warning and blocker profiles. The PG17 `SET/RESET storage parameters` inventory dimension stays partial; these native controls are not new finding coverage.
+[T37](../../testdata/ddl-golden/T37.json) compares the CLI result and independent native steps in `pg-table-reloptions-partition-root`, with catalog and row checks after audit and native execution. The original `pg-table-reloptions-scope` case checks the same root alongside typed and unqualified controls. The [corpus fixture](../../testdata/sql-corpus/postgresql/ddl/findings/partition_root_reloptions.expected.yaml) exercises parser and rule integration. Only the PostgreSQL 17 inventory cell for SET/RESET storage parameters receives the new bindings.
 
 ## Baseline evidence
 

@@ -11846,7 +11846,9 @@
                 "file:testdata/ddl-golden/T37.json#pg-table-reloptions-scope",
                 "file:testdata/ddl-golden/T37.json#pg-table-reloptions-freshness",
                 "file:testdata/ddl-golden/T37.json#pg-table-reloptions-guard-absent",
-                "file:testdata/sql-corpus/postgresql/ddl/findings/table_reloptions_validity.expected.yaml#ddl.pg.alter.reloptions.valid"
+                "file:testdata/sql-corpus/postgresql/ddl/findings/table_reloptions_validity.expected.yaml#ddl.pg.alter.reloptions.valid",
+                "file:testdata/ddl-golden/T37.json#pg-table-reloptions-partition-root",
+                "file:testdata/sql-corpus/postgresql/ddl/findings/partition_root_reloptions.expected.yaml#ddl.pg.alter.reloptions.valid"
               ]
             }
           ]
