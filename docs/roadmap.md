@@ -4,7 +4,13 @@ This roadmap tracks near-term engineering milestones and explicit follow-up work
 
 It is not a promise of exhaustive SQL grammar support. DeltaScope continues to prioritize tested, auditable, offline-first coverage over broad syntax claims.
 
-## Latest Completed Milestone: v0.512.0 Official DDL Acceptance
+## Latest Completed Milestone: v0.515.0 Rule-Family Follow-up
+
+v0.515.0 expands catalog-backed PostgreSQL 17 DDL checks and improves MySQL stored-object and MySQL/TiDB index-dependency auditing. The program ledger records 19 families, 63 original inventory rows, and 379 version cells with their associated evidence and limits. [Release notes](releases/release-notes-v0.515.0.md) · [Rule-family ledger](plans/2026-11-17-rule-backlog-ledger.md#program-closeout-for-the-19-planned-families)
+
+The upgrade replay compares both published CLIs for partition-root `ALTER TABLE`, the PostgreSQL `TRUNCATE` row limit and CASCADE dependencies, and standalone `DROP INDEX` on MySQL and TiDB. Its checked-in results cover 15 native fixture cases and 60 audits under the release defaults and a shared policy. [Upgrade guide](upgrade-v0.515.0.md) · [Reproduction and evidence](../testdata/upgrade-v0.515.0/README.md)
+
+## Previous Completed Milestone: v0.512.0 Official DDL Acceptance
 
 **Goal:** land the MySQL/TiDB official DDL semantic-acceptance milestone (#79, T01–T32): every officially inventoried DDL statement across MySQL 5.7.44, 8.0.46, 8.4.10, and TiDB v8.5.0 lands an explicit class — policy violation, evidence gap, unsupported analysis, parser failure, or audited result. See `docs/releases/release-notes-v0.512.0.md`.
 
