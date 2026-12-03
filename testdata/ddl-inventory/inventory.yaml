@@ -2769,21 +2769,21 @@ rows:
             product_scope: registered
             parser_status: recognized
             audit_status: mixed
-            evidence: ["file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#key parts", "file:testdata/ddl-golden/T09.json#f04-mysql57-create-index-unknown-column", "file:testdata/ddl-golden/T09.json#f04-mysql57-create-index-exact-prefix"]
+            evidence: ["file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#key parts", "file:testdata/ddl-golden/T09.json#f04-mysql57-create-index-unknown-column", "file:testdata/ddl-golden/T09.json#f04-mysql57-create-index-exact-prefix", "file:testdata/ddl-golden/T10.json#t10-mysql57-expr"]
           - anchor: mysql80
             version_range: "8.0"
             official_presence: documented
             product_scope: registered
             parser_status: recognized
             audit_status: mixed
-            evidence: ["file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#key parts", "file:testdata/ddl-golden/T09.json#f04-mysql80-create-index-unknown-column", "file:testdata/ddl-golden/T09.json#f04-mysql80-create-index-exact-prefix"]
+            evidence: ["file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#key parts", "file:testdata/ddl-golden/T09.json#f04-mysql80-create-index-unknown-column", "file:testdata/ddl-golden/T09.json#f04-mysql80-create-index-exact-prefix", "file:testdata/ddl-golden/T10.json#t10-mysql80-expr", "file:testdata/ddl-golden/T10.json#t10-mysql80-expr-missing", "file:docs/decisions/2026-11-23-round-2-catalog-evidence-boundaries.md#mysql-functional-key-parts"]
           - anchor: mysql84
             version_range: "8.4"
             official_presence: documented
             product_scope: registered
             parser_status: recognized
             audit_status: mixed
-            evidence: ["file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#key parts", "file:testdata/ddl-golden/T09.json#f04-mysql84-create-index-unknown-column", "file:testdata/ddl-golden/T09.json#f04-mysql84-create-index-exact-prefix"]
+            evidence: ["file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#key parts", "file:testdata/ddl-golden/T09.json#f04-mysql84-create-index-unknown-column", "file:testdata/ddl-golden/T09.json#f04-mysql84-create-index-exact-prefix", "file:testdata/ddl-golden/T10.json#t10-mysql84-expr", "file:testdata/ddl-golden/T10.json#t10-mysql84-expr-missing", "file:docs/decisions/2026-11-23-round-2-catalog-evidence-boundaries.md#mysql-functional-key-parts"]
       - subaction_id: "prefix lengths"
         parser_status: recognized
         audit_status: mixed
@@ -14883,7 +14883,7 @@ rows:
             product_scope: registered
             parser_status: recognized
             audit_status: mixed
-            evidence: [file:testdata/ddl-inventory/evidence/postgresql.grant.columns.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T47.json#pg-grant-missing-column, file:testdata/ddl-golden/T47.json#pg-grant-quoted-exact-column, file:testdata/ddl-golden/T47.json#pg-grant-second-target-missing-column, file:testdata/ddl-golden/T47.json#pg-grant-duplicate-column, file:testdata/ddl-golden/T47.json#pg-grant-system-column, file:testdata/ddl-golden/T47.json#pg-grant-unavailable-tuple-column, file:testdata/ddl-golden/T47.json#pg-grant-column-truncate, file:testdata/sql-corpus/postgresql/ddl/findings/grant_missing_column.expected.yaml#ddl.pg.grant.declaration.valid]
+            evidence: [file:testdata/ddl-inventory/evidence/postgresql.grant.columns.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T47.json#pg-grant-missing-column, file:testdata/ddl-golden/T47.json#pg-grant-quoted-exact-column, file:testdata/ddl-golden/T47.json#pg-grant-second-target-missing-column, file:testdata/ddl-golden/T47.json#pg-grant-duplicate-column, file:testdata/ddl-golden/T47.json#pg-grant-system-column, file:testdata/ddl-golden/T47.json#pg-grant-unavailable-tuple-column, file:testdata/ddl-golden/T47.json#pg-grant-column-truncate, file:testdata/sql-corpus/postgresql/ddl/findings/grant_missing_column.expected.yaml#ddl.pg.grant.declaration.valid, file:docs/decisions/2026-11-23-round-2-catalog-evidence-boundaries.md#postgresql-direct-grants]
       - subaction_id: WITH GRANT OPTION
         parser_status: recognized
         audit_status: mixed
@@ -14980,7 +14980,7 @@ rows:
             product_scope: registered
             parser_status: recognized
             audit_status: mixed
-            evidence: [file:testdata/ddl-inventory/evidence/postgresql.revoke.revoke-privileges.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T47.json#pg-grant-revoke-missing-column]
+            evidence: [file:testdata/ddl-inventory/evidence/postgresql.revoke.revoke-privileges.probes.txt, file:internal/application/audit/catalogdata/ddl-coverage-catalog.json, file:testdata/ddl-golden/T47.json#pg-grant-revoke-missing-column, file:docs/decisions/2026-11-23-round-2-catalog-evidence-boundaries.md#postgresql-direct-grants]
       - subaction_id: GRANT OPTION FOR
         parser_status: recognized
         audit_status: mixed

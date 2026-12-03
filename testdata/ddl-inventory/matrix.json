@@ -3165,7 +3165,8 @@
               "evidence": [
                 "file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#key parts",
                 "file:testdata/ddl-golden/T09.json#f04-mysql57-create-index-unknown-column",
-                "file:testdata/ddl-golden/T09.json#f04-mysql57-create-index-exact-prefix"
+                "file:testdata/ddl-golden/T09.json#f04-mysql57-create-index-exact-prefix",
+                "file:testdata/ddl-golden/T10.json#t10-mysql57-expr"
               ]
             },
             {
@@ -3178,7 +3179,10 @@
               "evidence": [
                 "file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#key parts",
                 "file:testdata/ddl-golden/T09.json#f04-mysql80-create-index-unknown-column",
-                "file:testdata/ddl-golden/T09.json#f04-mysql80-create-index-exact-prefix"
+                "file:testdata/ddl-golden/T09.json#f04-mysql80-create-index-exact-prefix",
+                "file:testdata/ddl-golden/T10.json#t10-mysql80-expr",
+                "file:testdata/ddl-golden/T10.json#t10-mysql80-expr-missing",
+                "file:docs/decisions/2026-11-23-round-2-catalog-evidence-boundaries.md#mysql-functional-key-parts"
               ]
             },
             {
@@ -3191,7 +3195,10 @@
               "evidence": [
                 "file:docs/decisions/2026-11-21-mysql-tidb-drop-index-dependencies.md#key parts",
                 "file:testdata/ddl-golden/T09.json#f04-mysql84-create-index-unknown-column",
-                "file:testdata/ddl-golden/T09.json#f04-mysql84-create-index-exact-prefix"
+                "file:testdata/ddl-golden/T09.json#f04-mysql84-create-index-exact-prefix",
+                "file:testdata/ddl-golden/T10.json#t10-mysql84-expr",
+                "file:testdata/ddl-golden/T10.json#t10-mysql84-expr-missing",
+                "file:docs/decisions/2026-11-23-round-2-catalog-evidence-boundaries.md#mysql-functional-key-parts"
               ]
             }
           ]
@@ -20555,7 +20562,8 @@
                 "file:testdata/ddl-golden/T47.json#pg-grant-system-column",
                 "file:testdata/ddl-golden/T47.json#pg-grant-unavailable-tuple-column",
                 "file:testdata/ddl-golden/T47.json#pg-grant-column-truncate",
-                "file:testdata/sql-corpus/postgresql/ddl/findings/grant_missing_column.expected.yaml#ddl.pg.grant.declaration.valid"
+                "file:testdata/sql-corpus/postgresql/ddl/findings/grant_missing_column.expected.yaml#ddl.pg.grant.declaration.valid",
+                "file:docs/decisions/2026-11-23-round-2-catalog-evidence-boundaries.md#postgresql-direct-grants"
               ]
             }
           ]
@@ -20709,7 +20717,8 @@
               "evidence": [
                 "file:testdata/ddl-inventory/evidence/postgresql.revoke.revoke-privileges.probes.txt",
                 "file:internal/application/audit/catalogdata/ddl-coverage-catalog.json",
-                "file:testdata/ddl-golden/T47.json#pg-grant-revoke-missing-column"
+                "file:testdata/ddl-golden/T47.json#pg-grant-revoke-missing-column",
+                "file:docs/decisions/2026-11-23-round-2-catalog-evidence-boundaries.md#postgresql-direct-grants"
               ]
             }
           ]

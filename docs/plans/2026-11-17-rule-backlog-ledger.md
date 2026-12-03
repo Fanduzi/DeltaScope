@@ -2475,6 +2475,8 @@ ledger-only entry. F09 remains open.
 
 ## Program closeout for the 19 planned families
 
+The [Round 2 historical archive](2026-11-23-rule-backlog-round-2.md#historical-archive) identifies the original candidate SHAs and verification results. The [native catalog evidence](../decisions/2026-11-23-round-2-catalog-evidence-boundaries.md) records the MySQL functional key-part probe and the PostgreSQL direct ACL counterexamples.
+
 The queue in the [2026-11-16 family plan](2026-11-16-next-rule-family-scope.md#family-ledger-all-63-residual-rows) names 19 families covering 63 inventory rows. At fixed baseline `d8cceea6` those rows declare 255 authored subactions and 203 normalized records; the per-row name union is 258 because three security-bearing MySQL routine rows carry an extra normalized `sql-security` name. The 379 version cells span MySQL 5.7, 8.0 and 8.4, TiDB 8.5 and PostgreSQL 17.
 
 The implementation on `milestone/rule-backlog-evidence-corrections` passed the complete suite at `cdbb2ef10cb8b2c0307f2cbd2518539fa663ce5e`. All 50 canonical tasks used that SHA and passed 5,264 cases and 126,211 assertions. The built CLI's SHA-256 was `95ceffbbc8e9b9268b666bae343fd6449987168c4255be64c0237b56aaa720d6`. [Go, PostgreSQL and lint](https://github.com/Fanduzi/DeltaScope/actions/runs/46455218375) · [CLI TLS E2E](https://github.com/Fanduzi/DeltaScope/actions/runs/46455218409) · [Cloudflare Pages](https://github.com/Fanduzi/DeltaScope/runs/141976499588)
