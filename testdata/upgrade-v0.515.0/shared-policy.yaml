@@ -1,0 +1,12 @@
+# Both releases know these rule IDs. All other rules use that release's defaults.
+rules:
+  ddl.table.truncate.forbid:
+    enabled: false
+    level: blocker
+    params:
+      forbid: false
+  ddl.table.truncate.rows.max_count:
+    enabled: true
+    level: blocker
+    params:
+      limit: 10

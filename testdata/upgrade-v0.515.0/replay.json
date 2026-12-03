@@ -1,0 +1,76 @@
+{
+  "releases": {
+    "v0.514.0": {
+      "commit": "eec3bca5c1f56f17419ab7b4ef6be48ca252e709",
+      "archives": {
+        "darwin_amd64": "2d394f6aad3c3d4afe58d549f98926f52c3467ceef381ed7f203b4e7bed78654",
+        "darwin_arm64": "1b58a8fbf183cf3921ba5571641130e48b087633dc1dbf35f14e5910d3f04525",
+        "linux_amd64": "96910d9f0a7019a67503095f8b5312777f742c1cd80284e50eaa99de1985f8e5",
+        "linux_arm64": "aef6c4aeee6723b48390f14baa7f2004fb1dd9c35924396b883517e676825d9c"
+      }
+    },
+    "v0.515.0": {
+      "commit": "d34e0412a9f64da72582d1443a92f8310e8e4118",
+      "archives": {
+        "darwin_amd64": "f01e9af29291da072eaf9b0a39ad5c699003e18c6141760d4e9f6b52ce972fe1",
+        "darwin_arm64": "bf30c523ea9580110ab54a0ddde71cf908df09a653d997b9b57fca7c9936014c",
+        "linux_amd64": "62cde025a0c599451df76c2e62208ef051d5a3554b6e245634c79fe7a1563e94",
+        "linux_arm64": "b83c15230ad6cb60dc6c3bf42b351f841d9a3bcf647eed67f002d242914d278a"
+      }
+    }
+  },
+  "engines": {
+    "postgres17": {
+      "image": "postgres@sha256:2006493727bd5277eece187319af1ef82b4cf82cf4fc1ed00da0775b646ac2a4",
+      "version": "PostgreSQL 17.7",
+      "port": 5432
+    },
+    "mysql84": {
+      "image": "mysql@sha256:8dbcf531a03aade657e181b9cf2f1d1803ce621a1d55610cb44cb531ab7d7db6",
+      "version": "8.4.10",
+      "port": 3306
+    },
+    "tidb85": {
+      "image": "pingcap/tidb@sha256:490861bd4a2fa643dbe76b77ffecafcad66e6a42774e580b82f4ec2429a80e57",
+      "version": "TiDB-v8.5.0",
+      "port": 4000
+    }
+  },
+  "fail_on": "blocker",
+  "profiles": {"default": null, "shared": "shared-policy.yaml"},
+  "scenarios": [
+    {
+      "id": "partition-root-alter",
+      "task": "T37",
+      "cases": [
+        {"case": "pg-table-reloptions-partition-root", "control": "SET on a persistent root refuses before heap value validation"},
+        {"case": "pg-table-reloptions-partition-root-reset-fillfactor", "control": "Valued RESET refuses"},
+        {"case": "pg-table-reloptions-partition-root-reset-unvalued", "control": "Unvalued RESET succeeds and retains the audit gap"},
+        {"case": "pg-table-reloptions-partition-root-toast", "control": "The TOAST namespace can succeed and retains the audit gap"}
+      ]
+    },
+    {
+      "id": "pg-truncate",
+      "task": "T38",
+      "cases": [
+        {"case": "pg-truncate-row-limit-later", "control": "The 30-row explicit table is second in the list"},
+        {"case": "pg-truncate-row-limit-first", "control": "The 30-row explicit table is first in the list"},
+        {"case": "pg-truncate-row-limit-per-table", "control": "Each table is within the shared limit even if the sum exceeds it"},
+        {"case": "pg-destructive-truncate-reference-cascade", "control": "Native CASCADE empties two extra referencing relations"},
+        {"case": "pg-destructive-truncate-only-leaf-cascade", "control": "CASCADE on a leaf with no extra dependent leaves an unrelated row"}
+      ]
+    },
+    {
+      "id": "drop-index-fk",
+      "task": "T09",
+      "cases": [
+        {"case": "f04-mysql84-parent-sole-fk-backup", "control": "Visible child FKs depend on the sole referenced index"},
+        {"case": "f04-mysql84-local-alternate-fk-backup", "control": "The spare local key covers the FK after the drop"},
+        {"case": "f04-mysql84-parent-sole-fk-backup", "mode": "offline", "control": "The same native refusal with the audit catalog deliberately unavailable"},
+        {"case": "f04-tidb85-parent-sole-fk-backup", "control": "Visible child FKs depend on the sole referenced index"},
+        {"case": "f04-tidb85-local-alternate-fk-backup", "control": "The spare local key covers the FK after the drop"},
+        {"case": "f04-tidb85-parent-sole-fk-backup", "mode": "offline", "control": "The same native refusal with the audit catalog deliberately unavailable"}
+      ]
+    }
+  ]
+}
