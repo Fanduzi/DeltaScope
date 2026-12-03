@@ -1,0 +1,2482 @@
+{
+  "cases": [
+    {
+      "audits": {
+        "default": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "warning",
+                    "metadata": {
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.set_reloptions.warn"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "parameter": "fillfactor",
+                      "reason_code": "table_reloptions_partition_root_inapplicable",
+                      "schema": "pgrl_partition_root",
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.reloptions.valid"
+                  },
+                  {
+                    "level": "warning",
+                    "metadata": {
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.set_reloptions.warn"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          }
+        },
+        "shared": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "warning",
+                    "metadata": {
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.set_reloptions.warn"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "parameter": "fillfactor",
+                      "reason_code": "table_reloptions_partition_root_inapplicable",
+                      "schema": "pgrl_partition_root",
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.reloptions.valid"
+                  },
+                  {
+                    "level": "warning",
+                    "metadata": {
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.set_reloptions.warn"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          }
+        }
+      },
+      "canonical_task": "T37",
+      "case": "pg-table-reloptions-partition-root",
+      "control": "SET on a persistent root refuses before heap value validation",
+      "engine": "postgres17",
+      "fixture_sha256": "cc1e1270ecc5455de6c8f0bdb619d6fec98c01061492bcc3a7741bfeca71154f",
+      "initial_catalog": {
+        "foreign_keys": [],
+        "relations": [
+          "before_alter\tr\t-1\tf\t",
+          "leaf\tr\t-1\tt\tfillfactor=80",
+          "root\tp\t-1\tf"
+        ]
+      },
+      "initial_readback": [
+        {
+          "check": "root and leaf catalog options and file identities unchanged",
+          "observed": "0"
+        },
+        {
+          "check": "routed tuple unchanged",
+          "observed": "t"
+        }
+      ],
+      "mode": "connected",
+      "native": [
+        {
+          "error_markers": [
+            "ERROR:  42809:"
+          ],
+          "exit": 3,
+          "readback": [],
+          "sql": "\\set VERBOSITY verbose\nALTER TABLE ONLY pgrl_partition_root.root SET (fillfactor=5)"
+        }
+      ],
+      "native_readback": [
+        {
+          "check": "root and leaf catalog options and file identities unchanged",
+          "observed": "0"
+        },
+        {
+          "check": "routed tuple unchanged",
+          "observed": "t"
+        }
+      ],
+      "scenario": "partition-root-alter",
+      "sql": "ALTER TABLE ONLY pgrl_partition_root.root SET (fillfactor=5)"
+    },
+    {
+      "audits": {
+        "default": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.reset_reloptions.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "parameter": "fillfactor",
+                      "reason_code": "table_reloption_reset_has_value",
+                      "schema": "pgrl_partition_root",
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.reloptions.valid"
+                  },
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.reset_reloptions.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          }
+        },
+        "shared": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.reset_reloptions.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "parameter": "fillfactor",
+                      "reason_code": "table_reloption_reset_has_value",
+                      "schema": "pgrl_partition_root",
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.reloptions.valid"
+                  },
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.reset_reloptions.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          }
+        }
+      },
+      "canonical_task": "T37",
+      "case": "pg-table-reloptions-partition-root-reset-fillfactor",
+      "control": "Valued RESET refuses",
+      "engine": "postgres17",
+      "fixture_sha256": "b3622220ac5b78500cdb0aa216dc4c23e2ca9bc52bc343e21daf1283da4f60e4",
+      "initial_catalog": {
+        "foreign_keys": [],
+        "relations": [
+          "before_alter\tr\t-1\tf\t",
+          "leaf\tr\t-1\tt\tfillfactor=80",
+          "root\tp\t-1\tf"
+        ]
+      },
+      "initial_readback": [
+        {
+          "check": "root and leaf catalog options and file identities unchanged",
+          "observed": "0"
+        },
+        {
+          "check": "routed tuple unchanged",
+          "observed": "t"
+        }
+      ],
+      "mode": "connected",
+      "native": [
+        {
+          "error_markers": [
+            "ERROR:  42601:"
+          ],
+          "exit": 3,
+          "readback": [],
+          "sql": "\\set VERBOSITY verbose\nALTER TABLE pgrl_partition_root.root RESET (fillfactor=80)"
+        }
+      ],
+      "native_readback": [
+        {
+          "check": "root and leaf catalog options and file identities unchanged",
+          "observed": "0"
+        },
+        {
+          "check": "routed tuple unchanged",
+          "observed": "t"
+        }
+      ],
+      "scenario": "partition-root-alter",
+      "sql": "ALTER TABLE pgrl_partition_root.root RESET (fillfactor=80)"
+    },
+    {
+      "audits": {
+        "default": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.reset_reloptions.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          },
+          "v0.515.0": {
+            "coverage": "unverified",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "unverified",
+                "evidence_gaps": [
+                  {
+                    "reason_code": "unproven_table_reloptions",
+                    "required_facts": [
+                      "target_table.pg_heap"
+                    ],
+                    "rule_id": "ddl.pg.alter.reloptions.valid"
+                  }
+                ],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.reset_reloptions.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          }
+        },
+        "shared": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.reset_reloptions.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          },
+          "v0.515.0": {
+            "coverage": "unverified",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "unverified",
+                "evidence_gaps": [
+                  {
+                    "reason_code": "unproven_table_reloptions",
+                    "required_facts": [
+                      "target_table.pg_heap"
+                    ],
+                    "rule_id": "ddl.pg.alter.reloptions.valid"
+                  }
+                ],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.reset_reloptions.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          }
+        }
+      },
+      "canonical_task": "T37",
+      "case": "pg-table-reloptions-partition-root-reset-unvalued",
+      "control": "Unvalued RESET succeeds and retains the audit gap",
+      "engine": "postgres17",
+      "fixture_sha256": "c10e4f48b8a1fcbf0dbcde593601dad7937cd26e8f6b72aca4addd995bdf2504",
+      "initial_catalog": {
+        "foreign_keys": [],
+        "relations": [
+          "before_alter\tr\t-1\tf\t",
+          "leaf\tr\t-1\tt\tfillfactor=80",
+          "root\tp\t-1\tf"
+        ]
+      },
+      "initial_readback": [
+        {
+          "check": "root and leaf catalog options and file identities unchanged",
+          "observed": "0"
+        },
+        {
+          "check": "routed tuple unchanged",
+          "observed": "t"
+        }
+      ],
+      "mode": "connected",
+      "native": [
+        {
+          "error_markers": [],
+          "exit": 0,
+          "readback": [],
+          "sql": "BEGIN; ALTER TABLE pgrl_partition_root.root RESET (fillfactor); ROLLBACK;"
+        }
+      ],
+      "native_readback": [
+        {
+          "check": "root and leaf catalog options and file identities unchanged",
+          "observed": "0"
+        },
+        {
+          "check": "routed tuple unchanged",
+          "observed": "t"
+        }
+      ],
+      "scenario": "partition-root-alter",
+      "sql": "ALTER TABLE pgrl_partition_root.root RESET (fillfactor)"
+    },
+    {
+      "audits": {
+        "default": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "warning",
+                    "metadata": {
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.set_reloptions.warn"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          },
+          "v0.515.0": {
+            "coverage": "unverified",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "unverified",
+                "evidence_gaps": [
+                  {
+                    "reason_code": "unproven_table_reloptions",
+                    "required_facts": [
+                      "target_table.pg_heap"
+                    ],
+                    "rule_id": "ddl.pg.alter.reloptions.valid"
+                  }
+                ],
+                "findings": [
+                  {
+                    "level": "warning",
+                    "metadata": {
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.set_reloptions.warn"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          }
+        },
+        "shared": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "warning",
+                    "metadata": {
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.set_reloptions.warn"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          },
+          "v0.515.0": {
+            "coverage": "unverified",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "unverified",
+                "evidence_gaps": [
+                  {
+                    "reason_code": "unproven_table_reloptions",
+                    "required_facts": [
+                      "target_table.pg_heap"
+                    ],
+                    "rule_id": "ddl.pg.alter.reloptions.valid"
+                  }
+                ],
+                "findings": [
+                  {
+                    "level": "warning",
+                    "metadata": {
+                      "table": "root"
+                    },
+                    "rule_id": "ddl.pg.alter.set_reloptions.warn"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          }
+        }
+      },
+      "canonical_task": "T37",
+      "case": "pg-table-reloptions-partition-root-toast",
+      "control": "The TOAST namespace can succeed and retains the audit gap",
+      "engine": "postgres17",
+      "fixture_sha256": "660a37d65b5a7e66359094dd872e6d97f65787664c329fbc471b5d805b9d5cb2",
+      "initial_catalog": {
+        "foreign_keys": [],
+        "relations": [
+          "before_alter\tr\t-1\tf\t",
+          "leaf\tr\t-1\tt\tfillfactor=80",
+          "root\tp\t-1\tf"
+        ]
+      },
+      "initial_readback": [
+        {
+          "check": "root and leaf catalog options and file identities unchanged",
+          "observed": "0"
+        },
+        {
+          "check": "routed tuple unchanged",
+          "observed": "t"
+        }
+      ],
+      "mode": "connected",
+      "native": [
+        {
+          "error_markers": [],
+          "exit": 0,
+          "readback": [],
+          "sql": "BEGIN; ALTER TABLE pgrl_partition_root.root SET (toast.autovacuum_enabled=false); ROLLBACK;"
+        }
+      ],
+      "native_readback": [
+        {
+          "check": "root and leaf catalog options and file identities unchanged",
+          "observed": "0"
+        },
+        {
+          "check": "routed tuple unchanged",
+          "observed": "t"
+        }
+      ],
+      "scenario": "partition-root-alter",
+      "sql": "ALTER TABLE pgrl_partition_root.root SET (toast.autovacuum_enabled=false)"
+    },
+    {
+      "audits": {
+        "default": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "table": "small"
+                    },
+                    "rule_id": "ddl.table.truncate.forbid"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "table": "small"
+                    },
+                    "rule_id": "ddl.table.truncate.forbid"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          }
+        },
+        "shared": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": []
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "limit": 10,
+                      "table": "big"
+                    },
+                    "rule_id": "ddl.table.truncate.rows.max_count"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          }
+        }
+      },
+      "canonical_task": "T38",
+      "case": "pg-truncate-row-limit-later",
+      "control": "The 30-row explicit table is second in the list",
+      "engine": "postgres17",
+      "fixture_sha256": "75dfd5174a52430d9da2eacbe2476fb61104d9689c94abb0ed914f58031109d5",
+      "initial_catalog": {
+        "foreign_keys": [],
+        "relations": [
+          "big\tr\t30\tf\t",
+          "small\tr\t7\tf"
+        ]
+      },
+      "initial_readback": [
+        {
+          "check": "audit did not truncate either table",
+          "observed": "7:30"
+        }
+      ],
+      "mode": "connected",
+      "native": [
+        {
+          "error_markers": [],
+          "exit": 0,
+          "readback": [],
+          "sql": "TRUNCATE pglife_row_limit_later.small, pglife_row_limit_later.big RESTRICT"
+        }
+      ],
+      "native_readback": [
+        {
+          "check": "native truncate emptied both named tables",
+          "observed": "0:0"
+        }
+      ],
+      "scenario": "pg-truncate",
+      "sql": "TRUNCATE pglife_row_limit_later.small, pglife_row_limit_later.big RESTRICT"
+    },
+    {
+      "audits": {
+        "default": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "table": "big"
+                    },
+                    "rule_id": "ddl.table.truncate.forbid"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "table": "big"
+                    },
+                    "rule_id": "ddl.table.truncate.forbid"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          }
+        },
+        "shared": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "limit": 10,
+                      "table": "big"
+                    },
+                    "rule_id": "ddl.table.truncate.rows.max_count"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "limit": 10,
+                      "table": "big"
+                    },
+                    "rule_id": "ddl.table.truncate.rows.max_count"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          }
+        }
+      },
+      "canonical_task": "T38",
+      "case": "pg-truncate-row-limit-first",
+      "control": "The 30-row explicit table is first in the list",
+      "engine": "postgres17",
+      "fixture_sha256": "f8ad2be4522a91619552300bde06d99694a12f74c24481fa4546efeab6476173",
+      "initial_catalog": {
+        "foreign_keys": [],
+        "relations": [
+          "big\tr\t30\tf\t",
+          "small\tr\t7\tf"
+        ]
+      },
+      "initial_readback": [
+        {
+          "check": "audit did not truncate either table",
+          "observed": "7:30"
+        }
+      ],
+      "mode": "connected",
+      "native": [
+        {
+          "error_markers": [],
+          "exit": 0,
+          "readback": [],
+          "sql": "TRUNCATE pglife_row_limit_first.big, pglife_row_limit_first.small RESTRICT"
+        }
+      ],
+      "native_readback": [
+        {
+          "check": "native truncate emptied both named tables",
+          "observed": "0:0"
+        }
+      ],
+      "scenario": "pg-truncate",
+      "sql": "TRUNCATE pglife_row_limit_first.big, pglife_row_limit_first.small RESTRICT"
+    },
+    {
+      "audits": {
+        "default": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "table": "small"
+                    },
+                    "rule_id": "ddl.table.truncate.forbid"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "table": "small"
+                    },
+                    "rule_id": "ddl.table.truncate.forbid"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          }
+        },
+        "shared": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": []
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": []
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          }
+        }
+      },
+      "canonical_task": "T38",
+      "case": "pg-truncate-row-limit-per-table",
+      "control": "Each table is within the shared limit even if the sum exceeds it",
+      "engine": "postgres17",
+      "fixture_sha256": "5dac86a2f57fec63d947fc8a9f03ea0c59aa461a6d1b6a51f75fce2a78a0f122",
+      "initial_catalog": {
+        "foreign_keys": [],
+        "relations": [
+          "big\tr\t10\tf\t",
+          "small\tr\t7\tf"
+        ]
+      },
+      "initial_readback": [
+        {
+          "check": "audit did not truncate either table",
+          "observed": "7:10"
+        }
+      ],
+      "mode": "connected",
+      "native": [
+        {
+          "error_markers": [],
+          "exit": 0,
+          "readback": [],
+          "sql": "TRUNCATE pglife_row_limit_per_table.small, pglife_row_limit_per_table.big RESTRICT"
+        }
+      ],
+      "native_readback": [
+        {
+          "check": "native truncate emptied both named tables",
+          "observed": "0:0"
+        }
+      ],
+      "scenario": "pg-truncate",
+      "sql": "TRUNCATE pglife_row_limit_per_table.small, pglife_row_limit_per_table.big RESTRICT"
+    },
+    {
+      "audits": {
+        "default": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "table": "b"
+                    },
+                    "rule_id": "ddl.table.truncate.forbid"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "table": "b"
+                    },
+                    "rule_id": "ddl.table.truncate.forbid"
+                  },
+                  {
+                    "level": "warning",
+                    "metadata": {
+                      "dependents": 2
+                    },
+                    "rule_id": "ddl.table.truncate.cascade.warn"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          }
+        },
+        "shared": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": []
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "warning",
+                    "metadata": {
+                      "dependents": 2
+                    },
+                    "rule_id": "ddl.table.truncate.cascade.warn"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          }
+        }
+      },
+      "canonical_task": "T38",
+      "case": "pg-destructive-truncate-reference-cascade",
+      "control": "Native CASCADE empties two extra referencing relations",
+      "engine": "postgres17",
+      "fixture_sha256": "46b7dd00540b493e998ccc7ec526d764952b9b0e24f43d43ec276743505a68d7",
+      "initial_catalog": {
+        "foreign_keys": [
+          "dependent_id_fkey\tpglife_truncate_reference_cascade.dependent\tpglife_truncate_reference_cascade.b\tt",
+          "self_t_ref_fkey\tpglife_truncate_reference_cascade.self_t\tpglife_truncate_reference_cascade.self_t\tt",
+          "unvalidated_id_fkey\tpglife_truncate_reference_cascade.unvalidated\tpglife_truncate_reference_cascade.b\tf"
+        ],
+        "relations": [
+          "a\tr\t-1\tf\t",
+          "b\tr\t1\tf\t",
+          "c\tr\t-1\tf\t",
+          "child\tr\t-1\tt\t",
+          "dependent\tr\t-1\tf\t",
+          "part\tp\t-1\tf\t",
+          "receipt\tr\t-1\tf\t",
+          "self_t\tr\t-1\tf\t",
+          "unvalidated\tr\t-1\tf"
+        ]
+      },
+      "initial_readback": [
+        {
+          "check": "audit preserves catalog identities",
+          "observed": "0"
+        },
+        {
+          "check": "audit preserves row and sequence state",
+          "observed": "t"
+        },
+        {
+          "check": "keeps independent guard sequence",
+          "observed": "7:false"
+        }
+      ],
+      "mode": "connected",
+      "native": [
+        {
+          "error_markers": [],
+          "exit": 0,
+          "readback": [],
+          "sql": "TRUNCATE pglife_truncate_reference_cascade.b CASCADE"
+        }
+      ],
+      "native_readback": [
+        {
+          "check": "all listed or cascaded tables are empty",
+          "observed": "0"
+        },
+        {
+          "check": "unrelated table keeps its row",
+          "observed": "17"
+        },
+        {
+          "check": "keeps independent guard sequence",
+          "observed": "7:false"
+        }
+      ],
+      "scenario": "pg-truncate",
+      "sql": "TRUNCATE pglife_truncate_reference_cascade.b CASCADE"
+    },
+    {
+      "audits": {
+        "default": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "table": "child"
+                    },
+                    "rule_id": "ddl.table.truncate.forbid"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 1,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "blocker",
+                    "metadata": {
+                      "table": "child"
+                    },
+                    "rule_id": "ddl.table.truncate.forbid"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "reject"
+          }
+        },
+        "shared": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": []
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": []
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          }
+        }
+      },
+      "canonical_task": "T38",
+      "case": "pg-destructive-truncate-only-leaf-cascade",
+      "control": "CASCADE on a leaf with no extra dependent leaves an unrelated row",
+      "engine": "postgres17",
+      "fixture_sha256": "eb278661705a234ce920a423f9eb9724a9dbcbfe8cc9a10c438c74d7fbadfa48",
+      "initial_catalog": {
+        "foreign_keys": [],
+        "relations": [
+          "a\tr\t-1\tf\t",
+          "b\tr\t-1\tf\t",
+          "c\tr\t-1\tf\t",
+          "child\tr\t-1\tt\t",
+          "part\tp\t-1\tf\t",
+          "receipt\tr\t-1\tf"
+        ]
+      },
+      "initial_readback": [
+        {
+          "check": "audit preserves catalog identities",
+          "observed": "0"
+        },
+        {
+          "check": "audit preserves row and sequence state",
+          "observed": "t"
+        },
+        {
+          "check": "keeps independent guard sequence",
+          "observed": "7:false"
+        }
+      ],
+      "mode": "connected",
+      "native": [
+        {
+          "error_markers": [],
+          "exit": 0,
+          "readback": [],
+          "sql": "TRUNCATE ONLY pglife_truncate_only_leaf_cascade.child CASCADE"
+        }
+      ],
+      "native_readback": [
+        {
+          "check": "leaf target is emptied",
+          "observed": "0"
+        },
+        {
+          "check": "unrelated table keeps values",
+          "observed": "42"
+        },
+        {
+          "check": "keeps independent guard sequence",
+          "observed": "7:false"
+        }
+      ],
+      "scenario": "pg-truncate",
+      "sql": "TRUNCATE ONLY pglife_truncate_only_leaf_cascade.child CASCADE"
+    },
+    {
+      "audits": {
+        "default": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "p"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "p"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  },
+                  {
+                    "level": "warning",
+                    "metadata": {},
+                    "rule_id": "ddl.drop_index.foreign_key.warn"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          }
+        },
+        "shared": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "p"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "p"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  },
+                  {
+                    "level": "warning",
+                    "metadata": {},
+                    "rule_id": "ddl.drop_index.foreign_key.warn"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          }
+        }
+      },
+      "canonical_task": "T09",
+      "case": "f04-mysql84-parent-sole-fk-backup",
+      "control": "Visible child FKs depend on the sole referenced index",
+      "engine": "mysql84",
+      "fixture_sha256": "d8720d3d5b38c5a038a29442d567bbba5e67866b288b0c0694a4e2f5e21c46f0",
+      "initial_catalog": {
+        "foreign_keys": [
+          "alt\tfk_alt\tk\tp\tk",
+          "c\tfk_c\tk\tp\tk"
+        ],
+        "indexes": [
+          "alt\tPRIMARY\t1\tid\t0",
+          "alt\tspare_key\t1\tk\t1",
+          "alt\tspare_key\t2\tid\t1",
+          "alt\tsupport_key\t1\tk\t1",
+          "c\tPRIMARY\t1\tid\t0",
+          "c\tsupport_key\t1\tk\t1",
+          "free\tdrop_key\t1\tlabel\t1",
+          "free\tPRIMARY\t1\tid\t0",
+          "p\tPRIMARY\t1\tid\t0",
+          "p\tref_key\t1\tk\t0"
+        ]
+      },
+      "initial_readback": [
+        {
+          "check": "owned table data remain",
+          "observed": "7"
+        },
+        {
+          "check": "target index presence before DDL",
+          "observed": "1"
+        },
+        {
+          "check": "fixture foreign keys remain",
+          "observed": "2"
+        }
+      ],
+      "mode": "connected",
+      "native": [
+        {
+          "error_markers": [
+            "ERROR 1553"
+          ],
+          "exit": 1,
+          "readback": [],
+          "sql": "DROP INDEX ref_key ON f04_mysql84_1.p"
+        }
+      ],
+      "native_readback": [
+        {
+          "check": "owned table data remain",
+          "observed": "7"
+        },
+        {
+          "check": "target index presence before DDL",
+          "observed": "1"
+        },
+        {
+          "check": "fixture foreign keys remain",
+          "observed": "2"
+        }
+      ],
+      "scenario": "drop-index-fk",
+      "sql": "DROP INDEX ref_key ON f04_mysql84_1.p"
+    },
+    {
+      "audits": {
+        "default": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "alt"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "alt"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          }
+        },
+        "shared": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "alt"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "alt"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          }
+        }
+      },
+      "canonical_task": "T09",
+      "case": "f04-mysql84-local-alternate-fk-backup",
+      "control": "The spare local key covers the FK after the drop",
+      "engine": "mysql84",
+      "fixture_sha256": "2949c98c8f682946fd33d7d21a9a8691c59d5ef03556bbe6f06be11e2dd2a80f",
+      "initial_catalog": {
+        "foreign_keys": [
+          "alt\tfk_alt\tk\tp\tk",
+          "c\tfk_c\tk\tp\tk"
+        ],
+        "indexes": [
+          "alt\tPRIMARY\t1\tid\t0",
+          "alt\tspare_key\t1\tk\t1",
+          "alt\tspare_key\t2\tid\t1",
+          "alt\tsupport_key\t1\tk\t1",
+          "c\tPRIMARY\t1\tid\t0",
+          "c\tsupport_key\t1\tk\t1",
+          "free\tdrop_key\t1\tlabel\t1",
+          "free\tPRIMARY\t1\tid\t0",
+          "p\tPRIMARY\t1\tid\t0",
+          "p\tref_key\t1\tk\t0"
+        ]
+      },
+      "initial_readback": [
+        {
+          "check": "owned table data remain",
+          "observed": "7"
+        },
+        {
+          "check": "target index presence before DDL",
+          "observed": "1"
+        },
+        {
+          "check": "fixture foreign keys remain",
+          "observed": "2"
+        }
+      ],
+      "mode": "connected",
+      "native": [
+        {
+          "error_markers": [],
+          "exit": 0,
+          "readback": [],
+          "sql": "DROP INDEX support_key ON f04_mysql84_2.alt"
+        }
+      ],
+      "native_readback": [
+        {
+          "check": "owned table data remain",
+          "observed": "7"
+        },
+        {
+          "check": "target index presence before DDL",
+          "observed": "0"
+        },
+        {
+          "check": "fixture foreign keys remain",
+          "observed": "2"
+        }
+      ],
+      "scenario": "drop-index-fk",
+      "sql": "DROP INDEX support_key ON f04_mysql84_2.alt"
+    },
+    {
+      "audits": {
+        "default": {
+          "v0.514.0": {
+            "coverage": "unverified",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "unverified",
+                "evidence_gaps": [
+                  {
+                    "reason_code": "unknown_table_state",
+                    "required_facts": [
+                      "target_table.existence",
+                      "target_table.indexes"
+                    ],
+                    "rule_id": "ddl.alter.drop_index.exists.require"
+                  }
+                ],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "p"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          },
+          "v0.515.0": {
+            "coverage": "unverified",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "unverified",
+                "evidence_gaps": [
+                  {
+                    "reason_code": "unknown_table_state",
+                    "required_facts": [
+                      "target_table.existence",
+                      "target_table.indexes"
+                    ],
+                    "rule_id": "ddl.alter.drop_index.exists.require"
+                  }
+                ],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "p"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          }
+        },
+        "shared": {
+          "v0.514.0": {
+            "coverage": "unverified",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "unverified",
+                "evidence_gaps": [
+                  {
+                    "reason_code": "unknown_table_state",
+                    "required_facts": [
+                      "target_table.existence",
+                      "target_table.indexes"
+                    ],
+                    "rule_id": "ddl.alter.drop_index.exists.require"
+                  }
+                ],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "p"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          },
+          "v0.515.0": {
+            "coverage": "unverified",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "unverified",
+                "evidence_gaps": [
+                  {
+                    "reason_code": "unknown_table_state",
+                    "required_facts": [
+                      "target_table.existence",
+                      "target_table.indexes"
+                    ],
+                    "rule_id": "ddl.alter.drop_index.exists.require"
+                  }
+                ],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "p"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          }
+        }
+      },
+      "canonical_task": "T09",
+      "case": "f04-mysql84-parent-sole-fk-backup",
+      "control": "The same native refusal with the audit catalog deliberately unavailable",
+      "engine": "mysql84",
+      "fixture_sha256": "d8720d3d5b38c5a038a29442d567bbba5e67866b288b0c0694a4e2f5e21c46f0",
+      "initial_catalog": {
+        "foreign_keys": [
+          "alt\tfk_alt\tk\tp\tk",
+          "c\tfk_c\tk\tp\tk"
+        ],
+        "indexes": [
+          "alt\tPRIMARY\t1\tid\t0",
+          "alt\tspare_key\t1\tk\t1",
+          "alt\tspare_key\t2\tid\t1",
+          "alt\tsupport_key\t1\tk\t1",
+          "c\tPRIMARY\t1\tid\t0",
+          "c\tsupport_key\t1\tk\t1",
+          "free\tdrop_key\t1\tlabel\t1",
+          "free\tPRIMARY\t1\tid\t0",
+          "p\tPRIMARY\t1\tid\t0",
+          "p\tref_key\t1\tk\t0"
+        ]
+      },
+      "initial_readback": [
+        {
+          "check": "owned table data remain",
+          "observed": "7"
+        },
+        {
+          "check": "target index presence before DDL",
+          "observed": "1"
+        },
+        {
+          "check": "fixture foreign keys remain",
+          "observed": "2"
+        }
+      ],
+      "mode": "offline",
+      "native": [
+        {
+          "error_markers": [
+            "ERROR 1553"
+          ],
+          "exit": 1,
+          "readback": [],
+          "sql": "DROP INDEX ref_key ON f04_mysql84_1.p"
+        }
+      ],
+      "native_readback": [
+        {
+          "check": "owned table data remain",
+          "observed": "7"
+        },
+        {
+          "check": "target index presence before DDL",
+          "observed": "1"
+        },
+        {
+          "check": "fixture foreign keys remain",
+          "observed": "2"
+        }
+      ],
+      "scenario": "drop-index-fk",
+      "sql": "DROP INDEX ref_key ON f04_mysql84_1.p"
+    },
+    {
+      "audits": {
+        "default": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "p"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "p"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  },
+                  {
+                    "level": "warning",
+                    "metadata": {},
+                    "rule_id": "ddl.drop_index.foreign_key.warn"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          }
+        },
+        "shared": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "p"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "p"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  },
+                  {
+                    "level": "warning",
+                    "metadata": {},
+                    "rule_id": "ddl.drop_index.foreign_key.warn"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          }
+        }
+      },
+      "canonical_task": "T09",
+      "case": "f04-tidb85-parent-sole-fk-backup",
+      "control": "Visible child FKs depend on the sole referenced index",
+      "engine": "tidb85",
+      "fixture_sha256": "591bec46eda5dc1d5684b4f7f22362aec58fabea222c868444b037fbbeaa0dcd",
+      "initial_catalog": {
+        "foreign_keys": [
+          "alt\tfk_alt\tk\tp\tk",
+          "c\tfk_c\tk\tp\tk"
+        ],
+        "indexes": [
+          "alt\tPRIMARY\t1\tid\t0",
+          "alt\tspare_key\t1\tk\t1",
+          "alt\tspare_key\t2\tid\t1",
+          "alt\tsupport_key\t1\tk\t1",
+          "c\tPRIMARY\t1\tid\t0",
+          "c\tsupport_key\t1\tk\t1",
+          "free\tPRIMARY\t1\tid\t0",
+          "free\tdrop_key\t1\tlabel\t1",
+          "p\tPRIMARY\t1\tid\t0",
+          "p\tref_key\t1\tk\t0"
+        ]
+      },
+      "initial_readback": [
+        {
+          "check": "owned table data remain",
+          "observed": "7"
+        },
+        {
+          "check": "target index presence before DDL",
+          "observed": "1"
+        },
+        {
+          "check": "fixture foreign keys remain",
+          "observed": "2"
+        }
+      ],
+      "mode": "connected",
+      "native": [
+        {
+          "error_markers": [
+            "ERROR 1553"
+          ],
+          "exit": 1,
+          "readback": [],
+          "sql": "DROP INDEX ref_key ON f04_tidb85_2.p"
+        }
+      ],
+      "native_readback": [
+        {
+          "check": "owned table data remain",
+          "observed": "7"
+        },
+        {
+          "check": "target index presence before DDL",
+          "observed": "1"
+        },
+        {
+          "check": "fixture foreign keys remain",
+          "observed": "2"
+        }
+      ],
+      "scenario": "drop-index-fk",
+      "sql": "DROP INDEX ref_key ON f04_tidb85_2.p"
+    },
+    {
+      "audits": {
+        "default": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "alt"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "alt"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          }
+        },
+        "shared": {
+          "v0.514.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "alt"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          },
+          "v0.515.0": {
+            "coverage": "complete",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "complete",
+                "evidence_gaps": [],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "alt"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "pass"
+          }
+        }
+      },
+      "canonical_task": "T09",
+      "case": "f04-tidb85-local-alternate-fk-backup",
+      "control": "The spare local key covers the FK after the drop",
+      "engine": "tidb85",
+      "fixture_sha256": "23a6a37a8efb04b5459d7515f015e95d883198b19a070b1c62b6de38de785356",
+      "initial_catalog": {
+        "foreign_keys": [
+          "alt\tfk_alt\tk\tp\tk",
+          "c\tfk_c\tk\tp\tk"
+        ],
+        "indexes": [
+          "alt\tPRIMARY\t1\tid\t0",
+          "alt\tspare_key\t1\tk\t1",
+          "alt\tspare_key\t2\tid\t1",
+          "alt\tsupport_key\t1\tk\t1",
+          "c\tPRIMARY\t1\tid\t0",
+          "c\tsupport_key\t1\tk\t1",
+          "free\tPRIMARY\t1\tid\t0",
+          "free\tdrop_key\t1\tlabel\t1",
+          "p\tPRIMARY\t1\tid\t0",
+          "p\tref_key\t1\tk\t0"
+        ]
+      },
+      "initial_readback": [
+        {
+          "check": "owned table data remain",
+          "observed": "7"
+        },
+        {
+          "check": "target index presence before DDL",
+          "observed": "1"
+        },
+        {
+          "check": "fixture foreign keys remain",
+          "observed": "2"
+        }
+      ],
+      "mode": "connected",
+      "native": [
+        {
+          "error_markers": [],
+          "exit": 0,
+          "readback": [],
+          "sql": "DROP INDEX support_key ON f04_tidb85_1.alt"
+        }
+      ],
+      "native_readback": [
+        {
+          "check": "owned table data remain",
+          "observed": "7"
+        },
+        {
+          "check": "target index presence before DDL",
+          "observed": "0"
+        },
+        {
+          "check": "fixture foreign keys remain",
+          "observed": "2"
+        }
+      ],
+      "scenario": "drop-index-fk",
+      "sql": "DROP INDEX support_key ON f04_tidb85_1.alt"
+    },
+    {
+      "audits": {
+        "default": {
+          "v0.514.0": {
+            "coverage": "unverified",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "unverified",
+                "evidence_gaps": [
+                  {
+                    "reason_code": "unknown_table_state",
+                    "required_facts": [
+                      "target_table.existence",
+                      "target_table.indexes"
+                    ],
+                    "rule_id": "ddl.alter.drop_index.exists.require"
+                  },
+                  {
+                    "reason_code": "missing_instance_fact",
+                    "required_facts": [
+                      "table.cache_status"
+                    ],
+                    "rule_id": "ddl.tidb.table.cache.valid"
+                  }
+                ],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "p"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          },
+          "v0.515.0": {
+            "coverage": "unverified",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "unverified",
+                "evidence_gaps": [
+                  {
+                    "reason_code": "unknown_table_state",
+                    "required_facts": [
+                      "target_table.existence",
+                      "target_table.indexes"
+                    ],
+                    "rule_id": "ddl.alter.drop_index.exists.require"
+                  },
+                  {
+                    "reason_code": "missing_instance_fact",
+                    "required_facts": [
+                      "table.cache_status"
+                    ],
+                    "rule_id": "ddl.tidb.table.cache.valid"
+                  }
+                ],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "p"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          }
+        },
+        "shared": {
+          "v0.514.0": {
+            "coverage": "unverified",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "unverified",
+                "evidence_gaps": [
+                  {
+                    "reason_code": "unknown_table_state",
+                    "required_facts": [
+                      "target_table.existence",
+                      "target_table.indexes"
+                    ],
+                    "rule_id": "ddl.alter.drop_index.exists.require"
+                  },
+                  {
+                    "reason_code": "missing_instance_fact",
+                    "required_facts": [
+                      "table.cache_status"
+                    ],
+                    "rule_id": "ddl.tidb.table.cache.valid"
+                  }
+                ],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "p"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          },
+          "v0.515.0": {
+            "coverage": "unverified",
+            "diagnostic_count": 0,
+            "exit": 0,
+            "global_findings": [],
+            "statements": [
+              {
+                "coverage": "unverified",
+                "evidence_gaps": [
+                  {
+                    "reason_code": "unknown_table_state",
+                    "required_facts": [
+                      "target_table.existence",
+                      "target_table.indexes"
+                    ],
+                    "rule_id": "ddl.alter.drop_index.exists.require"
+                  },
+                  {
+                    "reason_code": "missing_instance_fact",
+                    "required_facts": [
+                      "table.cache_status"
+                    ],
+                    "rule_id": "ddl.tidb.table.cache.valid"
+                  }
+                ],
+                "findings": [
+                  {
+                    "level": "notice",
+                    "metadata": {
+                      "table": "p"
+                    },
+                    "rule_id": "ddl.drop_index.notice"
+                  }
+                ]
+              }
+            ],
+            "unsupported_count": 0,
+            "verdict": "review"
+          }
+        }
+      },
+      "canonical_task": "T09",
+      "case": "f04-tidb85-parent-sole-fk-backup",
+      "control": "The same native refusal with the audit catalog deliberately unavailable",
+      "engine": "tidb85",
+      "fixture_sha256": "591bec46eda5dc1d5684b4f7f22362aec58fabea222c868444b037fbbeaa0dcd",
+      "initial_catalog": {
+        "foreign_keys": [
+          "alt\tfk_alt\tk\tp\tk",
+          "c\tfk_c\tk\tp\tk"
+        ],
+        "indexes": [
+          "alt\tPRIMARY\t1\tid\t0",
+          "alt\tspare_key\t1\tk\t1",
+          "alt\tspare_key\t2\tid\t1",
+          "alt\tsupport_key\t1\tk\t1",
+          "c\tPRIMARY\t1\tid\t0",
+          "c\tsupport_key\t1\tk\t1",
+          "free\tPRIMARY\t1\tid\t0",
+          "free\tdrop_key\t1\tlabel\t1",
+          "p\tPRIMARY\t1\tid\t0",
+          "p\tref_key\t1\tk\t0"
+        ]
+      },
+      "initial_readback": [
+        {
+          "check": "owned table data remain",
+          "observed": "7"
+        },
+        {
+          "check": "target index presence before DDL",
+          "observed": "1"
+        },
+        {
+          "check": "fixture foreign keys remain",
+          "observed": "2"
+        }
+      ],
+      "mode": "offline",
+      "native": [
+        {
+          "error_markers": [
+            "ERROR 1553"
+          ],
+          "exit": 1,
+          "readback": [],
+          "sql": "DROP INDEX ref_key ON f04_tidb85_2.p"
+        }
+      ],
+      "native_readback": [
+        {
+          "check": "owned table data remain",
+          "observed": "7"
+        },
+        {
+          "check": "target index presence before DDL",
+          "observed": "1"
+        },
+        {
+          "check": "fixture foreign keys remain",
+          "observed": "2"
+        }
+      ],
+      "scenario": "drop-index-fk",
+      "sql": "DROP INDEX ref_key ON f04_tidb85_2.p"
+    }
+  ],
+  "cleanup": {
+    "containers": [],
+    "networks": [],
+    "volumes": []
+  },
+  "engines": {
+    "mysql84": {
+      "image": "mysql@sha256:8dbcf531a03aade657e181b9cf2f1d1803ce621a1d55610cb44cb531ab7d7db6",
+      "version": "8.4.10"
+    },
+    "postgres17": {
+      "image": "postgres@sha256:2006493727bd5277eece187319af1ef82b4cf82cf4fc1ed00da0775b646ac2a4",
+      "version": "PostgreSQL 17.7 (Debian 17.7-3.pgdg13+1) on aarch64-unknown-linux-gnu, compiled by gcc (Debian 14.2.0-19) 14.2.0, 64-bit"
+    },
+    "tidb85": {
+      "image": "pingcap/tidb@sha256:490861bd4a2fa643dbe76b77ffecafcad66e6a42774e580b82f4ec2429a80e57",
+      "version": "8.0.11-TiDB-v8.5.0"
+    }
+  },
+  "fail_on": "blocker",
+  "matrix_sha256": "b4e4000beeb42564f8ad33ca50a3d04c82d64fb11e624781c704ba89100ac375",
+  "platform": "darwin_arm64",
+  "profiles": {
+    "default": "release defaults",
+    "shared": "2ea47dd4818fd03527a95e2c1b53150370d3fe6d19325e02e236db131f1e98fa"
+  },
+  "releases": {
+    "v0.514.0": {
+      "asset": "deltascope_0.514.0_darwin_arm64.tar.gz",
+      "banner": "deltascope v0.514.0 (mysql, tidb, postgresql)",
+      "binary_sha256": "7d48946c092ea3ff4cd76716397bb7a203429f9f518f6b0a468b932e47ed1455",
+      "commit": "eec3bca5c1f56f17419ab7b4ef6be48ca252e709",
+      "sha256": "1b58a8fbf183cf3921ba5571641130e48b087633dc1dbf35f14e5910d3f04525"
+    },
+    "v0.515.0": {
+      "asset": "deltascope_0.515.0_darwin_arm64.tar.gz",
+      "banner": "deltascope v0.515.0 (mysql, tidb, postgresql)",
+      "binary_sha256": "bc3f14609a2027e6a475a1d2ba08e4badb35a5da843d242a6a2bbdf7ed1d4eaa",
+      "commit": "d34e0412a9f64da72582d1443a92f8310e8e4118",
+      "sha256": "bf30c523ea9580110ab54a0ddde71cf908df09a653d997b9b57fca7c9936014c"
+    }
+  }
+}
