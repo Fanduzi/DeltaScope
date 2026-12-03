@@ -6,6 +6,20 @@ The format follows Keep a Changelog and the project uses semantic versioning for
 
 ## [Unreleased]
 
+## [v0.515.0] - 2026-12-03
+
+### Added
+
+- Expand PostgreSQL 17 DDL audit checks for tables, partitions, constraints, indexes, views, privileges, and other catalog objects.
+- Check qualified MySQL stored-object declarations and warn when standalone index drops remove foreign-key support on MySQL and TiDB.
+
+### Fixed
+
+- Apply the PostgreSQL `TRUNCATE` row threshold per explicit table and report proven expansion through foreign-key dependencies with `CASCADE`.
+- Retain evidence gaps for unverified PostgreSQL index clauses and align migration advice with the checked table and option scope.
+
+[Release notes](docs/releases/release-notes-v0.515.0.md) · [中文发行说明](docs/releases/release-notes-v0.515.0.zh-CN.md)
+
 ## [v0.512.0] - 2026-11-16
 
 ### Added
