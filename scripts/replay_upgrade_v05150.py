@@ -114,7 +114,13 @@ class Sandbox:
                     continue
                 if result.returncode == 0:
                     banner = result.stdout.strip()
-                    if spec["version"] not in banner:
+                    engine_version = banner
+                    if anchor == "postgres17":
+                        engine_version = banner.removeprefix("PostgreSQL ").split(" ", 1)[0]
+                    elif anchor == "tidb85":
+                        # The leading number is the MySQL protocol compatibility version.
+                        engine_version = banner.partition("-TiDB-v")[2]
+                    if engine_version != spec["version"]:
                         raise RuntimeError(f"{anchor} did not report {spec['version']}")
                     versions[anchor] = {"image": spec["image"], "version": banner}
                     break
@@ -238,16 +244,27 @@ def audit(box, cli, case, profile, fail_on, mode):
         elif anchor == "mysql84":
             args.extend(["--password-env", PASSWORD_ENV])
             env[PASSWORD_ENV] = box.password
+    else:
+        target_version = box.engines[case["anchor"]]["version"]
+        args.extend(["--target-version", target_version])
     result = run(args, env=env)
     if result.returncode not in (0, 1, 2):
         raise RuntimeError(f"audit failed with exit {result.returncode}")
     data = json.loads(result.stdout)
-    return {"exit": result.returncode, "verdict": data["verdict"], "coverage": data["coverage"]["status"],
-            "diagnostic_count": len(data.get("diagnostics") or []),
-            "unsupported_count": len(data.get("unsupported") or []),
-            "global_findings": findings(data.get("global_findings")),
-            "statements": [{"coverage": s["coverage"]["status"], "findings": findings(s.get("findings")),
-                            "evidence_gaps": s.get("evidence_gaps") or []} for s in data["statements"]]}
+    summary = {"exit": result.returncode, "verdict": data["verdict"], "coverage": data["coverage"]["status"],
+               "diagnostic_count": len(data.get("diagnostics") or []),
+               "unsupported_count": len(data.get("unsupported") or []),
+               "global_findings": findings(data.get("global_findings")),
+               "statements": [{"coverage": s["coverage"]["status"], "findings": findings(s.get("findings")),
+                               "evidence_gaps": s.get("evidence_gaps") or []} for s in data["statements"]]}
+    if mode == "offline":
+        version = data.get("version") or {}
+        reported = {field: version.get(field) for field in ("product", "version", "source")}
+        expected = {"product": case["dialect"], "version": target_version, "source": "target"}
+        if data["context"]["mode"] != "offline" or reported != expected:
+            raise RuntimeError(f"{case['id']}: offline CLI version evidence differs from {expected}")
+        summary["target_version"] = reported
+    return summary
 
 
 def replay(box, plan, binaries, profiles):

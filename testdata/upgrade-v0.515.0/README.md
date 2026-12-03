@@ -15,7 +15,7 @@ cmp "$out/first/report.json" "$out/second/report.json"
 
 也可用 `--assets` 指向已有正式发行包的目录。脚本逐个校验发行包 SHA-256，并记录提取出的 CLI 哈希。Linux、macOS 的 amd64/arm64 包均有固定摘要。已入库的回执来自 macOS arm64；其他平台的二进制摘要和引擎版本横幅按实际运行记录。
 
-`default` 使用各版内置默认策略。`shared` 加载同一个 [策略文件](shared-policy.yaml)，关闭通用 `TRUNCATE` 禁令并将每表估算上限设为 10，级别设为 `blocker`。其余规则沿用各版默认。两版和两种策略统一使用 `--fail-on blocker`。每次审计后再读夹具，验证审计前后的目录与数据事实一致，然后执行原生对照。
+`default` 使用各版内置默认策略。`shared` 加载同一个 [策略文件](shared-policy.yaml)，关闭通用 `TRUNCATE` 禁令并将每表估算上限设为 10，级别设为 `blocker`。其余规则沿用各版默认。两版和两种策略统一使用 `--fail-on blocker`。离线 MySQL 和 TiDB 用例分别传入 `--target-version 8.4.10` 和 `--target-version 8.5.0`，与原生对照的数据库版本一致。脚本逐次核对 CLI 回报的产品、版本和 `source=target`，将它们写入该次审计的 `target_version` 字段。每次审计后再读夹具，验证审计前后的目录与数据事实一致，然后执行原生对照。
 
 ## 逐用例归因
 
@@ -25,8 +25,8 @@ cmp "$out/first/report.json" "$out/second/report.json"
 | --- | --- | --- | --- | --- |
 | 分区根 `SET (fillfactor=5)` | `42809` | review/0 → reject/1 | review/0 → reject/1 | 新版依据根表身份报告 blocker，根表限制优先于 heap 值域检查。 |
 | 分区根 `RESET (fillfactor=80)` | `42601` | pass/0 → reject/1 | pass/0 → reject/1 | 新版对已绑定的根表报告带值 RESET blocker。 |
-| 分区根 `RESET (fillfactor)` | 成功 | pass/0 → review/0 | pass/0 → review/0 | 新版保留 `target_table.pg_heap` 缺口，覆盖转为 `unverified`。 |
-| 分区根 `SET (toast.autovacuum_enabled=false)` | 成功 | review/0 | review/0 | 新版覆盖转为 `unverified`，原通用 warning 保留，带命名空间的选项仍有缺口。 |
+| 分区根 `RESET (fillfactor)` | 成功 | pass/0 → review/0 | pass/0 → review/0 | 新版报告 `target_table.pg_heap` 缺口，覆盖从 `complete` 转为 `unverified`。 |
+| 分区根 `SET (toast.autovacuum_enabled=false)` | 成功 | review/0 | review/0 | 覆盖从 `complete` 转为 `unverified`。新版报告同一缺口，两版均有通用 warning。 |
 | `TRUNCATE small, big` | 两张表清空 | reject/1 | pass/0 → reject/1 | `big` 估算 30 行，第二个显式目标现在也受每表限制。默认禁令两版均触发。 |
 | `TRUNCATE big, small` | 两张表清空 | reject/1 | reject/1 | 两版均检查第一个目标 `big`，共享策略结果不受这次修正影响。 |
 | `TRUNCATE` 两张表均未超过 10 行 | 两张表清空 | reject/1 | pass/0 | 单表阈值不累加两表行数。默认禁令两版均触发。 |

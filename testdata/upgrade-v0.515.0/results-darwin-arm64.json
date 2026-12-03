@@ -449,7 +449,7 @@
       },
       "canonical_task": "T37",
       "case": "pg-table-reloptions-partition-root-reset-unvalued",
-      "control": "Unvalued RESET succeeds and retains the audit gap",
+      "control": "Native RESET succeeds. The audit changes from pass/complete to review/unverified",
       "engine": "postgres17",
       "fixture_sha256": "c10e4f48b8a1fcbf0dbcde593601dad7937cd26e8f6b72aca4addd995bdf2504",
       "initial_catalog": {
@@ -609,7 +609,7 @@
       },
       "canonical_task": "T37",
       "case": "pg-table-reloptions-partition-root-toast",
-      "control": "The TOAST namespace can succeed and retains the audit gap",
+      "control": "Native TOAST SET succeeds. The verdict stays review and coverage changes from complete to unverified",
       "engine": "postgres17",
       "fixture_sha256": "660a37d65b5a7e66359094dd872e6d97f65787664c329fbc471b5d805b9d5cb2",
       "initial_catalog": {
@@ -1704,6 +1704,11 @@
                 ]
               }
             ],
+            "target_version": {
+              "product": "mysql",
+              "source": "target",
+              "version": "8.4.10"
+            },
             "unsupported_count": 0,
             "verdict": "review"
           },
@@ -1736,6 +1741,11 @@
                 ]
               }
             ],
+            "target_version": {
+              "product": "mysql",
+              "source": "target",
+              "version": "8.4.10"
+            },
             "unsupported_count": 0,
             "verdict": "review"
           }
@@ -1770,6 +1780,11 @@
                 ]
               }
             ],
+            "target_version": {
+              "product": "mysql",
+              "source": "target",
+              "version": "8.4.10"
+            },
             "unsupported_count": 0,
             "verdict": "review"
           },
@@ -1802,6 +1817,11 @@
                 ]
               }
             ],
+            "target_version": {
+              "product": "mysql",
+              "source": "target",
+              "version": "8.4.10"
+            },
             "unsupported_count": 0,
             "verdict": "review"
           }
@@ -2247,6 +2267,11 @@
                 ]
               }
             ],
+            "target_version": {
+              "product": "tidb",
+              "source": "target",
+              "version": "8.5.0"
+            },
             "unsupported_count": 0,
             "verdict": "review"
           },
@@ -2286,6 +2311,11 @@
                 ]
               }
             ],
+            "target_version": {
+              "product": "tidb",
+              "source": "target",
+              "version": "8.5.0"
+            },
             "unsupported_count": 0,
             "verdict": "review"
           }
@@ -2327,6 +2357,11 @@
                 ]
               }
             ],
+            "target_version": {
+              "product": "tidb",
+              "source": "target",
+              "version": "8.5.0"
+            },
             "unsupported_count": 0,
             "verdict": "review"
           },
@@ -2366,6 +2401,11 @@
                 ]
               }
             ],
+            "target_version": {
+              "product": "tidb",
+              "source": "target",
+              "version": "8.5.0"
+            },
             "unsupported_count": 0,
             "verdict": "review"
           }
@@ -2457,7 +2497,7 @@
     }
   },
   "fail_on": "blocker",
-  "matrix_sha256": "b4e4000beeb42564f8ad33ca50a3d04c82d64fb11e624781c704ba89100ac375",
+  "matrix_sha256": "62cdc1b5ef51779d32d9e4825009dde661998548d79c121ec5d63988e9c5d538",
   "platform": "darwin_arm64",
   "profiles": {
     "default": "release defaults",
