@@ -3,6 +3,8 @@ package sarif
 
 import (
 	"encoding/json"
+	"net/url"
+	"path/filepath"
 	"sort"
 	"strings"
 
@@ -10,6 +12,7 @@ import (
 	"github.com/Fanduzi/DeltaScope/internal/domain/rule"
 	"github.com/Fanduzi/DeltaScope/internal/domain/rule/catalog"
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
+	"github.com/Fanduzi/DeltaScope/internal/infrastructure/output"
 )
 
 const sarifSchema = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json"
@@ -35,9 +38,13 @@ func Render(result report.Result, options Options) ([]byte, error) {
 
 	for _, stmt := range result.Statements {
 		for _, finding := range stmt.Findings {
+			finding.Location = output.FindingLocation(finding, stmt)
 			collectFinding(finding)
 		}
 		for _, suppressed := range stmt.SuppressedFindings {
+			if suppressed.File == "" {
+				suppressed.File = stmt.File
+			}
 			if _, exists := ruleMeta[suppressed.RuleID]; !exists {
 				ruleMeta[suppressed.RuleID] = buildSuppressedRuleMeta(suppressed.RuleID)
 			}
@@ -104,8 +111,8 @@ func parserDiagnosticResult(diagnostic spec.Diagnostic, options Options) sarifRe
 	location := sarifLocation{PhysicalLocation: sarifPhysicalLocation{
 		Region: sarifRegion{StartLine: diagnostic.Line, StartColumn: diagnostic.Column},
 	}}
-	if options.Path != "" {
-		location.PhysicalLocation.ArtifactLocation = &sarifArtifactLocation{URI: options.Path}
+	if path := artifactURI(diagnostic.File, options.Path); path != "" {
+		location.PhysicalLocation.ArtifactLocation = &sarifArtifactLocation{URI: path}
 	}
 	result.Locations = []sarifLocation{location}
 	return result
@@ -148,10 +155,8 @@ func toSARIFSuppressedResult(suppressed report.SuppressedFinding, options Option
 				},
 			},
 		}
-		if options.Path != "" {
-			loc.PhysicalLocation.ArtifactLocation = &sarifArtifactLocation{
-				URI: options.Path,
-			}
+		if path := artifactURI(suppressed.File, options.Path); path != "" {
+			loc.PhysicalLocation.ArtifactLocation = &sarifArtifactLocation{URI: path}
 		}
 		sr.Locations = []sarifLocation{loc}
 	}
@@ -190,15 +195,32 @@ func toSARIFResult(finding rule.Finding, options Options) sarifResult {
 				},
 			},
 		}
-		if options.Path != "" {
-			loc.PhysicalLocation.ArtifactLocation = &sarifArtifactLocation{
-				URI: options.Path,
-			}
+		if path := artifactURI(finding.Location.File, options.Path); path != "" {
+			loc.PhysicalLocation.ArtifactLocation = &sarifArtifactLocation{URI: path}
 		}
 		sr.Locations = []sarifLocation{loc}
 	}
 
 	return sr
+}
+
+func artifactURI(file, fallback string) string {
+	if file == "" {
+		return fallback
+	}
+	slash := filepath.ToSlash(file)
+	if isWindowsDrivePath(slash) {
+		return (&url.URL{Scheme: "file", Path: "/" + slash}).String()
+	}
+	return (&url.URL{Path: slash}).String()
+}
+
+func isWindowsDrivePath(slashPath string) bool {
+	if len(slashPath) < 3 || slashPath[1] != ':' || slashPath[2] != '/' {
+		return false
+	}
+	drive := slashPath[0]
+	return (drive >= 'A' && drive <= 'Z') || (drive >= 'a' && drive <= 'z')
 }
 
 func joinParts(parts []string) string {

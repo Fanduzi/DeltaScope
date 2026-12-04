@@ -5,6 +5,7 @@ import (
 	"context"
 	"strings"
 
+	appaudit "github.com/Fanduzi/DeltaScope/internal/application/audit"
 	auditmeta "github.com/Fanduzi/DeltaScope/internal/application/auditmeta"
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
 	ifaceconn "github.com/Fanduzi/DeltaScope/internal/interfaces/metadata"
@@ -22,6 +23,8 @@ type auditRunContext struct {
 	SchemaSource  string   `json:"schema_source,omitempty"`
 	Note          string   `json:"note,omitempty"`
 	Unproven      []string `json:"unproven,omitempty"`
+	Order         string   `json:"order,omitempty"`
+	FileCount     int      `json:"file_count,omitempty"`
 }
 
 const existenceNotCheckedNote = ifaceconn.ExistenceNotCheckedNote
@@ -45,9 +48,10 @@ func openMetadataClient(options auditConnectionOptions) (metadataClient, error) 
 	})
 }
 
-func prepareMetadataAudit(ctx context.Context, sqlText string, options auditConnectionOptions, requestedDialect spec.Dialect, explicitDialect bool) (metadataClient, spec.Dialect, string, *auditRunContext, error) {
+func prepareMetadataAudit(ctx context.Context, sqlText string, options auditConnectionOptions, requestedDialect spec.Dialect, explicitDialect bool, files ...appaudit.SourceFile) (metadataClient, spec.Dialect, string, *auditRunContext, error) {
 	prepared, err := auditmeta.Prepare(ctx, auditmeta.Request{
 		SQL:                  sqlText,
+		SchemaFiles:          files,
 		Connection:           toAuditMetaConnection(options, requestedDialect, explicitDialect),
 		RequestedDialect:     requestedDialect,
 		ExplicitDialect:      explicitDialect,

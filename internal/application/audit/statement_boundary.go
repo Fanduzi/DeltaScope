@@ -10,6 +10,7 @@ import (
 )
 
 type statementChunk struct {
+	File   string
 	SQL    string
 	Line   int
 	Column int

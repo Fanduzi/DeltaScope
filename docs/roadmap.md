@@ -4,15 +4,20 @@ This roadmap tracks near-term engineering milestones and explicit follow-up work
 
 It is not a promise of exhaustive SQL grammar support. DeltaScope continues to prioritize tested, auditable, offline-first coverage over broad syntax claims.
 
-## Current Milestone (in progress on `milestone/dx-ci-foundation`): DX & CI Foundation (#151)
+## Current Milestone (in progress on `milestone/m2-suppression-multifile`): Inline Suppression & Multi-File CLI
 
-This milestone lowers adoption friction without breaking existing audit engine contracts. It is in progress on `milestone/dx-ci-foundation` and is not a release announcement.
+This milestone builds on the DX & CI Foundation landed on `main` (`#151`) and is not a release announcement.
+
+- **M2-T1 (#155) — structured inline SQL suppression:** leading `-- deltascope:ignore <rule_id>[, ...] reason="..."` comments on top-level statements, policy-gated via `inline_suppression:` (`enabled: true`, `allow_blocker: false` default), fail-closed rejections without raw comment echo, explicit visibility across JSON/Markdown/GitHub Summary/SARIF 2.1.0/SDK/HTTP/MCP, and byte-identical directive-free output. [Decision](decisions/2026-12-05-m2-t1-inline-sql-suppression.md).
+- **M2-T2 (#156) — multi-file, directory, glob, and ordered migration-chain CLI audit:** repeatable `--file`, `--dir`, and `--glob` inputs with `--order independent|ordered`, per-file BOM/`DELIMITER`/line isolation, cross-file `Prospective Schema State` and batch rules in ordered mode, shared metadata client reuse, per-file attribution across all six output formats plus `--quiet`, and byte-identical single-input output. [Decision](decisions/2026-12-05-m2-t2-cli-multifile-and-migration-chain.md).
+
+## Landed on `main` (unreleased): DX & CI Foundation (#151)
+
+Landed on `main` (`7169acfc`); no new release tag is claimed yet. The latest completed release remains v0.515.0 below.
 
 - **DX-T1 (#152) — default-policy false-positive fixes:** auto-increment, identity, generated, and PostgreSQL serial columns stop requiring an authored default; `bigserial`/`serial8` count as bigint primary keys; inline comment checks stay MySQL/TiDB; constant literal defaults no longer trigger the PostgreSQL rewrite advisory; catalog summaries stop stuttering. [Decision](decisions/2026-12-05-dx-t1-default-false-positive-fixes.md).
 - **DX-T2 (#153) — policy presets and overrides:** built-in `safety`, `standard`, and `strict` presets, backward-compatible `strict` default, safe incremental `preset:` + `overrides:` YAML, and `config init --preset`. [Decision](decisions/2026-12-05-dx-t2-policy-presets-and-overrides.md).
 - **DX-T3 (#154) — composite action and Quick Start:** multi-dialect `action.yml` inputs (`dialect`, `preset`, `target-version`), native `github-actions` annotations and `github-summary`, Linux and macOS runners, an idempotent PR comment, plus a shorter bilingual Quick Start. [Decision](decisions/2026-12-05-dx-t3-action-output-and-pr-comment-contract.md).
-
-No new release tag is claimed by this section. The latest completed release remains v0.515.0 below.
 
 ## Latest Completed Milestone: v0.515.0 Rule-Family Follow-up
 
@@ -313,10 +318,8 @@ It is **not** a version plan, release commitment, or ordered milestone queue. It
 
 ### M2 backlog (no version assigned)
 
-The M2 follow-ups are open backlog items, not a release plan:
+Remaining open M2 follow-ups (not a release plan):
 
-- **#155** — structured inline SQL suppression (`-- deltascope:ignore`) with explicit report visibility.
-- **#156** — multi-file, directory, and ordered migration-chain input for CLI audit.
 - **#157** — repository hygiene: lightweight verification evidence policy and `docs/verification` cleanup.
 - **#158** — second architecture review and convergence (PostgreSQL 53-pass enrichment and large-file modularization).
 

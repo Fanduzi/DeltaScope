@@ -24,6 +24,24 @@ func attachParsedStatementLocations(stmts []ParsedStatement, source string) {
 	}
 }
 
+func attachFileStatementLocations(stmts []ParsedStatement, chunk statementChunk) {
+	offset := 0
+	for i := range stmts {
+		stmt := &stmts[i]
+		stmt.File, stmt.Line, stmt.Column = chunk.File, chunk.Line, chunk.Column
+		raw := normalizeRawSQL(stmt.RawSQL)
+		if idx := indexFrom(chunk.SQL, raw, offset); raw != "" && idx >= 0 {
+			line, column := lineColumnAt(chunk.SQL, idx)
+			stmt.Line += line - 1
+			stmt.Column = column
+			if line == 1 {
+				stmt.Column += chunk.Column - 1
+			}
+			offset = idx + len(raw)
+		}
+	}
+}
+
 // normalizeRawSQL strips leading/trailing whitespace so the source search works
 // even when the parser adds/removes whitespace from the raw text.
 func normalizeRawSQL(s string) string {

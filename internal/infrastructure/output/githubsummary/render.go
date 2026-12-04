@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/Fanduzi/DeltaScope/internal/domain/report"
+	"github.com/Fanduzi/DeltaScope/internal/domain/rule"
 	"github.com/Fanduzi/DeltaScope/internal/domain/rule/catalog"
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
 	"github.com/Fanduzi/DeltaScope/internal/infrastructure/output"
@@ -24,30 +25,54 @@ func Render(result report.Result) ([]byte, error) {
 
 	builder.WriteString("## DeltaScope SQL Review\n\n")
 	writeVerdict(builder, result.Verdict)
-	writeCounts(builder, result.Summary)
+	writeCounts(builder, result.Summary, len(result.Files))
+	output.WriteFileSummary(builder, result, min(len(result.Files), 20))
 
 	summary := report.BuildActionSummary(result, catalog.All(), report.ActionSummaryOptions{Limit: actionSummaryLimit})
 	if summary.TotalItems == 0 {
 		builder.WriteString("No findings.\n")
 		writeSuppressedFindings(builder, result)
 		writeRejectedSuppressions(builder, result)
-		writeUnsupported(builder, len(result.Unsupported))
+		writeUnsupported(builder, result)
 		writeUnaudited(builder, result)
 		return []byte(builder.String()), nil
 	}
 
 	builder.WriteString("## Action Summary\n\n")
+	locations := actionLocations(result)
 	for _, item := range summary.Items {
 		writeActionItem(builder, item)
+		for _, loc := range locations[item.RuleID] {
+			fmt.Fprintf(builder, "  - %s\n", output.MarkdownLocation(loc.File, loc.Line, loc.Column))
+		}
 	}
 	if shown := len(summary.Items); summary.TotalItems > shown {
 		fmt.Fprintf(builder, "Showing %d of %d rule groups.\n", shown, summary.TotalItems)
 	}
 	writeSuppressedFindings(builder, result)
 	writeRejectedSuppressions(builder, result)
-	writeUnsupported(builder, len(result.Unsupported))
+	writeUnsupported(builder, result)
 	writeUnaudited(builder, result)
 	return []byte(builder.String()), nil
+}
+
+func actionLocations(result report.Result) map[string][]rule.Location {
+	const locationLimit = 5
+	locations := make(map[string][]rule.Location)
+	record := func(id string, location *rule.Location) {
+		if location != nil && location.File != "" && len(locations[id]) < locationLimit {
+			locations[id] = append(locations[id], *location)
+		}
+	}
+	for _, stmt := range result.Statements {
+		for _, finding := range stmt.Findings {
+			record(finding.RuleID, output.FindingLocation(finding, stmt))
+		}
+	}
+	for _, finding := range result.GlobalFindings {
+		record(finding.RuleID, finding.Location)
+	}
+	return locations
 }
 
 // writeVerdict renders the uppercased canonical verdict (pass/review/reject) so the
@@ -60,7 +85,7 @@ func writeVerdict(builder *strings.Builder, verdict report.Verdict) {
 }
 
 // writeCounts renders the audit metric counts as a right-aligned Markdown table.
-func writeCounts(builder *strings.Builder, summary report.Summary) {
+func writeCounts(builder *strings.Builder, summary report.Summary, files int) {
 	builder.WriteString("| Metric | Count |\n")
 	builder.WriteString("| --- | ---: |\n")
 	builder.WriteString("| Statements | ")
@@ -75,6 +100,9 @@ func writeCounts(builder *strings.Builder, summary report.Summary) {
 	builder.WriteString("| Notices | ")
 	builder.WriteString(strconv.Itoa(summary.Notices))
 	builder.WriteString(" |\n")
+	if files > 0 {
+		fmt.Fprintf(builder, "| Files | %d |\n", files)
+	}
 	if summary.Suppressed > 0 {
 		builder.WriteString("| Suppressed | ")
 		builder.WriteString(strconv.Itoa(summary.Suppressed))
@@ -131,6 +159,9 @@ func writeSuppressedFindings(builder *strings.Builder, result report.Result) {
 	items := make([]suppressedItem, 0, result.Summary.Suppressed)
 	for _, stmt := range result.Statements {
 		for _, finding := range stmt.SuppressedFindings {
+			if finding.File == "" {
+				finding.File = stmt.File
+			}
 			items = append(items, suppressedItem{statementIndex: stmt.Index + 1, finding: finding})
 		}
 	}
@@ -144,8 +175,11 @@ func writeSuppressedFindings(builder *strings.Builder, result report.Result) {
 		limit = actionSummaryLimit
 	}
 	for _, item := range items[:limit] {
-		fmt.Fprintf(builder, "- [suppressed %s] `%s` (statement %d): %s\n",
-			item.finding.Level, item.finding.RuleID, item.statementIndex, sanitizeInlineText(item.finding.Reason))
+		fmt.Fprintf(builder, "- [suppressed %s] `%s` (statement %d)", item.finding.Level, item.finding.RuleID, item.statementIndex)
+		if file := item.finding.File; file != "" {
+			fmt.Fprintf(builder, " %s", output.MarkdownLocation(file, item.finding.Line, 0))
+		}
+		fmt.Fprintf(builder, ": %s\n", sanitizeInlineText(item.finding.Reason))
 	}
 	if len(items) > limit {
 		fmt.Fprintf(builder, "Showing %d of %d suppressed findings.\n", limit, len(items))
@@ -173,24 +207,34 @@ func writeRejectedSuppressions(builder *strings.Builder, result report.Result) {
 
 // writeUnsupported renders a concise count of unsupported statements without their SQL,
 // so unsupported diagnostics are not silently hidden in a job summary.
-func writeUnsupported(builder *strings.Builder, count int) {
-	if count == 0 {
+func writeUnsupported(builder *strings.Builder, result report.Result) {
+	if len(result.Unsupported) == 0 {
 		return
 	}
-	builder.WriteString("Unsupported statements: ")
-	builder.WriteString(strconv.Itoa(count))
-	builder.WriteString("\n")
+	fmt.Fprintf(builder, "Unsupported statements: %d\n", len(result.Unsupported))
+	for _, item := range result.Unsupported[:min(len(result.Unsupported), actionSummaryLimit)] {
+		if item.File != "" {
+			fmt.Fprintf(builder, "- %s\n", output.MarkdownLocation(item.File, item.Line, item.Column))
+		}
+	}
 }
 
 func writeUnaudited(builder *strings.Builder, result report.Result) {
 	count := 0
+	var locations []string
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Classification == spec.DiagnosticParserError && !diagnostic.Audited {
 			count++
+			if diagnostic.File != "" && len(locations) < actionSummaryLimit {
+				locations = append(locations, output.MarkdownLocation(diagnostic.File, diagnostic.Line, diagnostic.Column))
+			}
 		}
 	}
 	if count > 0 {
 		fmt.Fprintf(builder, "Unaudited statements: %d\n", count)
+		for _, location := range locations {
+			fmt.Fprintf(builder, "- %s\n", location)
+		}
 	}
 }
 

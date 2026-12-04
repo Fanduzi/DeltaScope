@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	application "github.com/Fanduzi/DeltaScope/internal/application"
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
@@ -17,6 +18,7 @@ type ParsedStatement struct {
 	RawSQL             string                  `json:"raw_sql"`
 	Line               int                     `json:"line,omitempty"`
 	Column             int                     `json:"col,omitempty"`
+	File               string                  `json:"file,omitempty"`
 	Extractor          spec.StatementExtractor `json:"-"`
 	inlineSuppressions *chunkInlineSuppressions
 }
@@ -34,7 +36,10 @@ type parseFailure struct {
 	RawSQL string
 	Line   int
 	Column int
-	Err    error
+	File   string
+	// NextStatement is the 1-based batch index of the first surviving statement after this failure.
+	NextStatement int
+	Err           error
 }
 
 // PostgreSQLCapabilityBoundaryError reports that PostgreSQL parsing needs a PostgreSQL-capable build.
@@ -51,49 +56,100 @@ func Parse(ctx context.Context, sql string, dialect spec.Dialect) (ParsedSQL, er
 	return parseSQL(ctx, application.NormalizeSQLInput(sql), dialect)
 }
 
+// SourceFile pairs one source path with its SQL text.
+type SourceFile struct {
+	Path string
+	SQL  string
+}
+
+// ValidateSourceFiles fails closed on a blank file in a multi-file request.
+func ValidateSourceFiles(files []SourceFile) error {
+	for _, file := range files {
+		if strings.TrimSpace(application.NormalizeSQLInput(file.SQL)) == "" {
+			return fmt.Errorf("%w: %s", ErrEmptySQL, file.Path)
+		}
+	}
+	return nil
+}
+
+// ParseFiles normalizes and splits each source separately, preserving file-local positions.
+func ParseFiles(ctx context.Context, files []SourceFile, dialect spec.Dialect) (ParsedSQL, error) {
+	return parseSQLFiles(ctx, files, dialect)
+}
+
+// parseSQLFiles normalizes and splits each source separately before evaluating any of them.
+func parseSQLFiles(ctx context.Context, files []SourceFile, dialect spec.Dialect) (ParsedSQL, error) {
+	return parseSources(ctx, files, dialect, true)
+}
+
 func parseSQL(ctx context.Context, sql string, dialect spec.Dialect) (ParsedSQL, error) {
+	return parseSources(ctx, []SourceFile{{SQL: sql}}, dialect, false)
+}
+
+func parseSources(ctx context.Context, files []SourceFile, dialect spec.Dialect, attributed bool) (ParsedSQL, error) {
 	if dialect != spec.DialectMySQL && dialect != spec.DialectTiDB && dialect != spec.DialectPostgreSQL {
 		return ParsedSQL{}, fmt.Errorf("unsupported dialect: %s", dialect)
 	}
 
 	parsed := ParsedSQL{Dialect: dialect}
-	for _, chunk := range splitSQLStatements(sql, dialect) {
-		chunkSuppressions := parseLeadingInlineSuppressions(chunk, dialect)
-		statement, err := parseStatement(ctx, chunk.SQL, dialect)
-		if err != nil {
-			if ctxErr := ctx.Err(); ctxErr != nil {
-				return ParsedSQL{}, ctxErr
-			}
-			var pgCap *PostgreSQLCapabilityBoundaryError
-			if errors.As(err, &pgCap) {
-				return ParsedSQL{}, err
-			}
-			parsed.failures = append(parsed.failures, parseFailure{
-				RawSQL: chunk.SQL,
-				Line:   chunk.Line,
-				Column: chunk.Column,
-				Err:    err,
-			})
-			continue
+	for _, file := range files {
+		if err := ctx.Err(); err != nil {
+			return ParsedSQL{}, err
 		}
-		if len(statement.Statements) == 0 {
+		sql := file.SQL
+		if attributed {
+			sql = application.NormalizeSQLInput(sql)
+		}
+		for _, chunk := range splitSQLStatements(sql, dialect) {
+			chunk.File = file.Path
+			chunkSuppressions := parseLeadingInlineSuppressions(chunk, dialect)
+			statement, err := parseStatement(ctx, chunk.SQL, dialect)
+			if err != nil {
+				if ctxErr := ctx.Err(); ctxErr != nil {
+					return ParsedSQL{}, ctxErr
+				}
+				var pgCap *PostgreSQLCapabilityBoundaryError
+				if errors.As(err, &pgCap) {
+					return ParsedSQL{}, err
+				}
+				failure := parseFailure{RawSQL: chunk.SQL, Line: chunk.Line, Column: chunk.Column, File: chunk.File, Err: err}
+				if attributed {
+					failure.NextStatement = len(parsed.Statements) + 1
+				}
+				parsed.failures = append(parsed.failures, failure)
+				continue
+			}
+			if len(statement.Statements) == 0 {
+				if chunkSuppressions != nil {
+					parsed.orphanedChunks = append(parsed.orphanedChunks, chunkSuppressions)
+				}
+				continue
+			}
 			if chunkSuppressions != nil {
-				parsed.orphanedChunks = append(parsed.orphanedChunks, chunkSuppressions)
+				statement.Statements[0].inlineSuppressions = chunkSuppressions
 			}
-			continue
+			if attributed {
+				attachFileStatementLocations(statement.Statements, chunk)
+			} else {
+				attachParsedStatementLocations(statement.Statements, chunk.SQL)
+				translateParsedStatementLocations(statement.Statements, chunk)
+			}
+			parsed.Statements = append(parsed.Statements, statement.Statements...)
+			parsed.Warnings = append(parsed.Warnings, statement.Warnings...)
 		}
-		if chunkSuppressions != nil {
-			statement.Statements[0].inlineSuppressions = chunkSuppressions
-		}
-		attachParsedStatementLocations(statement.Statements, chunk.SQL)
-		translateParsedStatementLocations(statement.Statements, chunk)
-		parsed.Statements = append(parsed.Statements, statement.Statements...)
-		parsed.Warnings = append(parsed.Warnings, statement.Warnings...)
 	}
 	if len(parsed.failures) > 0 {
 		return parsed, fmt.Errorf("parse sql: %d statement(s) could not be parsed: %w", len(parsed.failures), parsed.failures[0].Err)
 	}
 	return parsed, nil
+}
+
+func (f parseFailure) precedes(statement spec.Statement, index int, unknownIsEarlier bool) bool {
+	if f.NextStatement > 0 {
+		return f.NextStatement <= index+1
+	}
+	return (unknownIsEarlier && (f.Line <= 0 || statement.Line <= 0)) ||
+		failureBefore(f.Line, f.Column, statement.Line, statement.Column)
 }
 
 func translateParsedStatementLocations(statements []ParsedStatement, chunk statementChunk) {

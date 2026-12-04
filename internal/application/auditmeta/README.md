@@ -3,6 +3,8 @@
 Shared preparation helpers for metadata-aware audit requests before they enter the core DeltaScope audit service.
 The shared provider handoff preserves observed relation kind and private view payload; synthetic MySQL row fixtures retain `TABLE_TYPE`.
 
+For CLI multi-file input, schema inference parses each source file separately via `appaudit.ParseFiles` on the same metadata client so unclosed comments, quotes, or `DELIMITER` directives never leak across file boundaries.
+
 ## Files
 
 | File | Responsibility |

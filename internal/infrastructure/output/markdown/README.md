@@ -1,6 +1,6 @@
 # Markdown Output Module
 
-Default human-readable renderer for internal audit results.
+Default human-readable renderer for internal audit results. Multi-file reports add a Files table and show source paths and file-local positions on findings, diagnostics, unsupported items, and Inline Suppression records.
 
 ## Files
 

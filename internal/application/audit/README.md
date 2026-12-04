@@ -1,6 +1,8 @@
 # Application Audit Module
 
-Application orchestration for parsing and, later, evaluating SQL audit requests.
+Application orchestration for parsing, enriching, and evaluating SQL audit requests.
+
+`Request.Files` holds an ordered sequence of `SourceFile` values. Each file gets its own BOM handling, SQL splitting, and source coordinates. The statement budget and Prospective Schema State apply to the batch, and parser failures invalidate later state by batch position. `file_summary.go` derives each file's outcome from the completed audit.
 
 ## Files
 
@@ -87,6 +89,8 @@ Application orchestration for parsing and, later, evaluating SQL audit requests.
 | version_t04b_test.go | Golden-path regression for issue #83 T04-B: `target_version` parsing/canonicalization errors, offline version-fact attachment, observed-identity authority and equality reconciliation, TiDB compatibility-prefix resolution, dialect/product-mismatch typed errors (MySQL dialect + TiDB banner, TiDB dialect + MySQL banner, same-version cross-product), missing-observed evidence gaps, provider-error precedence (a failed fact read stays an error, never a gap), out-of-range validated-series gaps, page-size/TiDB-config instance-fact gaps (including a successful TiDB read with unknown max-index-length staying unverified/review with a nil error), and mixed gap+blocker/unsupported/parser aggregation |
 | evaluate_routine_body.go | Folds stored-routine, trigger, and event `RoutineBody` members (T29 scopes the walker to `trigger` and T30 to `event`, minting `<scope>.body.*` features and `<scope>`/`<scope>_member` metadata) — stored-routine `DDL.Routine.Body` members through the shared rule loop under a conservative variable environment (T28/#107): compound members recurse in place (IF/CASE branch bodies, WHILE/LOOP/REPEAT loop bodies, nested BEGIN blocks, executable handler/cursor members), `SET` bindings mark only statically proven literals (unmodeled `@@`/unusual targets surface `routine.body.set`), branch environments merge by unanimity (an IF without ELSE keeps the pre-branch path), loop effects never prove a binding, flow verbs stay bounded `routine.body.flow` evidence — and rebinding/control-redirect verbs (leave/iterate/signal/resignal/fetch/get) plus every bounded executable member invalidate all proven literals rather than auditing stale text; PREPARE resolves proven literal sources whose text audits without execution at the source expression's authored position (never fabricated `execute_prepared` semantics), parameters stay bound-but-dynamic, handler members evaluate in an isolated env, depth/size overflow stays parser-bounded evidence, and nothing mutates prospective schema state (issue #107 T28) |
 | evaluate_test.go | Verifies application-owned report-flow integration and explanation enrichment over the rule registry |
+| file_summary.go | Builds per-file `report.FileSummary` entries in input order and propagates incomplete file coverage onto the batch result |
+| file_summary_test.go | Verifies ordered multi-file resource-limit accounting, batch-position parse-failure invalidation, PG-mismatch incomplete coverage, and unattributed-entry safety |
 | explain.go | Joins evaluated findings with shipped catalog metadata and statement metadata availability notes |
 | service.go | Normalizes one leading UTF-8 BOM before empty-input validation, then orchestrates policy loading, per-statement parser recovery, extraction, metadata enrichment under the fixed internal ordered-state admission budget (1024 statements, no transport/config surface), impact refinement, evaluation, preserved partial results, a review floor for otherwise-passing partial parser failures and structured unsupported statements, coverage marking on parser-failure return paths, and fail-closed diagnostics for parser-error and unsupported outcomes. `Request.TargetVersion` is validated up front (`ErrInvalidTargetVersion` input error), resolved against provider-observed identity when online (`ErrTargetVersionMismatch` on version inequality, `ErrDialectProductMismatch` when the caller dialect's product conflicts with the observed banner's product — derived from the banner itself, never the request dialect), attached to `Metadata.Version`, and projected to `Result.Version`. `Request.PrivilegeAuditMode` is validated up front against the closed vocabulary — empty or `spec.PrivilegeAuditModeObservedAccountNewSession` only, anything else is `ErrInvalidPrivilegeMode` — and forwarded into `MetadataRequest` (issue #105 T26-SERVER-DROP-EXECUTION-01) |
 | mysql_tidb_ddl_normalized_silent_metadata_census_test.go | Censuses MySQL/TiDB normalized statements whose rule-relevant metadata is silently absent after extraction, including per-case unsupported expectations for recognized boundaries and per-case incomplete expectations for extracted-but-unaudited option aspects |
@@ -293,6 +297,7 @@ their existing bounded table.
 - `EvaluateStatements(registry, statements)`
 - `AuditSQL(ctx, request)`
 - `Request` (includes optional `Preset` forwarded to `application/policy.LoadWithOptions`)
+- `SourceFile`, `ParseFiles`, `ValidateSourceFiles`
 - `ErrInvalidPreset`, `ErrPresetConflict`
 - `MetadataRequest`
 - `MetadataProvider`

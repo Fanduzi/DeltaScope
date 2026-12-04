@@ -403,3 +403,13 @@ func nested(path string, doc map[string]any) any {
 	}
 	return current
 }
+
+func TestArtifactURIWindowsDrivePath(t *testing.T) {
+	t.Parallel()
+	if got := artifactURI("C:/migrations/001 a.sql", ""); got != "file:///C:/migrations/001%20a.sql" {
+		t.Fatalf("artifactURI(Windows drive path) = %q, want file:///C:/migrations/001%%20a.sql", got)
+	}
+	if got := artifactURI("migrations/001 a.sql", ""); got != "migrations/001%20a.sql" {
+		t.Fatalf("artifactURI(relative path) = %q, want migrations/001%%20a.sql", got)
+	}
+}

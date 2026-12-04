@@ -89,6 +89,7 @@ type SuppressedFinding struct {
 	Level   rule.Level `json:"level"`
 	Message string     `json:"message"`
 	Reason  string     `json:"reason"`
+	File    string     `json:"file,omitempty"`
 	Line    int        `json:"line,omitempty"`
 }
 
@@ -98,6 +99,7 @@ type RejectedSuppression struct {
 	RuleID  string `json:"rule_id,omitempty"`
 	Status  string `json:"status"`
 	Message string `json:"message"`
+	File    string `json:"file,omitempty"`
 	Line    int    `json:"line,omitempty"`
 }
 
@@ -105,6 +107,9 @@ type RejectedSuppression struct {
 type StatementResult struct {
 	Index                int                   `json:"index"`
 	Kind                 string                `json:"kind"`
+	File                 string                `json:"file,omitempty"`
+	Line                 int                   `json:"line,omitempty"`
+	Column               int                   `json:"column,omitempty"`
 	RawSQL               string                `json:"raw_sql,omitempty"`
 	NormalizedSQL        string                `json:"normalized_sql,omitempty"`
 	Findings             []rule.Finding        `json:"findings,omitempty"`
@@ -118,9 +123,10 @@ type StatementResult struct {
 
 // RuleSummary captures rule applicability statistics across the full audit.
 type RuleSummary struct {
-	Loaded     int                `json:"loaded"`
-	Applicable int                `json:"applicable"`
-	Skipped    []rule.SkippedRule `json:"skipped,omitempty"`
+	Loaded         int                `json:"loaded"`
+	Applicable     int                `json:"applicable"`
+	Skipped        []rule.SkippedRule `json:"skipped,omitempty"`
+	AppliedRuleIDs []string           `json:"-"`
 }
 
 // Summary captures high-level counts for the full audit result.
@@ -132,11 +138,21 @@ type Summary struct {
 	Suppressed int `json:"suppressed,omitempty"`
 }
 
+// FileSummary describes the audit outcome for one source file.
+type FileSummary struct {
+	Path       string   `json:"path"`
+	Verdict    Verdict  `json:"verdict"`
+	Coverage   Coverage `json:"coverage"`
+	Summary    Summary  `json:"summary"`
+	ParseError bool     `json:"parse_error,omitempty"`
+}
+
 // Result is the aggregated audit output.
 type Result struct {
 	Verdict              Verdict                  `json:"verdict"`
 	Coverage             Coverage                 `json:"coverage"`
 	Summary              Summary                  `json:"summary"`
+	Files                []FileSummary            `json:"files,omitempty"`
 	Statements           []StatementResult        `json:"statements,omitempty"`
 	GlobalFindings       []rule.Finding           `json:"global_findings,omitempty"`
 	Unsupported          []spec.UnsupportedDetail `json:"unsupported,omitempty"`

@@ -46,8 +46,9 @@ type Finding struct {
 
 // Location identifies a source span when available.
 type Location struct {
-	Line   int `json:"line,omitempty"`
-	Column int `json:"column,omitempty"`
+	File   string `json:"file,omitempty"`
+	Line   int    `json:"line,omitempty"`
+	Column int    `json:"column,omitempty"`
 }
 
 // ChildLocation translates a position expressed in the parent's RawSQL
@@ -57,7 +58,7 @@ func ChildLocation(parent spec.Statement, line, column int) *Location {
 	if line <= 0 && column <= 0 {
 		return nil
 	}
-	loc := &Location{Line: line + parent.Line - 1, Column: column}
+	loc := &Location{File: parent.File, Line: line + parent.Line - 1, Column: column}
 	if line == 1 {
 		loc.Column += parent.Column - 1
 	}

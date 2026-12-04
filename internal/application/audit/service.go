@@ -47,6 +47,7 @@ var (
 // Request describes one application-level audit invocation.
 type Request struct {
 	SQL              string
+	Files            []SourceFile // Parsed individually and evaluated as one ordered batch when non-empty.
 	Dialect          spec.Dialect
 	ConfigPath       string
 	Preset           string
@@ -104,7 +105,11 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 		return report.Result{}, err
 	}
 	sql := application.NormalizeSQLInput(request.SQL)
-	if strings.TrimSpace(sql) == "" {
+	if len(request.Files) > 0 {
+		if err := ValidateSourceFiles(request.Files); err != nil {
+			return report.Result{}, err
+		}
+	} else if strings.TrimSpace(sql) == "" {
 		return report.Result{}, ErrEmptySQL
 	}
 	if request.Dialect != spec.DialectMySQL && request.Dialect != spec.DialectTiDB && request.Dialect != spec.DialectPostgreSQL {
@@ -142,7 +147,16 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 		return report.Result{}, err
 	}
 
-	parsed, parseErr := parseSQL(ctx, sql, request.Dialect)
+	var parsed ParsedSQL
+	var parseErr error
+	if len(request.Files) > 0 {
+		parsed, parseErr = parseSQLFiles(ctx, request.Files, request.Dialect)
+		if parseErr != nil && len(parsed.failures) == 0 {
+			return report.Result{}, parseErr
+		}
+	} else {
+		parsed, parseErr = parseSQL(ctx, sql, request.Dialect)
+	}
 	if parseErr != nil && len(parsed.failures) == 0 {
 		if request.Dialect == spec.DialectMySQL || request.Dialect == spec.DialectTiDB {
 			if token, ok := possiblePostgreSQLMismatch(sql); ok {
@@ -166,16 +180,17 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 		if request.Dialect == spec.DialectMySQL || request.Dialect == spec.DialectTiDB {
 			for _, failure := range parsed.failures {
 				if token, ok := possiblePostgreSQLMismatch(failure.RawSQL); ok {
-					result = addGlobalFinding(result, buildPossiblePostgreSQLMismatchFinding(string(request.Dialect), token))
+					result = addGlobalFinding(result, parserMismatchFinding(request.Dialect, token, failure))
 					result.Verdict = report.VerdictReview
 				}
 			}
 		}
+		result.Coverage = report.Coverage{Status: report.CoverageIncomplete}
 		result.Diagnostics = parserFailureDiagnostics(parsed.failures, request.Dialect)
 		if orphaned := resolveOrphanedSuppressions(parsed.orphanedChunks, policyCfg.InlineSuppression); len(orphaned) > 0 {
 			result.RejectedSuppressions = orphaned
 		}
-		return result, errParserUnsupported
+		return withFileSummaries(result, request.Files), errParserUnsupported
 	}
 	if err := ctx.Err(); err != nil {
 		return report.Result{}, err
@@ -218,12 +233,12 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 	if request.Dialect == spec.DialectMySQL || request.Dialect == spec.DialectTiDB {
 		for _, failure := range parsed.failures {
 			if token, ok := possiblePostgreSQLMismatch(failure.RawSQL); ok {
-				result = addGlobalFinding(result, buildPossiblePostgreSQLMismatchFinding(string(request.Dialect), token))
+				result = addGlobalFinding(result, parserMismatchFinding(request.Dialect, token, failure))
 			}
 		}
 	}
 	if request.Dialect == spec.DialectMySQL {
-		for _, statement := range statements {
+		for index, statement := range statements {
 			if err := ctx.Err(); err != nil {
 				return report.Result{}, err
 			}
@@ -231,7 +246,12 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 				continue
 			}
 			if statementHasMySQLUnsupportedReturning(statement) {
-				result = addGlobalFinding(result, buildMySQLReturningUnsupportedFinding(string(request.Dialect)))
+				finding := buildMySQLReturningUnsupportedFinding(string(request.Dialect))
+				if statement.File != "" {
+					finding.StatementIndex, finding.StatementKind = index, statement.Kind.String()
+					finding.Location = &rule.Location{File: statement.File, Line: statement.Line, Column: statement.Column}
+				}
+				result = addGlobalFinding(result, finding)
 				break
 			}
 		}
@@ -248,16 +268,24 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 		if len(result.Unsupported) > 0 {
 			result.Diagnostics = append(result.Diagnostics, unsupportedStatementDiagnostics(request.Dialect, result.Unsupported)...)
 		}
-		return result, errParserUnsupported
+		return withFileSummaries(result, request.Files), errParserUnsupported
 	}
 	if len(result.Unsupported) > 0 {
 		result.Diagnostics = append(result.Diagnostics, unsupportedStatementDiagnostics(request.Dialect, result.Unsupported)...)
 		if result.Verdict == report.VerdictPass {
 			result.Verdict = report.VerdictReview
 		}
-		return result, fmt.Errorf("%w: %d item(s)", ErrUnsupportedStatement, len(result.Unsupported))
+		return withFileSummaries(result, request.Files), fmt.Errorf("%w: %d item(s)", ErrUnsupportedStatement, len(result.Unsupported))
 	}
-	return result, nil
+	return withFileSummaries(result, request.Files), nil
+}
+
+func parserMismatchFinding(dialect spec.Dialect, token string, failure parseFailure) rule.Finding {
+	finding := buildPossiblePostgreSQLMismatchFinding(string(dialect), token)
+	if failure.File != "" {
+		finding.Location = &rule.Location{File: failure.File, Line: failure.Line, Column: failure.Column}
+	}
+	return finding
 }
 
 // unsupportedStatementDiagnostics emits one bounded diagnostic per
@@ -265,8 +293,10 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 // mirrors the unsupported-entry count exactly.
 func unsupportedStatementDiagnostics(dialect spec.Dialect, unsupported []spec.UnsupportedDetail) []spec.Diagnostic {
 	diagnostics := make([]spec.Diagnostic, 0, len(unsupported))
-	for range unsupported {
-		diagnostics = append(diagnostics, newUnsupportedStatementDiagnostic(dialect))
+	for _, item := range unsupported {
+		diagnostic := newUnsupportedStatementDiagnostic(dialect)
+		diagnostic.File, diagnostic.Line, diagnostic.Column = item.File, item.Line, item.Column
+		diagnostics = append(diagnostics, diagnostic)
 	}
 	return diagnostics
 }
@@ -275,6 +305,7 @@ func parserFailureDiagnostics(failures []parseFailure, dialect spec.Dialect) []s
 	diagnostics := make([]spec.Diagnostic, 0, len(failures))
 	for _, failure := range failures {
 		diagnostic := newParserErrorDiagnosticWithGuidance(dialect, failure.RawSQL)
+		diagnostic.File = failure.File
 		diagnostic.Line = failure.Line
 		diagnostic.Column = failure.Column
 		diagnostics = append(diagnostics, diagnostic)

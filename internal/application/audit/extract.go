@@ -25,9 +25,10 @@ func Extract(ctx context.Context, parsed ParsedSQL) ([]spec.Statement, error) {
 		if extracted.DML != nil {
 			extracted.DML.Impact = estimateStatementImpact(extracted)
 		}
+		extracted.File = stmt.File
+		extracted.Line = stmt.Line
+		extracted.Column = stmt.Column
 		statements = append(statements, extracted)
-		statements[len(statements)-1].Line = stmt.Line
-		statements[len(statements)-1].Column = stmt.Column
 	}
 	return statements, nil
 }

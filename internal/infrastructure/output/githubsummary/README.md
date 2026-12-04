@@ -1,6 +1,6 @@
 # GitHub Summary Output Module
 
-Renders concise GitHub-flavored Markdown for GitHub Actions job summaries (`$GITHUB_STEP_SUMMARY`).
+Renders concise GitHub-flavored Markdown for GitHub Actions job summaries (`$GITHUB_STEP_SUMMARY`). Multi-file output adds a file count, up to 20 file rows, and bounded source locations without adding raw SQL.
 
 ## Files
 

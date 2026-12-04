@@ -39,7 +39,9 @@ product dialects:
 
 inputs:
 - --sql
-- --file
+- --file (repeatable for audit)
+- --dir (audit only, repeatable)
+- --glob (audit only, repeatable)
 - stdin
 
 outputs:

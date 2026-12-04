@@ -24,6 +24,7 @@ type pendingNotValidConstraint struct {
 	key            notValidConstraintKey
 	constraintType string
 	statementIndex int
+	location       *rule.Location
 }
 
 func newNotValidConstraintValidateRequiredRule(cfg policy.RulePolicy) (rule.GlobalRule, error) {
@@ -95,11 +96,15 @@ func notValidConstraintAddition(statement spec.Statement, alter spec.Alter, stat
 	if !ok {
 		return pendingNotValidConstraint{}, false
 	}
-	return pendingNotValidConstraint{
+	item := pendingNotValidConstraint{
 		key:            key,
 		constraintType: constraintType,
 		statementIndex: statementIndex,
-	}, true
+	}
+	if statement.File != "" {
+		item.location = &rule.Location{File: statement.File, Line: statement.Line, Column: statement.Column}
+	}
+	return item, true
 }
 
 func validateConstraintKey(statement spec.Statement, alter spec.Alter) (notValidConstraintKey, bool) {
@@ -139,7 +144,7 @@ func (r notValidConstraintValidateRequiredRule) finding(item pendingNotValidCons
 	if item.key.schema != "" {
 		table = item.key.schema + "." + item.key.table
 	}
-	return rule.Finding{
+	finding := rule.Finding{
 		Level:   r.level,
 		Message: fmt.Sprintf("NOT VALID constraint %q on table %q should be followed by VALIDATE CONSTRAINT in the audited migration batch", item.key.constraint, table),
 		Explanation: &rule.FindingExplanation{
@@ -159,4 +164,9 @@ func (r notValidConstraintValidateRequiredRule) finding(item pendingNotValidCons
 			"statement_index":   item.statementIndex,
 		},
 	}
+	if item.location != nil {
+		finding.Location = item.location
+		finding.StatementIndex = item.statementIndex
+	}
+	return finding
 }

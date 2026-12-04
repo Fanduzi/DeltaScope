@@ -10,10 +10,11 @@ Rendering adapters for turning internal audit results into transport-friendly fo
 | json/README.md | Documents the JSON renderer module |
 | githubactions/README.md | Documents the GitHub Actions annotation renderer module |
 | githubsummary/README.md | Documents the GitHub Actions job-summary renderer module |
+| source.go | Shares finding-location fallback, line-safe path formatting, and the Markdown Files table across renderers |
 
 ## Exports
 
-- Package boundary only; concrete renderers live in child modules
+- `FindingLocation`, `SingleLinePath`, `MarkdownLocation`, `MarkdownCodeSpan`, `WriteFileSummary`
 
 ## Dependencies
 - Upstream: `internal/interfaces/cli`, future HTTP API and MCP adapters

@@ -3,6 +3,7 @@ package audit
 
 import (
 	"context"
+	"slices"
 	"sort"
 
 	"github.com/Fanduzi/DeltaScope/internal/domain/report"
@@ -19,6 +20,7 @@ func evaluateStatementsWithSuppressions(ctx context.Context, registry *rule.Regi
 	statementResults := make([]report.StatementResult, 0, len(statements))
 	unsupported := make([]spec.UnsupportedDetail, 0, len(statements)/4+1)
 	supportedStatements := make([]spec.Statement, 0, len(statements))
+	supportedIndexes := make([]int, 0, len(statements))
 
 	appliedIDs := make(map[string]struct{})
 	skippedDedup := make(map[string]rule.SkippedRule)
@@ -42,15 +44,15 @@ func evaluateStatementsWithSuppressions(ctx context.Context, registry *rule.Regi
 				} else if item.SQL == "" {
 					item.SQL = statement.RawSQL
 				}
-				unsupported = append(unsupported, item)
+				unsupported = append(unsupported, attributeUnsupported(item, statement))
 			}
-			statementResults = append(statementResults, report.StatementResult{
+			statementResults = append(statementResults, attributeStatement(report.StatementResult{
 				Index:         idx,
 				Kind:          statement.Kind.String(),
 				RawSQL:        statement.PublicSQL(),
 				NormalizedSQL: statement.PublicNormalizedSQL(),
 				Coverage:      coverage,
-			})
+			}, statement))
 			if err := ctx.Err(); err != nil {
 				return report.Result{}, err
 			}
@@ -100,11 +102,12 @@ func evaluateStatementsWithSuppressions(ctx context.Context, registry *rule.Regi
 		}
 		findings = enrichFindings(findings, &statement)
 		for i := range findings {
-			if findings[i].Location == nil && (statement.Line > 0 || statement.Column > 0) {
-				findings[i].Location = &rule.Location{
-					Line:   statement.Line,
-					Column: statement.Column,
-				}
+			if findings[i].Location == nil && (statement.Line > 0 || statement.Column > 0 || statement.File != "") {
+				findings[i].Location = &rule.Location{File: statement.File, Line: statement.Line, Column: statement.Column}
+			} else if location := findings[i].Location; location != nil && location.File == "" && statement.File != "" {
+				attributed := *location
+				attributed.File = statement.File
+				findings[i].Location = &attributed
 			}
 		}
 
@@ -115,6 +118,7 @@ func evaluateStatementsWithSuppressions(ctx context.Context, registry *rule.Regi
 			} else if gaps[i].SQL == "" {
 				gaps[i].SQL = statement.RawSQL
 			}
+			gaps[i] = attributeUnsupported(gaps[i], statement)
 		}
 		unsupported = append(unsupported, gaps...)
 
@@ -134,7 +138,7 @@ func evaluateStatementsWithSuppressions(ctx context.Context, registry *rule.Regi
 			coverage.Status = report.CoverageUnverified
 		}
 
-		statementResults = append(statementResults, report.StatementResult{
+		statementResults = append(statementResults, attributeStatement(report.StatementResult{
 			Index:         idx,
 			Kind:          statement.Kind.String(),
 			RawSQL:        statement.PublicSQL(),
@@ -143,8 +147,9 @@ func evaluateStatementsWithSuppressions(ctx context.Context, registry *rule.Regi
 			EvidenceGaps:  eval.EvidenceGaps,
 			Impact:        reportImpact(statement),
 			Coverage:      coverage,
-		})
+		}, statement))
 		supportedStatements = append(supportedStatements, statement)
+		supportedIndexes = append(supportedIndexes, idx)
 	}
 
 	if err := ctx.Err(); err != nil {
@@ -153,6 +158,16 @@ func evaluateStatementsWithSuppressions(ctx context.Context, registry *rule.Regi
 	globalFindings, err := registry.EvaluateGlobal(ctx, supportedStatements)
 	if err != nil {
 		return report.Result{}, err
+	}
+	for i := range globalFindings {
+		finding := &globalFindings[i]
+		if finding.Location != nil && finding.Location.File != "" && finding.StatementIndex >= 0 && finding.StatementIndex < len(supportedIndexes) {
+			finding.StatementKind = supportedStatements[finding.StatementIndex].Kind.String()
+			finding.StatementIndex = supportedIndexes[finding.StatementIndex]
+			if _, ok := finding.Metadata["statement_index"]; ok {
+				finding.Metadata["statement_index"] = finding.StatementIndex
+			}
+		}
 	}
 	globalFindings = enrichFindings(globalFindings, nil)
 
@@ -178,12 +193,32 @@ func evaluateStatementsWithSuppressions(ctx context.Context, registry *rule.Regi
 			Applicable: len(appliedIDs),
 			Skipped:    skipped,
 		}
+		if len(statements) > 0 && statements[0].File != "" {
+			for id := range appliedIDs {
+				result.RuleSummary.AppliedRuleIDs = append(result.RuleSummary.AppliedRuleIDs, id)
+			}
+			slices.Sort(result.RuleSummary.AppliedRuleIDs)
+		}
 	}
 
 	if err := ctx.Err(); err != nil {
 		return report.Result{}, err
 	}
 	return result, nil
+}
+
+func attributeStatement(result report.StatementResult, statement spec.Statement) report.StatementResult {
+	if statement.File != "" {
+		result.File, result.Line, result.Column = statement.File, statement.Line, statement.Column
+	}
+	return result
+}
+
+func attributeUnsupported(item spec.UnsupportedDetail, statement spec.Statement) spec.UnsupportedDetail {
+	if statement.File != "" && item.File == "" {
+		item.File, item.Line, item.Column = statement.File, statement.Line, statement.Column
+	}
+	return item
 }
 
 func reportImpact(statement spec.Statement) *report.Impact {

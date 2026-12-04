@@ -1,6 +1,6 @@
 # Domain Rule Module
 
-Rule contracts, registration, and finding types for audit evaluation.
+Rule contracts, registration, and finding types for audit evaluation. `Location.File` identifies the source file when available. `ChildLocation` carries it forward when translating a position from a routine or other nested statement.
 
 ## Files
 

@@ -43,6 +43,7 @@ type ConnectionConfig struct {
 // Request describes one shared metadata-aware audit preparation request.
 type Request struct {
 	SQL                  string
+	SchemaFiles          []appaudit.SourceFile // File boundaries for multi-file inference recovery.
 	Connection           ConnectionConfig
 	RequestedDialect     spec.Dialect
 	ExplicitDialect      bool
@@ -105,7 +106,7 @@ func Prepare(ctx context.Context, request Request) (*PreparedAudit, error) {
 	if err != nil {
 		return nil, err
 	}
-	schema, schemaSource, err := resolveSchema(ctx, client, request.SQL, detectedDialect, explicitSchema, explicitSource, schemaHint(request.SchemaHint))
+	schema, schemaSource, err := resolveSchema(ctx, client, request.SQL, detectedDialect, explicitSchema, explicitSource, schemaHint(request.SchemaHint), request.SchemaFiles)
 	if err != nil {
 		if request.ExplicitDialect && request.RequestedDialect == spec.DialectPostgreSQL {
 			var prepErr *Error
@@ -209,12 +210,12 @@ func detectClientDialect(ctx context.Context, client Client) (Client, spec.Diale
 	return client, detectedDialect, nil
 }
 
-func resolveSchema(ctx context.Context, client Client, sqlText string, dialect spec.Dialect, explicitSchema string, explicitSource string, hint string) (string, string, error) {
+func resolveSchema(ctx context.Context, client Client, sqlText string, dialect spec.Dialect, explicitSchema string, explicitSource string, hint string, files []appaudit.SourceFile) (string, string, error) {
 	if strings.TrimSpace(explicitSchema) != "" {
 		return strings.TrimSpace(explicitSchema), explicitSource, nil
 	}
 
-	targets, err := collectTargetTables(ctx, sqlText, dialect)
+	targets, err := collectTargetTables(ctx, sqlText, dialect, files...)
 	if err != nil {
 		return "", "", newInvalidSQLError(err)
 	}

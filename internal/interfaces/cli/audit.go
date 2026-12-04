@@ -23,6 +23,7 @@ import (
 	"github.com/Fanduzi/DeltaScope/internal/domain/report"
 	"github.com/Fanduzi/DeltaScope/internal/domain/rule"
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
+	"github.com/Fanduzi/DeltaScope/internal/infrastructure/output"
 	"github.com/Fanduzi/DeltaScope/internal/infrastructure/output/githubactions"
 	"github.com/Fanduzi/DeltaScope/internal/infrastructure/output/githubsummary"
 	"github.com/Fanduzi/DeltaScope/internal/infrastructure/output/gitlabcodequality"
@@ -55,7 +56,8 @@ func newRuntimeError(message string) error {
 
 func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 	var inlineSQL string
-	var filePath string
+	var filePaths, directories, globs []string
+	var order string
 	var includeSkippedRules bool
 
 	cmd := &cobra.Command{
@@ -63,7 +65,7 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 		Short: "Audit SQL from flags, files, or stdin",
 		Long: "Audit SQL in offline mode or enrich the same audit engine with live metadata.\n" +
 			"When connection flags are present, DeltaScope uses metadata-aware mode, auto-detects the dialect, and infers schema when possible for mysql, tidb, and postgresql connections.\n" +
-			"SQL input comes from --sql, --file, or stdin. Explicit empty or whitespace-only --sql fails with \"audit: SQL input must not be empty\" and exit 2 without reading stdin.\n" +
+			"SQL input comes from --sql, --file, --dir, --glob, or stdin. Explicit empty or whitespace-only --sql fails with \"audit: SQL input must not be empty\" and exit 2 without reading stdin.\n" +
 			"Fail Threshold (--fail-on) controls process exit only; it does not change Verdict.\n" +
 			"Exit codes:\n" +
 			"  0  completed; findings below --fail-on\n" +
@@ -92,7 +94,7 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 			"Metadata-aware example:\n" +
 			"  deltascope audit --sql \"alter table users add column email varchar(255)\" --host 127.0.0.1 --port 3306 --user root --ask-password --schema app",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			sql, err := resolveAuditSQL(cmd.Context(), cmd.InOrStdin(), inlineSQL, filePath, cmd.ErrOrStderr(), stdinIsTerminal(cmd), cmd.Flags().Changed("sql"))
+			sql, filePath, files, err := resolveAuditInput(cmd, inlineSQL, filePaths, directories, globs, order)
 			if err != nil {
 				*exitCode = exitUser
 				return err
@@ -144,7 +146,7 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 				Unproven:      offlineExistenceUnproven(),
 			}
 			if connection.Enabled() {
-				client, resolvedDialect, resolvedSchema, metadataContext, err := prepareMetadataAudit(cmd.Context(), sql, connection, dialect, cmd.Flags().Changed("dialect"))
+				client, resolvedDialect, resolvedSchema, metadataContext, err := prepareMetadataAudit(cmd.Context(), sql, connection, dialect, cmd.Flags().Changed("dialect"), files...)
 				if err != nil {
 					mapped := mapMetadataPrepareError(err, connection)
 					*exitCode = exitCodeForCLIError(mapped)
@@ -157,8 +159,13 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 				runContext = metadataContext
 			}
 
-			result, auditErr := appaudit.AuditSQL(cmd.Context(), appaudit.Request{
+			if len(files) > 0 {
+				runContext.Order, runContext.FileCount = order, len(files)
+			}
+
+			request := appaudit.Request{
 				SQL:                sql,
+				Files:              files,
 				Dialect:            dialect,
 				ConfigPath:         options.ConfigPath,
 				Preset:             options.Preset,
@@ -167,7 +174,14 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 				TargetVersion:      options.TargetVersion,
 				DeploymentEvidence: deploymentEvidence,
 				TargetIdentity:     options.TargetIdentity,
-			})
+			}
+			var result report.Result
+			var auditErr error
+			if len(files) > 0 && order == auditOrderIndependent {
+				result, auditErr = auditIndependentFiles(cmd.Context(), request)
+			} else {
+				result, auditErr = appaudit.AuditSQL(cmd.Context(), request)
+			}
 			if auditErr != nil && !errors.Is(auditErr, appaudit.ErrUnsupportedStatement) && !hasRenderableAuditResult(result) {
 				return mapAuditError(exitCode, auditErr)
 			}
@@ -199,7 +213,10 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 
 	cmd.Flags().BoolP("help", "h", false, "help for audit")
 	cmd.Flags().StringVar(&inlineSQL, "sql", "", "inline SQL text to audit")
-	cmd.Flags().StringVar(&filePath, "file", "", "path to a SQL file to audit")
+	cmd.Flags().StringArrayVar(&filePaths, "file", nil, "SQL file path (repeatable)")
+	cmd.Flags().StringArrayVar(&directories, "dir", nil, "directory to search recursively for SQL files (repeatable)")
+	cmd.Flags().StringArrayVar(&globs, "glob", nil, "file glob pattern with recursive ** support (repeatable)")
+	cmd.Flags().StringVar(&order, "order", auditOrderIndependent, "file audit order: independent or ordered")
 	cmd.Flags().StringVar(&options.Format, "format", options.Format, "output format: markdown, json, github-actions, github-summary, sarif, or gitlab-codequality")
 	cmd.Flags().StringVar(&options.Preset, "preset", "", "built-in policy preset: safety, standard, or strict")
 	cmd.Flags().BoolVar(&includeSkippedRules, "include-skipped-rules", false, "include full skipped-rule details in JSON output")
@@ -428,6 +445,9 @@ func renderMarkdownResult(result report.Result, runContext *auditRunContext) ([]
 		if runContext.Schema != "" {
 			fmt.Fprintf(&b, "- Schema: `%s` (%s)\n", runContext.Schema, runContext.SchemaSource)
 		}
+		if runContext.Order != "" {
+			fmt.Fprintf(&b, "- Input Order: `%s`\n- Files: %d\n", runContext.Order, runContext.FileCount)
+		}
 		if hasPostgreSQLSyntaxNotice(result) {
 			fmt.Fprintf(&b, "- Trust Note: Dialect remains `%s` (%s). DeltaScope did not auto-switch dialect.\n", runContext.Dialect, runContext.DialectSource)
 		}
@@ -536,6 +556,7 @@ func renderQuietResult(result report.Result, runContext *auditRunContext) []byte
 	lines := make([]string, 0)
 	for _, statement := range result.Statements {
 		for _, finding := range statement.Findings {
+			finding.Location = output.FindingLocation(finding, statement)
 			lines = append(lines, formatQuietFinding(finding))
 		}
 	}
@@ -543,7 +564,7 @@ func renderQuietResult(result report.Result, runContext *auditRunContext) []byte
 		lines = append(lines, formatQuietFinding(finding))
 	}
 	for _, item := range result.Unsupported {
-		lines = append(lines, fmt.Sprintf("[unsupported] %s: %s", item.Feature, item.Reason))
+		lines = append(lines, quietSourcePrefix(item.File, item.Line)+fmt.Sprintf("[unsupported] %s: %s", item.Feature, item.Reason))
 	}
 	for _, d := range result.Diagnostics {
 		line := fmt.Sprintf("[diagnostic] classification=%s action_hint=%s reason=%s audited=%v dialect=%s", d.Classification, d.ActionHint, d.Reason, d.Audited, d.Dialect)
@@ -559,7 +580,7 @@ func renderQuietResult(result report.Result, runContext *auditRunContext) []byte
 		if d.EvidenceRef != "" {
 			line += fmt.Sprintf(" evidence_ref=%s", d.EvidenceRef)
 		}
-		lines = append(lines, line)
+		lines = append(lines, quietSourcePrefix(d.File, d.Line)+line)
 	}
 	if result.RuleSummary != nil {
 		lines = append(lines, fmt.Sprintf("[summary] loaded=%d applicable=%d skipped=%d",
@@ -593,7 +614,21 @@ func hasPostgreSQLSyntaxNotice(result report.Result) bool {
 }
 
 func formatQuietFinding(finding rule.Finding) string {
-	return fmt.Sprintf("[%s] %s: %s", finding.Level, finding.RuleID, finding.Message)
+	line := fmt.Sprintf("[%s] %s: %s", finding.Level, finding.RuleID, finding.Message)
+	if loc := finding.Location; loc != nil {
+		return quietSourcePrefix(loc.File, loc.Line) + line
+	}
+	return line
+}
+
+func quietSourcePrefix(file string, line int) string {
+	if file == "" {
+		return ""
+	}
+	if line > 0 {
+		return fmt.Sprintf("%s:%d: ", output.SingleLinePath(file), line)
+	}
+	return output.SingleLinePath(file) + ": "
 }
 
 // failOnTriggered maps findings to the configured threshold; evidence gaps

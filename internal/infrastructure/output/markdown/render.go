@@ -36,6 +36,7 @@ func Render(result report.Result) ([]byte, error) {
 		builder.WriteString(strconv.Itoa(result.Summary.Suppressed))
 	}
 	builder.WriteString("\n\n")
+	output.WriteFileSummary(builder, result, len(result.Files))
 	writeActionSummary(builder, result)
 	writeAggregateExplanation(builder, 2, "Result Explanation", result.Explanation)
 
@@ -45,13 +46,19 @@ func Render(result report.Result) ([]byte, error) {
 		builder.WriteString("\n\n- Kind: `")
 		builder.WriteString(statement.Kind)
 		builder.WriteString("`\n")
+		if statement.File != "" {
+			fmt.Fprintf(builder, "- File: %s\n", output.MarkdownLocation(statement.File, 0, 0))
+			if statement.Line > 0 {
+				fmt.Fprintf(builder, "- Line: %d, column %d\n", statement.Line, statement.Column)
+			}
+		}
 		if statement.NormalizedSQL != "" {
 			builder.WriteString("- SQL: ")
-			builder.WriteString(inlineCodeSpan(statement.NormalizedSQL))
+			builder.WriteString(output.MarkdownCodeSpan(statement.NormalizedSQL))
 			builder.WriteString("\n")
 		} else if statement.RawSQL != "" {
 			builder.WriteString("- SQL: ")
-			builder.WriteString(inlineCodeSpan(statement.RawSQL))
+			builder.WriteString(output.MarkdownCodeSpan(statement.RawSQL))
 			builder.WriteString("\n")
 		}
 		builder.WriteString("\n")
@@ -63,6 +70,7 @@ func Render(result report.Result) ([]byte, error) {
 		} else {
 			builder.WriteString("### Findings\n\n")
 			for _, finding := range statement.Findings {
+				finding.Location = output.FindingLocation(finding, statement)
 				writeFinding(builder, finding)
 			}
 			builder.WriteString("\n")
@@ -70,6 +78,9 @@ func Render(result report.Result) ([]byte, error) {
 		if len(statement.SuppressedFindings) > 0 {
 			builder.WriteString("### Suppressed Findings\n\n")
 			for _, suppressed := range statement.SuppressedFindings {
+				if suppressed.File == "" {
+					suppressed.File = statement.File
+				}
 				writeSuppressedFinding(builder, suppressed)
 			}
 			builder.WriteString("\n")
@@ -122,13 +133,20 @@ func Render(result report.Result) ([]byte, error) {
 	if len(result.Unsupported) > 0 {
 		builder.WriteString("## Unsupported Statements\n")
 		for _, item := range result.Unsupported {
-			fmt.Fprintf(builder, "- Statement %d: `%s` — %s\n", item.Index+1, item.Feature, item.Reason)
+			fmt.Fprintf(builder, "- Statement %d: `%s` — %s", item.Index+1, item.Feature, item.Reason)
+			if item.File != "" {
+				fmt.Fprintf(builder, " (%s)", output.MarkdownLocation(item.File, item.Line, item.Column))
+			}
+			builder.WriteByte('\n')
 		}
 	}
 	if len(result.Diagnostics) > 0 {
 		builder.WriteString("## Diagnostics\n")
 		for _, d := range result.Diagnostics {
 			fmt.Fprintf(builder, "- classification: %s\n  action_hint: %s\n  reason: %s\n  audited: %v\n  dialect: %s\n", d.Classification, d.ActionHint, d.Reason, d.Audited, d.Dialect)
+			if d.File != "" {
+				fmt.Fprintf(builder, "  file: %s\n", output.MarkdownLocation(d.File, 0, 0))
+			}
 			if d.Line > 0 {
 				fmt.Fprintf(builder, "  line: %d\n", d.Line)
 			}
@@ -304,15 +322,6 @@ func formatSkipReason(reason rule.SkipReason) string {
 	}
 }
 
-func inlineCodeSpan(value string) string {
-	delimiterWidth := longestBacktickRun(value) + 1
-	delimiter := strings.Repeat("`", delimiterWidth)
-	if strings.HasPrefix(value, "`") || strings.HasSuffix(value, "`") {
-		return delimiter + " " + value + " " + delimiter
-	}
-	return delimiter + value + delimiter
-}
-
 func writeAggregateExplanation(builder *strings.Builder, level int, heading string, explanation *report.Explanation) {
 	if explanation == nil {
 		return
@@ -333,22 +342,6 @@ func writeAggregateExplanation(builder *strings.Builder, level int, heading stri
 	builder.WriteString("\n")
 }
 
-func longestBacktickRun(value string) int {
-	longest := 0
-	current := 0
-	for _, r := range value {
-		if r == '`' {
-			current++
-			if current > longest {
-				longest = current
-			}
-			continue
-		}
-		current = 0
-	}
-	return longest
-}
-
 func writeFinding(builder *strings.Builder, finding rule.Finding) {
 	builder.WriteString("- [")
 	builder.WriteString(string(finding.Level))
@@ -357,6 +350,9 @@ func writeFinding(builder *strings.Builder, finding rule.Finding) {
 	builder.WriteString("`: ")
 	builder.WriteString(finding.Message)
 	builder.WriteString("\n")
+	if loc := finding.Location; loc != nil && loc.File != "" {
+		fmt.Fprintf(builder, "  Source: %s\n", output.MarkdownLocation(loc.File, loc.Line, loc.Column))
+	}
 	if finding.Explanation != nil {
 		if finding.Explanation.Why != "" {
 			builder.WriteString("  Why: ")
@@ -425,7 +421,11 @@ func writeSuppressedFinding(builder *strings.Builder, suppressed report.Suppress
 	builder.WriteString(suppressed.Message)
 	builder.WriteString(" (reason: ")
 	builder.WriteString(sanitizeInlineText(suppressed.Reason))
-	builder.WriteString(")\n")
+	builder.WriteString(")")
+	if suppressed.File != "" {
+		fmt.Fprintf(builder, " (%s)", output.MarkdownLocation(suppressed.File, suppressed.Line, 0))
+	}
+	builder.WriteByte('\n')
 }
 
 func sanitizeInlineText(s string) string {
@@ -446,7 +446,9 @@ func writeRejectedSuppression(builder *strings.Builder, rejected report.Rejected
 	}
 	builder.WriteString(": ")
 	builder.WriteString(rejected.Message)
-	if rejected.Line > 0 {
+	if rejected.File != "" {
+		fmt.Fprintf(builder, " (%s)", output.MarkdownLocation(rejected.File, rejected.Line, 0))
+	} else if rejected.Line > 0 {
 		builder.WriteString(" (line ")
 		builder.WriteString(strconv.Itoa(rejected.Line))
 		builder.WriteString(")")

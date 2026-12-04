@@ -657,7 +657,7 @@ func (state *batchState) enrichStatements(ctx context.Context, request *Metadata
 		consumed++
 
 		for _, failure := range failures {
-			if failureBefore(failure.Line, failure.Column, statement.Line, statement.Column) {
+			if failure.precedes(statement, i, false) {
 				state.contaminated = true
 				break
 			}

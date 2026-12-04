@@ -12,12 +12,16 @@ func invalidateStalePGTargetCatalogs(statements []spec.Statement, failures []par
 	var earliest *parseFailure
 	for i := range failures {
 		f := &failures[i]
+		if f.NextStatement > 0 {
+			earliest = f
+			break
+		}
 		if earliest == nil || failureBefore(f.Line, f.Column, earliest.Line, earliest.Column) {
 			earliest = f
 		}
 	}
 	for i, statement := range statements {
-		if earliest != nil && (statement.Line <= 0 || earliest.Line <= 0 || failureBefore(earliest.Line, earliest.Column, statement.Line, statement.Column)) {
+		if earliest != nil && earliest.precedes(statement, i, true) {
 			allStale = true
 		}
 		if (allStale || earlierDDL) && freshPrefix == len(statements) {

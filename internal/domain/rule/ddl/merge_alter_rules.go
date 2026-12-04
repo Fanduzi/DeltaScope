@@ -39,7 +39,11 @@ func (r mergeAlterRule) EvaluateAll(ctx context.Context, statements []spec.State
 	}
 
 	counts := make(map[string]int)
-	for _, statement := range statements {
+	var repeated []string
+	origins := make(map[string]int)
+	attributed := false
+	for i, statement := range statements {
+		attributed = attributed || statement.File != ""
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
@@ -49,24 +53,40 @@ func (r mergeAlterRule) EvaluateAll(ctx context.Context, statements []spec.State
 		if statement.DDL.Table == nil || statement.DDL.Table.Name == "" {
 			continue
 		}
-		counts[statement.DDL.Table.Name]++
+		table := statement.DDL.Table.Name
+		counts[table]++
+		if counts[table] == 2 {
+			repeated = append(repeated, table)
+			origins[table] = i
+		}
 	}
 
-	findings := make([]rule.Finding, 0)
-	for table, count := range counts {
-		if count < 2 {
-			continue
+	if !attributed {
+		repeated = repeated[:0]
+		for table, count := range counts {
+			if count > 1 {
+				repeated = append(repeated, table)
+			}
 		}
-		findings = append(findings, rule.Finding{
+	}
+	findings := make([]rule.Finding, 0, len(repeated))
+	for _, table := range repeated {
+		finding := rule.Finding{
 			Level:      r.level,
 			Message:    fmt.Sprintf("multiple ALTER TABLE statements target %q under %s mode", table, r.dialect),
 			Suggestion: "merge repeated alter statements on the same table into a single ALTER TABLE when the dialect policy requires it",
 			Metadata: map[string]any{
 				"table":       table,
 				"dialect":     r.dialect.String(),
-				"alter_count": count,
+				"alter_count": counts[table],
 			},
-		})
+		}
+		index := origins[table]
+		if statement := statements[index]; statement.File != "" {
+			finding.StatementIndex = index
+			finding.Location = &rule.Location{File: statement.File, Line: statement.Line, Column: statement.Column}
+		}
+		findings = append(findings, finding)
 	}
 
 	return findings, nil

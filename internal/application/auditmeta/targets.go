@@ -3,6 +3,7 @@ package auditmeta
 
 import (
 	"context"
+	"errors"
 	"strings"
 
 	appaudit "github.com/Fanduzi/DeltaScope/internal/application/audit"
@@ -15,10 +16,27 @@ type schemaTarget struct {
 	RequiresExisting bool
 }
 
-func collectTargetTables(ctx context.Context, sqlText string, dialect spec.Dialect) ([]schemaTarget, error) {
-	parsed, err := appaudit.Parse(ctx, sqlText, dialect)
-	if err != nil && len(parsed.Statements) == 0 {
-		return nil, err
+func collectTargetTables(ctx context.Context, sqlText string, dialect spec.Dialect, files ...appaudit.SourceFile) ([]schemaTarget, error) {
+	var (
+		parsed appaudit.ParsedSQL
+		err    error
+	)
+	if len(files) > 0 {
+		// Parse each file with its own framing so unclosed comments, quotes, or
+		// DELIMITER changes cannot leak across file boundaries during schema inference.
+		parsed, err = appaudit.ParseFiles(ctx, files, dialect)
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return nil, ctxErr
+		}
+		var capabilityErr *appaudit.PostgreSQLCapabilityBoundaryError
+		if errors.As(err, &capabilityErr) {
+			return nil, err
+		}
+	} else {
+		parsed, err = appaudit.Parse(ctx, sqlText, dialect)
+		if err != nil && len(parsed.Statements) == 0 {
+			return nil, err
+		}
 	}
 	statements, err := appaudit.Extract(ctx, parsed)
 	if err != nil {

@@ -7,9 +7,9 @@ import (
 )
 
 func enrichMySQLStoredObjects(ctx context.Context, request *MetadataRequest, statements []spec.Statement, failures []parseFailure) error {
-	for _, statement := range statements {
+	for i, statement := range statements {
 		for _, failure := range failures {
-			if failure.Line <= 0 || statement.Line <= 0 || failureBefore(failure.Line, failure.Column, statement.Line, statement.Column) {
+			if failure.precedes(statement, i, true) {
 				return nil
 			}
 		}

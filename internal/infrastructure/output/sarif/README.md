@@ -1,6 +1,6 @@
 # SARIF Output Module
 
-Renders audit results as SARIF 2.1.0 JSON.
+Renders audit results as one SARIF 2.1.0 run. File-backed findings, suppressions, and parser diagnostics use per-item artifact URIs and file-local positions.
 
 ## Files
 

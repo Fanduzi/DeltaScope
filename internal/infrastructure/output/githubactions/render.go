@@ -8,6 +8,7 @@ import (
 	"github.com/Fanduzi/DeltaScope/internal/domain/report"
 	"github.com/Fanduzi/DeltaScope/internal/domain/rule"
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
+	"github.com/Fanduzi/DeltaScope/internal/infrastructure/output"
 )
 
 // Options carries renderer configuration.
@@ -22,6 +23,7 @@ func Render(result report.Result, options Options) ([]byte, error) {
 
 	for _, stmt := range result.Statements {
 		for _, finding := range stmt.Findings {
+			finding.Location = output.FindingLocation(finding, stmt)
 			lines = append(lines, formatAnnotation(finding, options))
 		}
 	}
@@ -29,7 +31,12 @@ func Render(result report.Result, options Options) ([]byte, error) {
 		lines = append(lines, formatAnnotation(finding, options))
 	}
 	for _, item := range result.Unsupported {
-		lines = append(lines, fmt.Sprintf("::notice title=Unsupported Statement %d::%s: %s", item.Index+1, item.Feature, item.Reason))
+		if item.File != "" {
+			params := sourceParams(item.File, item.Line, item.Column)
+			lines = append(lines, fmt.Sprintf("::notice %s,title=Unsupported Statement %d::%s", params, item.Index+1, escapeValue(item.Feature+": "+item.Reason)))
+		} else {
+			lines = append(lines, fmt.Sprintf("::notice title=Unsupported Statement %d::%s: %s", item.Index+1, item.Feature, item.Reason))
+		}
 	}
 	for _, diagnostic := range result.Diagnostics {
 		if diagnostic.Classification == spec.DiagnosticParserError {
@@ -47,6 +54,9 @@ func formatParserDiagnostic(diagnostic spec.Diagnostic, options Options) string 
 	message := diagnostic.Reason
 	if diagnostic.ActionHint != "" {
 		message += "\nAction: " + diagnostic.ActionHint
+	}
+	if diagnostic.File != "" {
+		return fmt.Sprintf("::error %s,title=Parser Error::%s", sourceParams(diagnostic.File, diagnostic.Line, diagnostic.Column), escapeValue(message))
 	}
 	params := "title=Parser Error"
 	if options.Path != "" {
@@ -75,12 +85,29 @@ func formatAnnotation(finding rule.Finding, options Options) string {
 	escapedMessage := escapeValue(message)
 
 	if finding.Location != nil {
+		if location := finding.Location; location.File != "" {
+			return fmt.Sprintf("::%s %s,title=%s::%s", level, sourceParams(location.File, location.Line, location.Column), title, escapedMessage)
+		}
 		if options.Path != "" {
 			return fmt.Sprintf("::%s file=%s,line=%d,col=%d,title=%s::%s", level, escapeValue(options.Path), finding.Location.Line, finding.Location.Column, title, escapedMessage)
 		}
 		return fmt.Sprintf("::%s line=%d,col=%d,title=%s::%s", level, finding.Location.Line, finding.Location.Column, title, escapedMessage)
 	}
 	return fmt.Sprintf("::%s title=%s::%s", level, title, escapedMessage)
+}
+
+var escapeProperty = strings.NewReplacer(",", "%2C", ":", "%3A")
+
+func sourceParams(file string, line, column int) string {
+	path := escapeProperty.Replace(escapeValue(file))
+	params := "file=" + path
+	if line > 0 {
+		params += fmt.Sprintf(",line=%d", line)
+		if column > 0 {
+			params += fmt.Sprintf(",col=%d", column)
+		}
+	}
+	return params
 }
 
 // escapeValue encodes values embedded in GitHub Actions workflow commands.

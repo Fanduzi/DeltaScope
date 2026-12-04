@@ -21,17 +21,37 @@ Cobra 还会为每个命令提供内建的 `-h` / `--help` 标志。主机使用
 
 ## deltascope audit
 
-从内联文本、文件或标准输入审计一条或多条 SQL 语句。
+从内联文本、标准输入或一个或多个文件审计 SQL。
 
 ### 输入
 
-三种输入来源互斥。若未提供 `--sql` 和 `--file`，`deltascope audit` 将从 stdin 读取，便于通过管道传递 SQL。显式传入的 `--sql`（包括 `""` 或仅空白）就是 SQL 输入；空值会立即以 `audit: SQL input must not be empty` 失败并退出码 2，而不会回退到 stdin。
+`--sql` 需单独使用。以下文件标志可以组合使用。未指定任何输入时，命令从 stdin 读取 SQL。显式传入空字符串或纯空白的 `--sql` 会直接以退出码 2 结束。只有 `audit` 支持重复选择文件和指定 `--order`。
 
 | 标志 | 描述 |
 |------|------|
 | `--sql <text>` | 内联 SQL 文本 |
-| `--file <path>` | `.sql` 文件路径 |
+| `--file <path>` | SQL 文件路径，可重复指定。带空格的路径请加引号，逗号按路径中的字符处理。 |
+| `--dir <path>` | 递归查找扩展名为 `.sql` 的普通文件，扩展名不区分大小写。可重复指定。 |
+| `--glob <pattern>` | 按 Go filepath glob 语法匹配普通文件。独立的 `**` 可匹配零层或多层目录。请用引号包裹模式，由 DeltaScope 展开。可重复指定。 |
+| `--order independent\|ordered` | 默认 `independent`。显式指定时，至少要提供一个文件标志。 |
 | _（无）_ | 从 stdin 读取 SQL |
+
+命令先按传入顺序读取 `--file`，再依次展开 `--dir`，最后依次展开 `--glob`。每次展开都按使用 `/` 的路径做字典序排序。清理后的相同路径只读取一次，以首次出现的位置为准。相对路径仍以相对路径显示。
+
+`independent` 为每个文件单独建立推演 schema 状态并评估批次规则。`ordered` 按输入顺序在整个迁移链中延续这些状态和规则，因此后续的 `ALTER TABLE` 可以使用前一个文件中 `CREATE TABLE` 建立的表结构。两种模式下，每个文件都单独解析，行和列从 1 开始。元数据感知模式为所有文件共用一个客户端。
+
+输入不存在、不可读、类型与标志不符、glob 模式有误、目录或 glob 无匹配项，以及 SQL 文件为空或仅含空白，都会以退出码 2 结束。只含注释的文件可以有零条语句。遇到解析错误时，报告仍会保留其他文件中可审计的语句。退出码优先级从高到低为运行时错误 3、输入或解析错误 2、不支持的语句或达到 Fail Threshold 时的 1。
+
+提供 `--dir`、`--glob`、多个 `--file`，或同时提供 `--file` 和显式的 `--order`，都会启用多文件输出。内联 SQL、stdin，以及未显式指定 `--order` 的单个 `--file` 保留原有输出格式。
+
+| 格式 | 多文件输出 |
+|------|------------|
+| `json` | `files` 包含各文件的 Verdict、Coverage、统计数据及可能存在的 `parse_error`。`context.order` 和 `context.file_count` 描述输入。带位置的结果包含 `file` 和文件内的行列。 |
+| `markdown` | 审计上下文显示输入顺序和文件数，文件表格和来源位置标出被审计的文件。使用 `--quiet` 时，finding、不支持的条目和诊断会在行首显示可用的文件路径及行号。 |
+| `github-summary` | 显示文件总数和最多 20 行文件摘要，以及有限数量的来源位置和被抑制的 finding。无原始 SQL。 |
+| `sarif` | 生成一个 SARIF 2.1.0 run，每个结果记录对应的文件 URI 和文件内的位置。URI 解码后得到原路径。 |
+| `github-actions` | 注解包含经转义的文件路径和文件内的行列。不支持的语句也会注明文件位置。 |
+| `gitlab-codequality` | 生成一个 JSON 数组，为每个条目记录路径、文件内行号和包含路径信息的指纹。 |
 
 示例：
 
@@ -41,6 +61,12 @@ deltascope audit --sql "DELETE FROM users"
 
 # 从文件读取
 deltascope audit --file ./migrations/v2.sql
+
+# 按路径的字典序审计迁移链
+deltascope audit --dir ./migrations --order ordered --format json
+
+# 单独审计每个匹配到的文件
+deltascope audit --glob './migrations/**/*.sql' --format github-summary
 
 # 从 stdin 读取
 cat migrations/v2.sql | deltascope audit
@@ -371,7 +397,7 @@ artifacts:
 | 规则 ID | `check_name` |
 | 消息 + 建议 | `description` |
 | blocker → major、warning → minor、notice → info | `severity` |
-| `--file` 路径或 `deltascope.sql` | `location.path` |
+| 来源文件路径、单文件 `--file` 路径或 `deltascope.sql` | `location.path` |
 | 发现所在行号或 1 | `location.lines.begin` |
 | SHA-256 哈希 | `fingerprint` |
 

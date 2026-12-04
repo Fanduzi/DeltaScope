@@ -1,6 +1,6 @@
 # GitLab Code Quality Output Module
 
-Renders audit results as GitLab Code Quality JSON.
+Renders audit results as one GitLab Code Quality JSON array. File-backed findings and parser diagnostics use their own paths and file-local lines. Their SHA-256 fingerprints include the file path and local position.
 
 ## Files
 

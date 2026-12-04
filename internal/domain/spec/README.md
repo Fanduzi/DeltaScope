@@ -1,6 +1,6 @@
 # Domain Spec Module
 
-Normalized statement specifications used as the stable input for rule evaluation.
+Normalized statement specifications used as the stable input for rule evaluation. File-backed statements, unsupported details, and diagnostics can carry an optional source file and 1-based file-local coordinates.
 
 ## Files
 

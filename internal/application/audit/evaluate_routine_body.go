@@ -283,6 +283,11 @@ func (w *routineBodyWalker) evalMemberStatement(inner spec.Statement, env map[st
 		item := *inner.Unsupported
 		item.Index = w.parentIndex
 		item.SQL = inner.RawSQL
+		if w.parent.File != "" {
+			if loc := rule.ChildLocation(w.parent, inner.Line, inner.Column); loc != nil && loc.Line > 0 {
+				item.File, item.Line, item.Column = loc.File, loc.Line, loc.Column
+			}
+		}
 		if item.Metadata == nil {
 			item.Metadata = map[string]any{}
 		}
@@ -350,6 +355,11 @@ func (w *routineBodyWalker) appendMemberGap(inner spec.Statement, memberIdx int,
 			w.scope:             w.routine,
 			w.scope + "_member": memberIdx,
 		},
+	}
+	if w.parent.File != "" {
+		if loc := rule.ChildLocation(w.parent, inner.Line, inner.Column); loc != nil && loc.Line > 0 {
+			item.File, item.Line, item.Column = loc.File, loc.Line, loc.Column
+		}
 	}
 	for k, v := range extra {
 		item.Metadata[k] = v

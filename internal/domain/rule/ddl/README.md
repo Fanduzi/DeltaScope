@@ -2,6 +2,8 @@
 
 Expanded DDL rule catalog for create-table governance, table options/object shape, and action-level alter restrictions.
 
+In file-backed audits, the ALTER merge rule locates the second matching ALTER. The PostgreSQL `NOT VALID` rule locates the constraint declaration when validation is still owed at the end of the batch.
+
 PostgreSQL uses `COMMENT ON`, so the inline comment rules apply only to MySQL and TiDB. The default rule exempts allocated and generated values, including PostgreSQL serial types. Only the 64-bit serial forms satisfy the bigint primary-key rule. PostgreSQL ADD COLUMN rewrite review skips literal defaults and treats unclassified defaults conservatively.
 
 ## Files

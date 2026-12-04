@@ -42,6 +42,7 @@ type Statement struct {
 	RawSQL        string              `json:"raw_sql"`
 	NormalizedSQL string              `json:"normalized_sql,omitempty"`
 	Warnings      []string            `json:"warnings,omitempty"`
+	File          string              `json:"file,omitempty"`
 	Line          int                 `json:"line,omitempty"`
 	Column        int                 `json:"column,omitempty"`
 	Metadata      *Metadata           `json:"metadata,omitempty"`
@@ -99,6 +100,9 @@ const (
 // UnsupportedDetail captures one parser-recognized but unsupported statement or feature.
 type UnsupportedDetail struct {
 	Index    int            `json:"index,omitempty"`
+	File     string         `json:"file,omitempty"`
+	Line     int            `json:"line,omitempty"`
+	Column   int            `json:"column,omitempty"`
 	Feature  string         `json:"feature"`
 	SQL      string         `json:"sql,omitempty"`
 	Reason   string         `json:"reason"`
@@ -127,6 +131,7 @@ type Diagnostic struct {
 	Dialect        string `json:"dialect,omitempty"`
 	GuidanceCode   string `json:"guidance_code,omitempty"`
 	EvidenceRef    string `json:"evidence_ref,omitempty"`
+	File           string `json:"file,omitempty"`
 	Line           int    `json:"line,omitempty"`
 	Column         int    `json:"column,omitempty"`
 }

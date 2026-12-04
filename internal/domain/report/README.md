@@ -1,6 +1,6 @@
 # Domain Report Module
 
-Audit result aggregation, summary counts, and verdict calculation.
+Audit result aggregation, summary counts, and verdict calculation. `Result.Files` contains file summaries in input order, with Verdict, Coverage, counts, and a parse-error marker. Statement results and Inline Suppression records carry source attribution when available.
 
 ## Files
 
@@ -26,6 +26,7 @@ Audit result aggregation, summary counts, and verdict calculation.
 - `CoverageStatus`
   Completeness states `CoverageComplete`, `CoverageUnverified`, and `CoverageIncomplete`
 - `Summary`
+- `FileSummary`
 - `Result`
 - `Aggregate()`
 - `ActionSummaryOptions`

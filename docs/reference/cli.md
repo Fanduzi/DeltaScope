@@ -23,20 +23,54 @@ Cobra also exposes built-in `-h` / `--help` flags on every command. Host uses `-
 
 ## deltascope audit
 
-Audit one or more SQL statements from inline text, a file, or standard input.
+Audit SQL from inline text, standard input, or one or more files.
 
 ### Input
 
-The three input sources are mutually exclusive. If `--sql` and `--file` are both omitted,
-`deltascope audit` reads from stdin, making it easy to pipe SQL through the tool. An explicit
-`--sql` value, including `""` or whitespace-only text, is the SQL input and is rejected with
-`audit: SQL input must not be empty` (exit 2) instead of falling through to stdin.
+Use `--sql` by itself, combine the file selectors below, or omit them all to
+read stdin. An explicitly empty or whitespace-only `--sql` exits 2 without
+reading stdin. Repeatable file selection and `--order` belong to `audit`.
 
 | Flag | Description |
 |------|-------------|
-| `--sql` | Inline SQL text to audit. Value: `<text>` |
-| `--file` | Path to a `.sql` file to audit. Value: `<path>` |
+| `--sql <text>` | Inline SQL text |
+| `--file <path>` | SQL file path. Repeat for multiple files. Quote paths containing spaces. Commas are literal. |
+| `--dir <path>` | Recursively find regular files with a case-insensitive `.sql` extension. Repeat for multiple directories. |
+| `--glob <pattern>` | Match regular files with a Go filepath glob. A whole `**` component matches zero or more directory levels. Quote the pattern to let DeltaScope expand it. Repeat for multiple patterns. |
+| `--order independent\|ordered` | Defaults to `independent`. Requires at least one file selector when passed explicitly. |
 | _(none)_ | Read SQL from stdin |
+
+DeltaScope reads explicit `--file` paths in flag order, then expands each `--dir`
+in flag order, then expands each `--glob` in flag order. Each expansion is sorted
+lexically using slash-normalized paths. Each cleaned path is read once at its
+first occurrence, and relative paths stay relative.
+
+With `independent`, every file starts with fresh Prospective Schema State and an
+independent rule batch. With `ordered`, the same state and batch rules carry
+across file boundaries in the resolved order. For example, a later `ALTER TABLE`
+can use the table shape established by an earlier `CREATE TABLE`. Each file
+starts with fresh parser state and 1-based source positions in both modes.
+Metadata-aware audit reuses a single client for all files.
+
+Missing or unreadable inputs, a mismatched file or directory kind, malformed
+patterns, empty directory or glob expansions, and empty or whitespace-only SQL
+files exit 2. Comment-only SQL files can have zero statements. A parse error
+exits 2 after reporting valid statements from other files when available.
+Runtime errors (3) take precedence over input and parse errors (2), which take
+precedence over unsupported statements or a triggered Fail Threshold (1).
+
+Multi-file reporting applies whenever you use `--dir`, `--glob`, multiple
+`--file` flags, or an explicit `--order` with `--file`. Inline SQL, stdin, and
+a lone `--file` without explicit `--order` retain the single-input format.
+
+| Format | Multi-file output |
+|--------|-------------------|
+| `json` | `files` contains the per-file Verdict, Coverage, counts, and any `parse_error`. `context.order` and `context.file_count` describe the inputs. Located results have `file` and file-local coordinates. |
+| `markdown` | Audit Context shows input order and file count. The Files table and source locations identify the audited files. `--quiet` prefixes findings, unsupported entries, and diagnostics with their source path and line when available. |
+| `github-summary` | Shows a file count and up to 20 file rows, with bounded source locations and suppressed findings. It omits raw SQL. |
+| `sarif` | Emits one SARIF 2.1.0 run with per-item artifact URIs and local regions. URI-escaped paths decode to the original paths. |
+| `github-actions` | Emits annotations with escaped file paths and local line and column values, including file attribution on unsupported notices. |
+| `gitlab-codequality` | Emits one array with per-item paths, local lines, and path-aware fingerprints. |
 
 Examples:
 
@@ -46,6 +80,12 @@ deltascope audit --sql "DELETE FROM users"
 
 # From a file
 deltascope audit --file ./migrations/v2.sql
+
+# Audit a migration chain in lexical path order
+deltascope audit --dir ./migrations --order ordered --format json
+
+# Audit matching files independently
+deltascope audit --glob './migrations/**/*.sql' --format github-summary
 
 # From stdin
 cat migrations/v2.sql | deltascope audit
@@ -402,7 +442,7 @@ Use `--format sarif` to produce valid SARIF 2.1.0 JSON for GitHub Code Scanning,
 deltascope audit --file ./migrations.sql --dialect postgresql --format sarif > deltascope.sarif
 ```
 
-The output includes rule metadata (help text from explanation suggestions) under `tool.driver.rules` and maps severity levels to SARIF levels: `blocker` → `error`, `warning` → `warning`, `notice` → `note`. When `--file` is provided, each result includes `artifactLocation.uri`, `startLine`, and `startColumn` pointing at the exact statement.
+The output includes rule metadata (help text from explanation suggestions) under `tool.driver.rules` and maps DeltaScope finding levels to SARIF levels: `blocker` → `error`, `warning` → `warning`, `notice` → `note`. When `--file` is provided, each result includes `artifactLocation.uri`, `startLine`, and `startColumn` pointing at the exact statement.
 
 #### GitLab Code Quality Output
 
@@ -428,7 +468,7 @@ Field mapping:
 | Rule ID | `check_name` |
 | Message + suggestion | `description` |
 | blocker → major, warning → minor, notice → info | `severity` |
-| `--file` path or `deltascope.sql` | `location.path` |
+| Source file path, legacy `--file` path, or `deltascope.sql` | `location.path` |
 | Finding line or 1 | `location.lines.begin` |
 | SHA-256 hash | `fingerprint` |
 

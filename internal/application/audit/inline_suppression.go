@@ -43,6 +43,7 @@ type parsedInlineItem struct {
 }
 
 type chunkInlineSuppressions struct {
+	file  string
 	items []parsedInlineItem
 }
 
@@ -63,7 +64,9 @@ func resolveOrphanedSuppressions(chunks []*chunkInlineSuppressions, cfg domainpo
 		}
 		for _, item := range chunk.items {
 			if item.rejection != nil {
-				out = append(out, *item.rejection)
+				rejected := *item.rejection
+				rejected.File = chunk.file
+				out = append(out, rejected)
 				continue
 			}
 			if item.directive == nil {
@@ -75,6 +78,7 @@ func resolveOrphanedSuppressions(chunks []*chunkInlineSuppressions, cfg domainpo
 					RuleID:  dir.RuleID,
 					Status:  suppressionStatusUnknownRule,
 					Message: suppressionMsgUnknownRule,
+					File:    chunk.file,
 					Line:    dir.Line,
 				})
 				continue
@@ -84,6 +88,7 @@ func resolveOrphanedSuppressions(chunks []*chunkInlineSuppressions, cfg domainpo
 					RuleID:  dir.RuleID,
 					Status:  suppressionStatusDisabled,
 					Message: suppressionMsgDisabled,
+					File:    chunk.file,
 					Line:    dir.Line,
 				})
 				continue
@@ -92,11 +97,12 @@ func resolveOrphanedSuppressions(chunks []*chunkInlineSuppressions, cfg domainpo
 				RuleID:  dir.RuleID,
 				Status:  suppressionStatusOrphaned,
 				Message: suppressionMsgOrphaned,
+				File:    chunk.file,
 				Line:    dir.Line,
 			})
 		}
 	}
-	if len(out) > 1 {
+	if len(out) > 1 && out[0].File == "" {
 		sort.SliceStable(out, func(i, j int) bool {
 			return out[i].Line < out[j].Line
 		})
@@ -184,7 +190,7 @@ func parseLeadingInlineSuppressions(chunk statementChunk, dialect spec.Dialect) 
 	if len(items) == 0 {
 		return nil
 	}
-	return &chunkInlineSuppressions{items: items}
+	return &chunkInlineSuppressions{file: chunk.File, items: items}
 }
 
 func isExecutableBlockComment(src string, i int, dialect spec.Dialect) bool {
@@ -451,6 +457,9 @@ func applyInlineSuppressions(statementResults []report.StatementResult, plan *in
 				sort.SliceStable(rejections, func(i, j int) bool {
 					return rejections[i].Line < rejections[j].Line
 				})
+				for i := range rejections {
+					rejections[i].File = chunk.file
+				}
 				statementResults[idx].RejectedSuppressions = rejections
 			}
 			continue
@@ -485,6 +494,7 @@ func applyInlineSuppressions(statementResults []report.StatementResult, plan *in
 					Level:   finding.Level,
 					Message: finding.Message,
 					Reason:  dir.Reason,
+					File:    chunk.file,
 					Line:    dir.Line,
 				})
 			}
@@ -503,6 +513,9 @@ func applyInlineSuppressions(statementResults []report.StatementResult, plan *in
 			sort.SliceStable(rejections, func(i, j int) bool {
 				return rejections[i].Line < rejections[j].Line
 			})
+			for i := range rejections {
+				rejections[i].File = chunk.file
+			}
 			statementResults[idx].RejectedSuppressions = rejections
 		}
 	}
