@@ -5,6 +5,18 @@ scripts/__pycache__/
 /.tool-versions
 .gitnexus
 .claude/
+
+# Local agent configuration and session state
+/.agents/
+/.codex/
+/.cursor/
+/.devin/
+/.grok/
+/.opencode/
+/.pi/
+/.pi-subagents/
+/.qoder/
+
 /CLAUDE_CN.md
 docs/plans/
 docs/plans_zh/
@@ -20,4 +32,7 @@ docs/plans_zh/
 /skills-lock.json
 /docker/tls-e2e/certs/
 .codegraph/
+
+# Local test outputs
+/artifacts/
 testdata/ddl-golden/evidence/
