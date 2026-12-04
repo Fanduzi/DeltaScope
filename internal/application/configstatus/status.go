@@ -3,26 +3,29 @@
 package configstatus
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"reflect"
 	"sort"
 	"strings"
 
+	apppolicy "github.com/Fanduzi/DeltaScope/internal/application/policy"
 	"github.com/Fanduzi/DeltaScope/internal/application/rulepresence"
 	"github.com/Fanduzi/DeltaScope/internal/domain/policy"
 	"github.com/Fanduzi/DeltaScope/internal/domain/rule"
 	"github.com/Fanduzi/DeltaScope/internal/domain/rule/catalog"
-	viperconfig "github.com/Fanduzi/DeltaScope/internal/infrastructure/config/viper"
 	"go.yaml.in/yaml/v3"
 )
 
-// Request selects one shipped rule and an optional config file.
+// Request selects one shipped rule, an optional config file, and an optional preset.
 type Request struct {
 	RuleID     string
 	ConfigPath string
+	Preset     string
 }
 
 // Result is the derived status of one rule. It never includes a "severity" field.
@@ -83,62 +86,106 @@ func Inspect(ctx context.Context, req Request) (Result, error) {
 		return Result{}, fmt.Errorf("rule %q not found", req.RuleID)
 	}
 
+	requestedPreset, err := policy.ParsePreset(req.Preset)
+	if err != nil {
+		return Result{}, err
+	}
+
 	defaults := policy.Default()
 	defaultRule := shippedRulePolicy(defaults, entry)
 
-	currentRule := defaultRule
-	currentPolicy := defaults
-	effect := ConfigEffect{}
+	var (
+		currentRule   policy.RulePolicy
+		currentPolicy policy.Policy
+		effect        ConfigEffect
+	)
 
 	if req.ConfigPath == "" {
+		effective, err := apppolicy.LoadWithOptions(apppolicy.LoadOptions{Preset: req.Preset})
+		if err != nil {
+			return Result{}, err
+		}
+		currentPolicy = effective
+		currentRule = shippedRulePolicy(effective, entry)
 		effect.HasConfig = false
 		effect.HasOverride = false
 		effect.ChangedFields = []string{}
-		effect.Messages = []string{"No config supplied. This rule uses the default policy."}
+		if requestedPreset == "" {
+			effect.Messages = []string{"No config supplied. This rule uses the default policy."}
+		} else {
+			effect.Messages = []string{fmt.Sprintf("No config supplied. This rule uses preset %q.", requestedPreset)}
+		}
 	} else {
-		effective, err := viperconfig.LoadPolicy(req.ConfigPath)
+		content, err := os.ReadFile(req.ConfigPath)
+		if err != nil {
+			return Result{}, fmt.Errorf("read policy config %q: %w", req.ConfigPath, err)
+		}
+		effective, err := apppolicy.LoadBytesWithOptions(content, req.Preset)
 		if err != nil {
 			return Result{}, fmt.Errorf("load policy config %q: %w", req.ConfigPath, err)
 		}
 		currentPolicy = effective
-		loaded, ok := effective.Rules[req.RuleID]
-		if !ok {
-			// Catalog-only opt-in rules are absent from Default Policy, so LoadPolicy
-			// only includes them when the caller mentions the rule.
-			currentRule = defaultRule
-		} else {
-			currentRule = loaded
-		}
+		currentRule = shippedRulePolicy(effective, entry)
 
-		raw, err := readRawConfig(req.ConfigPath)
+		raw, err := parseRawConfig(content)
 		if err != nil {
-			return Result{}, fmt.Errorf("read policy config %q: %w", req.ConfigPath, err)
+			return Result{}, fmt.Errorf("parse policy config %q: %w", req.ConfigPath, err)
 		}
-		if err := validateRawConfig(raw); err != nil {
+		filePreset, err := validateRawConfig(raw)
+		if err != nil {
 			return Result{}, err
 		}
 
+		explicitPreset := requestedPreset
+		if explicitPreset == "" {
+			explicitPreset = filePreset
+		}
+		basePolicy, err := policy.ForPreset(explicitPreset)
+		if err != nil {
+			return Result{}, err
+		}
+		baseRule := shippedRulePolicy(basePolicy, entry)
+
 		effect.HasConfig = true
-		rawRule, mentioned := raw.Rules[req.RuleID]
-		effect.HasOverride = mentioned
-		if !mentioned {
-			// The rule is absent from the config file. LoadPolicy preserves the default
-			// values for rules it never mentions, so there is no override to report.
-			effect.ChangedFields = []string{}
-			effect.Messages = []string{"No override found. This rule uses the default policy."}
-		} else {
-			// Mentioning a rule in YAML replaces its whole policy: viper/mapstructure
+		if _, inOverrides := raw.Overrides[req.RuleID]; inOverrides {
+			effect.HasOverride = true
+			changes := diffOverridePolicy(baseRule, currentRule)
+			effect.ChangedFields = changeFields(changes)
+			framing := "Your config overrides specified fields for this rule; omitted fields keep their default values."
+			matchMsg := "The effective values match the default policy."
+			if explicitPreset != "" {
+				framing = fmt.Sprintf("Your config overrides specified fields for this rule on top of preset %q; omitted fields keep their preset defaults.", explicitPreset)
+				matchMsg = fmt.Sprintf("The effective values match the %q preset policy.", explicitPreset)
+			}
+			effect.Messages = append([]string{framing}, changeMessages(changes)...)
+			if len(changes) == 0 {
+				effect.Messages = append(effect.Messages, matchMsg)
+			}
+		} else if rawRule, mentioned := raw.Rules[req.RuleID]; mentioned {
+			effect.HasOverride = true
+			// Mentioning a rule in `rules:` replaces its whole policy: the loader
 			// decodes a fresh RulePolicy for any mentioned rule, so omitted fields become
 			// their zero values (enabled=false, level="", params=nil). This matches what
 			// the audit path actually applies, so config status never hides that effect.
-			changes := diffRulePolicy(defaultRule, currentRule, rawRule)
+			changes := diffRulePolicy(baseRule, currentRule, rawRule)
 			effect.ChangedFields = changeFields(changes)
-			effect.Messages = append(
-				[]string{"Your config mentions this rule, so it replaces the default rule policy."},
-				changeMessages(changes)...,
-			)
+			framing := "Your config mentions this rule, so it replaces the default rule policy."
+			matchMsg := "The effective values match the default policy."
+			if explicitPreset != "" {
+				framing = fmt.Sprintf("Your config mentions this rule in \"rules\", so it replaces the %q preset rule policy.", explicitPreset)
+				matchMsg = fmt.Sprintf("The effective values match the %q preset policy.", explicitPreset)
+			}
+			effect.Messages = append([]string{framing}, changeMessages(changes)...)
 			if len(changes) == 0 {
-				effect.Messages = append(effect.Messages, "The effective values match the default policy.")
+				effect.Messages = append(effect.Messages, matchMsg)
+			}
+		} else {
+			effect.HasOverride = false
+			effect.ChangedFields = []string{}
+			if explicitPreset != "" {
+				effect.Messages = []string{fmt.Sprintf("No override found. This rule uses preset %q.", explicitPreset)}
+			} else {
+				effect.Messages = []string{"No override found. This rule uses the default policy."}
 			}
 		}
 	}
@@ -253,6 +300,42 @@ func diffRulePolicy(def, cur policy.RulePolicy, raw rawRuleConfig) []change {
 	return changes
 }
 
+// diffOverridePolicy compares base preset and effective rule policy for an incremental
+// `overrides:` entry. Omitted fields are preserved from the base policy, so only
+// fields that actually differ are reported.
+func diffOverridePolicy(base, cur policy.RulePolicy) []change {
+	var changes []change
+
+	if base.Enabled != cur.Enabled {
+		if cur.Enabled {
+			changes = append(changes, change{field: "enabled", message: "`enabled` is set to true; your config enables this rule."})
+		} else {
+			changes = append(changes, change{field: "enabled", message: "`enabled` is set to false; your config disables this rule."})
+		}
+	}
+
+	if base.Level != cur.Level {
+		if cur.Level == "" {
+			changes = append(changes, change{field: "level", message: "`level` is set to empty."})
+		} else {
+			changes = append(changes, change{field: "level", message: fmt.Sprintf("`level` changes from %s to %s.", base.Level, cur.Level)})
+		}
+	}
+
+	for _, key := range unionParamKeys(base.Params, cur.Params) {
+		bv, bOk := base.Params[key]
+		cv, cOk := cur.Params[key]
+		switch {
+		case !bOk && cOk:
+			changes = append(changes, change{field: "params." + key, message: fmt.Sprintf("`params.%s` is set to %s.", key, formatParamValue(cv))})
+		case bOk && cOk && !equalParamValue(bv, cv):
+			changes = append(changes, change{field: "params." + key, message: fmt.Sprintf("`params.%s` changes from %s to %s.", key, formatParamValue(bv), formatParamValue(cv))})
+		}
+	}
+
+	return changes
+}
+
 func changeFields(changes []change) []string {
 	out := make([]string, 0, len(changes))
 	for _, c := range changes {
@@ -359,7 +442,9 @@ func formatParamValue(v any) string {
 // rawConfigFile mirrors the on-disk YAML closely enough to detect which keys a user wrote
 // explicitly. Pointers distinguish "absent" from "empty/zero".
 type rawConfigFile struct {
-	Rules map[string]rawRuleConfig `yaml:"rules"`
+	Preset    string                   `yaml:"preset"`
+	Rules     map[string]rawRuleConfig `yaml:"rules"`
+	Overrides map[string]rawRuleConfig `yaml:"overrides"`
 }
 
 type rawRuleConfig struct {
@@ -368,43 +453,79 @@ type rawRuleConfig struct {
 	Params  map[string]any `yaml:"params"`
 }
 
-func readRawConfig(path string) (rawConfigFile, error) {
-	content, err := os.ReadFile(path)
-	if err != nil {
-		return rawConfigFile{}, err
-	}
+func parseRawConfig(content []byte) (rawConfigFile, error) {
 	var raw rawConfigFile
-	if err := yaml.Unmarshal(content, &raw); err != nil {
-		return rawConfigFile{}, err
+	if len(bytes.TrimSpace(content)) > 0 {
+		dec := yaml.NewDecoder(bytes.NewReader(content))
+		dec.KnownFields(true)
+		if err := dec.Decode(&raw); err != nil && !errors.Is(err, io.EOF) {
+			return rawConfigFile{}, err
+		}
 	}
 	if raw.Rules == nil {
 		raw.Rules = map[string]rawRuleConfig{}
 	}
+	if raw.Overrides == nil {
+		raw.Overrides = map[string]rawRuleConfig{}
+	}
 	return raw, nil
 }
 
-// validateRawConfig mirrors the semantic validation performed by the CLI `config lint`
-// command. It rejects unknown rules, invalid levels, unknown params, and param type
-// mismatches so `config status` never silently accepts a malformed config. This stays in
-// sync with internal/interfaces/cli lintConfigFile intentionally; if those rules diverge,
-// update both together.
-func validateRawConfig(raw rawConfigFile) error {
+// validateRawConfig mirrors the semantic validation performed by configlint.
+// It rejects invalid presets, rule IDs duplicated across `rules` and `overrides`,
+// unknown rules, invalid levels, unknown params, and param type mismatches so
+// `config status` never silently accepts a malformed config.
+func validateRawConfig(raw rawConfigFile) (policy.Preset, error) {
+	preset, err := policy.ParsePreset(raw.Preset)
+	if err != nil {
+		return "", err
+	}
+	if err := checkRuleOverrideOverlap(raw.Rules, raw.Overrides); err != nil {
+		return "", err
+	}
 	defaults := policy.Default()
+	if err := validateRuleMap(defaults, raw.Rules, true); err != nil {
+		return "", err
+	}
+	if err := validateRuleMap(defaults, raw.Overrides, false); err != nil {
+		return "", err
+	}
+	return preset, nil
+}
+
+func checkRuleOverrideOverlap(rules, overrides map[string]rawRuleConfig) error {
+	if len(rules) == 0 || len(overrides) == 0 {
+		return nil
+	}
+	var overlap []string
+	for ruleID := range overrides {
+		if _, exists := rules[ruleID]; exists {
+			overlap = append(overlap, ruleID)
+		}
+	}
+	if len(overlap) == 0 {
+		return nil
+	}
+	sort.Strings(overlap)
+	return fmt.Errorf("rule %q cannot appear in both \"rules\" and \"overrides\"", overlap[0])
+}
+
+func validateRuleMap(defaults policy.Policy, entries map[string]rawRuleConfig, allowEmptyLevel bool) error {
 	// Iterate rule IDs in sorted order for deterministic error reporting.
-	ruleIDs := make([]string, 0, len(raw.Rules))
-	for ruleID := range raw.Rules {
+	ruleIDs := make([]string, 0, len(entries))
+	for ruleID := range entries {
 		ruleIDs = append(ruleIDs, ruleID)
 	}
 	sort.Strings(ruleIDs)
 
 	for _, ruleID := range ruleIDs {
-		rawRule := raw.Rules[ruleID]
+		rawRule := entries[ruleID]
 		entry, ok := catalog.Lookup(ruleID)
 		if !ok {
 			return fmt.Errorf("unknown rule %q", ruleID)
 		}
 		defaultRule := shippedRulePolicy(defaults, entry)
-		if rawRule.Level != nil && *rawRule.Level != "" {
+		if rawRule.Level != nil && (!allowEmptyLevel || *rawRule.Level != "") {
 			level := *rawRule.Level
 			if level != string(rule.LevelBlocker) && level != string(rule.LevelWarning) && level != string(rule.LevelNotice) {
 				return fmt.Errorf("invalid level %q for rule %q", level, ruleID)

@@ -12,11 +12,26 @@ import (
 )
 
 func newConfigInitCmd(exitCode *int) *cobra.Command {
-	return &cobra.Command{
+	var preset string
+
+	cmd := &cobra.Command{
 		Use:   "init",
 		Short: "Print a usable YAML policy template",
 		RunE: func(cmd *cobra.Command, args []string) error {
-			output, err := renderExampleConfig()
+			var (
+				output []byte
+				err    error
+			)
+			if strings.TrimSpace(preset) == "" {
+				output, err = renderExampleConfig()
+			} else {
+				parsed, parseErr := policy.ParsePreset(preset)
+				if parseErr != nil {
+					*exitCode = exitUser
+					return newUserError(parseErr.Error())
+				}
+				output = renderPresetStarterConfig(parsed)
+			}
 			if err != nil {
 				*exitCode = exitInternal
 				return err
@@ -29,10 +44,33 @@ func newConfigInitCmd(exitCode *int) *cobra.Command {
 			return nil
 		},
 	}
+
+	cmd.Flags().StringVar(&preset, "preset", "", "built-in policy preset for a compact starter config: safety, standard, or strict")
+	return cmd
+}
+
+func renderPresetStarterConfig(preset policy.Preset) []byte {
+	return []byte(fmt.Sprintf(`# DeltaScope starter policy config (preset: %s)
+# Built-in presets: safety, standard, strict
+# Use "overrides:" for safe field-level changes without replacing the rest of the rule policy.
+preset: %s
+
+# overrides:
+#   dml.where.require:
+#     level: warning
+#   ddl.table.name.max_length:
+#     params:
+#       limit: 64
+#   ddl.table.comment.require:
+#     enabled: true
+`, preset, preset))
 }
 
 func renderExampleConfig() ([]byte, error) {
-	cfg := policy.Default()
+	return renderPolicyConfig(policy.Default()), nil
+}
+
+func renderPolicyConfig(cfg policy.Policy) []byte {
 	ruleIDs := make([]string, 0, len(cfg.Rules))
 	for ruleID := range cfg.Rules {
 		ruleIDs = append(ruleIDs, ruleID)
@@ -61,7 +99,7 @@ func renderExampleConfig() ([]byte, error) {
 		}
 	}
 
-	return []byte(builder.String()), nil
+	return []byte(builder.String())
 }
 
 // formatConfigParamYAML encodes one default-policy param so the generated YAML

@@ -4,14 +4,45 @@ DeltaScope uses a YAML policy file to tune rule enablement, levels, and rule-spe
 
 ## Config File Format
 
+DeltaScope supports two ways to customize rules in YAML:
+
+1. **Recommended — `preset:` + incremental `overrides:`**: choose a built-in baseline (`safety`, `standard`, or `strict`) and override only the fields you want to change. Omitted fields keep their baseline values.
+2. **Legacy — whole-rule `rules:`**: replaces the entire policy of each mentioned rule (see [Rule-Level Replacement Semantics](#rule-level-replacement-semantics)).
+
 ```yaml
-rules:
+preset: safety             # optional — safety | standard | strict (default: strict)
+
+overrides:                 # optional — safe field-level merge onto the resolved preset
+  <rule-id>:
+    enabled: true          # optional bool — omit to keep preset default
+    level: warning         # optional string — blocker | warning | notice
+    params:                # optional map — merges individual keys onto base params
+      <key>: <value>
+
+rules:                     # optional — legacy whole-rule replacement
   <rule-id>:
     enabled: true          # bool — whether this rule is active
     level: warning         # string — blocker | warning | notice
     params:
       <key>: <value>       # rule-specific parameters (see per-rule docs below)
 ```
+
+Unknown top-level keys, unknown keys inside a rule/override block, invalid preset names, and any rule ID listed in both `rules:` and `overrides:` are rejected.
+
+### Built-in Policy Presets
+
+| Preset | Intended Use | Enabled Scope |
+|--------|--------------|---------------|
+| `safety` | Low-noise production CI gate | Keeps high-signal data-loss (`dml.where.require`, `dml.replace.forbid`, destructive DDL), lock/rewrite, security-definer, schema-validity, existence, compatibility, keyword, redundant-index, and blocker/evidence-gap MySQL SERVER/CHECK/`keys_toggle` `.notice` checks enabled; disables style, naming, advisory limits (including `ddl.index.columns.max_count` and `ddl.alter.add_index.columns.max_count`), non-destructive DML style bans, and pure `*.notice` lifecycle rules. |
+| `standard` | Balanced team baseline | Starts from `strict` and disables opinionated comments/audit-column rules, explicit MySQL table defaults, opinionated PK/column type/default style checks, structured naming `prefix`/`suffix`/`contains`/`pattern` rules (keeping `*.keyword.forbid` and `*.name.max_length`), and blanket DDL bans (`foreign_key`, `partition`, `create_like`, `create_as`, `view.create/drop`, `alter.change_column/modify_column/rename_index`). |
+| `strict` | Full built-in Default Policy | Identical to `policy.Default()` (used when neither `--preset` nor `preset:` is set). |
+
+When both a caller preset (`--preset`, HTTP `preset`, MCP `preset`, or SDK `Request.Preset`) and a YAML file's `preset:` are provided:
+- If they match, that preset is used.
+- If they differ, DeltaScope fails with a preset conflict error.
+- If only one is set, that preset is used.
+
+For default-disabled catalog-only opt-in rules (such as `dml.impact.rows.max_count`), an `overrides:` entry inherits the rule's catalog default `level` and `params` before applying your specified fields.
 
 ### Level Meanings
 
@@ -34,18 +65,23 @@ rules:
 ## Config Commands
 
 ```bash
-# Generate default config file
+# Generate a compact starter config using a built-in preset
+deltascope config init --preset safety > deltascope.yaml
+
+# Generate the full legacy default config template
 deltascope config init > deltascope.yaml
 
-# Validate a config file for syntax and rule ID correctness
+# Validate a config file for syntax, preset, overrides, and rule ID correctness
 deltascope config lint --file ./deltascope.yaml
+deltascope config lint --file ./deltascope.yaml --preset safety
 
-# Show the effective status of one rule under your config
-deltascope config status dml.where.require
+# Show the effective status of one rule under a preset or config
+deltascope config status dml.where.require --preset safety
 deltascope --config ./deltascope.yaml config status dml.where.require --format json
 
-# Print the built-in default policy to stdout
+# Print the full resolved policy for the default or a specific preset
 deltascope config show-default
+deltascope config show-default --preset safety
 ```
 
 `config init` and `config show-default` encode empty string params as `""`. A bare `suffix:` is YAML
@@ -56,8 +92,10 @@ null and fails `config lint`.
 Config OK
 ```
 
-`config lint` also warns when a mentioned rule omits fields, because rule-level replacement turns
+`config lint` also warns when a rule mentioned under `rules:` omits fields, because rule-level replacement turns
 omitted `enabled` into `false` (see [Rule-Level Replacement Semantics](#rule-level-replacement-semantics)).
+Entries under `overrides:` use safe field-level merge and emit no replacement-hazard warnings; `rules:` warnings
+are evaluated against the resolved preset baseline (`--preset` when the file omits `preset:`, file `preset:`, or `strict`).
 Warnings are advisory by default (exit 0); add `--strict` to fail with exit 2. For the partial override
 shown below (`level: warning` with `enabled` and `params` omitted), `config lint` prints one warning per
 omitted field, each handing off to `config status`:
@@ -113,9 +151,10 @@ config-file behavior important to understand before you edit partial rules: rule
 
 ## Rule-Level Replacement Semantics
 
-When you **mention** a rule in the YAML, the loader replaces that rule's whole policy — it does
-**not** partial-merge the fields you wrote onto the defaults. Omitted fields become their zero
-values:
+DeltaScope provides two distinct config sections:
+
+- **`overrides:` (recommended)** performs incremental field-level merge onto the resolved preset baseline (or catalog defaults for opt-in rules): only the fields you write (`enabled`, `level`, or individual `params` keys) change, and omitted fields stay intact.
+- **`rules:` (legacy)** performs whole-rule replacement: when you **mention** a rule under `rules:`, the loader replaces that rule's whole policy — it does **not** partial-merge the fields you wrote onto the defaults. Omitted fields become their zero values:
 
 | Field | Omitted effective value |
 |---|---|
@@ -178,8 +217,7 @@ deltascope rules explain dml.where.require                         # copy a safe
 deltascope config status dml.where.require --config deltascope.yaml   # confirm the effective result
 ```
 
-Whether the loader should adopt partial-merge semantics instead is a separate, larger decision and
-is out of scope for this release. Until then, treat a mentioned rule as a full replacement.
+For new configs, prefer `overrides:` so you can change only `level` (or a single param) without repeating unchanged fields; keep `rules:` only when you explicitly want whole-rule replacement.
 
 ---
 
@@ -810,7 +848,8 @@ Forbids `FOREIGN KEY` constraints in `CREATE TABLE`.
 While this rule is enabled, Default Policy still lists the three
 `ddl.constraint.foreign_key.name.*` rules as enabled, but they are not Loaded.
 `config status` names that suppression as `fk_forbid`. Disable this forbid rule
-to Load the naming checks.
+while those FK naming rules are enabled (for example under `strict` / Default Policy,
+or re-enabled via `overrides:` under `standard`/`safety`) to Load the naming checks.
 
 **Default:** `enabled: true`, `level: blocker`
 

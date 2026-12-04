@@ -6,7 +6,8 @@ Thin MCP adapter for exposing DeltaScope audit and rule-discovery capabilities t
 
 | File | Responsibility |
 |------|---------------|
-| `audit_tool.go` | Implements `audit_sql` on the shared DeltaScope path, including catalog-aware metadata audits and the `target_version` input (validated by shared `spec.ValidateTargetVersion` preflight before any connection-ref resolution or metadata preparation), and passes full partial public results and context into bounded diagnostic tool errors |
+| `audit_tool.go` | Implements `audit_sql` on the shared DeltaScope path, including catalog-aware metadata audits and the `target_version`, `preset`, and `config_path` inputs (validated by shared preflights before any connection-ref resolution or metadata preparation), and passes full partial public results and context into bounded diagnostic tool errors |
+| `audit_preset_test.go` | Verifies `audit_sql` `preset` support, incremental `overrides:` via `config_path`, pre-connection invalid/conflict preset preflights, and `bad_request` mapping for invalid or conflicting presets |
 | `audit_tool_test.go` | Verifies `audit_sql` compact text, structured result without CLI-only `fail_on_triggered`, empty-SQL `bad_request`, offline `context.note` / `context.unproven` with `unknown_table_state` evidence gaps, the four-rule ordered first-path contract (`isError=false`, first-statement gap, derived-complete followers), and per-target denylist findings for multi-target DROP/RENAME via `config_path` |
 | `audit_impact_postgresql_tag_test.go` | Verifies PostgreSQL offline primary-key equality impact in MCP structured output |
 | `audit_dml_table_existence_test.go` | Verifies metadata-aware MySQL/TiDB INSERT/UPDATE/DELETE missing-target findings and stable MCP structured-result shape |
@@ -16,7 +17,7 @@ Thin MCP adapter for exposing DeltaScope audit and rule-discovery capabilities t
 | `connection.go` | Resolves `connection_ref` inputs, delegates direct connection validation/password lookup to `internal/interfaces/metadata`, and assembles MCP connection state while preserving separate database/catalog and schema values |
 | `connection_test.go` | Verifies MCP connection normalization and safety rules |
 | `output_schema.go` | Publishes explicit success output schemas for official MCP tools |
-| `rule_tools.go` | Builds structured payloads and compact `list_rules` text for MCP rule-discovery tools, including `query_access` unavailability on `get_capabilities`, database-aware connection inputs, and `note` / `unproven` on `get_capabilities` context_fields; the compact table drops trailing padding on the summary column so a growing catalog (T14's 30 partition rules) stays inside the MCP size budget |
+| `rule_tools.go` | Builds structured payloads and compact `list_rules` text for MCP rule-discovery tools, including `query_access` unavailability on `get_capabilities`, `preset` in `top_level_inputs`, database-aware connection inputs, and `note` / `unproven` on `get_capabilities` context_fields; the compact table drops trailing padding on the summary column so a growing catalog (T14's 30 partition rules) stays inside the MCP size budget |
 | `rule_tools_test.go` | Verifies compact `list_rules` rows, the text-only surface, `describe_rule`, default-disabled `dml.impact.*` catalog rows, and `get_capabilities` including Query Access unavailability |
 | `server.go` | Builds the MCP server and registers the official DeltaScope tools |
 | `server_test.go` | Verifies MCP bootstrap, registration, metadata-aware context, and parser-error partial-result preservation |

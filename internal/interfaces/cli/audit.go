@@ -18,6 +18,8 @@ import (
 	auditmeta "github.com/Fanduzi/DeltaScope/internal/application/auditmeta"
 	"github.com/Fanduzi/DeltaScope/internal/application/connresolve"
 	"github.com/Fanduzi/DeltaScope/internal/application/online"
+	apppolicy "github.com/Fanduzi/DeltaScope/internal/application/policy"
+	domainpolicy "github.com/Fanduzi/DeltaScope/internal/domain/policy"
 	"github.com/Fanduzi/DeltaScope/internal/domain/report"
 	"github.com/Fanduzi/DeltaScope/internal/domain/rule"
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
@@ -96,11 +98,24 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 				return err
 			}
 
-			// Shared target_version syntax preflight: a malformed value is an
-			// input error and must win over any connection lookup or open.
+			// Shared target_version and preset/policy preflights: malformed values
+			// and preset conflicts are input errors and must win over any connection
+			// lookup or open.
 			if err := spec.ValidateTargetVersion(options.TargetVersion); err != nil {
 				*exitCode = exitUser
 				return newUserError(err.Error())
+			}
+			if _, err := domainpolicy.ParsePreset(options.Preset); err != nil {
+				*exitCode = exitUser
+				return newUserError(err.Error())
+			}
+			if strings.TrimSpace(options.ConfigPath) != "" {
+				if _, err := apppolicy.LoadWithOptions(apppolicy.LoadOptions{
+					Path:   options.ConfigPath,
+					Preset: options.Preset,
+				}); err != nil {
+					return mapAuditError(exitCode, fmt.Errorf("load policy: %w", err))
+				}
 			}
 
 			connection, err := resolveConnectionOptions(cmd, options)
@@ -146,6 +161,7 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 				SQL:                sql,
 				Dialect:            dialect,
 				ConfigPath:         options.ConfigPath,
+				Preset:             options.Preset,
 				Schema:             schema,
 				MetadataProvider:   metadataProvider,
 				TargetVersion:      options.TargetVersion,
@@ -185,6 +201,7 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 	cmd.Flags().StringVar(&inlineSQL, "sql", "", "inline SQL text to audit")
 	cmd.Flags().StringVar(&filePath, "file", "", "path to a SQL file to audit")
 	cmd.Flags().StringVar(&options.Format, "format", options.Format, "output format: markdown, json, github-actions, github-summary, sarif, or gitlab-codequality")
+	cmd.Flags().StringVar(&options.Preset, "preset", "", "built-in policy preset: safety, standard, or strict")
 	cmd.Flags().BoolVar(&includeSkippedRules, "include-skipped-rules", false, "include full skipped-rule details in JSON output")
 	cmd.Flags().StringVar(&options.FailOn, "fail-on", options.FailOn, "Fail Threshold for process exit: blocker, warning, notice, or none; does not change Verdict")
 	cmd.Flags().StringVarP(&options.Host, "host", "H", "", "database host for metadata-aware audit")
@@ -624,7 +641,8 @@ func mapAuditError(exitCode *int, err error) error {
 		*exitCode = exitUser
 	case errors.Is(err, appaudit.ErrEmptySQL), errors.Is(err, appaudit.ErrUnknownDialect), errors.Is(err, appaudit.ErrUnsupportedStatement),
 		errors.Is(err, appaudit.ErrInvalidTargetVersion), errors.Is(err, appaudit.ErrTargetVersionMismatch),
-		errors.Is(err, appaudit.ErrDialectProductMismatch):
+		errors.Is(err, appaudit.ErrDialectProductMismatch),
+		errors.Is(err, appaudit.ErrInvalidPreset), errors.Is(err, appaudit.ErrPresetConflict):
 		*exitCode = exitUser
 	case errors.As(err, &fileNotFoundErr), errors.As(err, &configParseErr):
 		*exitCode = exitUser

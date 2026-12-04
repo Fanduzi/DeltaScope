@@ -56,6 +56,7 @@ deltascope audit --config ./deltascope.yaml --format json --file ./migrations/v2
 | 标志 | 类型 | 默认值 | 描述 |
 |------|------|--------|------|
 | `--format` | string | `markdown` | 输出格式：`markdown`（人类可读的本地报告）、`json`（稳定的机器可读契约）、`github-actions`（GitHub Actions 内联注解）、`github-summary`（写入 `$GITHUB_STEP_SUMMARY` 的 Markdown）、`sarif`（SARIF 2.1.0，用于 GitHub Code Scanning 和 SARIF 消费方）、或 `gitlab-codequality`（GitLab Code Quality 报告）。 |
+| `--preset` | string | （无） | 内置策略预设：`safety`、`standard` 或 `strict`。未指定时使用配置文件中的 `preset:`，两者都未设置时默认 `strict`（Default Policy）。与配置文件中的 `preset:` 冲突时以退出码 2 失败。 |
 | `--include-skipped-rules` | bool | false | 仅 JSON：在 `rule_summary.skipped_rules` 中加入完整的逐规则跳过列表；聚合后的 `rule_summary.skipped` 字段保持不变。其他格式不变。 |
 | `--fail-on` | string | `blocker` | 进程退出的 Fail Threshold：`blocker`、`warning`、`notice` 或 `none`。只控制退出码，不改变 Verdict。 |
 
@@ -1039,13 +1040,21 @@ JSON 输出示例（节略）：
 
 ### config init
 
-将完整的默认策略 YAML 打印到 stdout。重定向到文件以创建本地配置：
+将可用的策略 YAML 模板打印到 stdout。重定向到文件即可创建本地配置：
 
 ```bash
+# 使用内置预设生成精简起始配置（含 preset 与注释版 overrides 示例）
+deltascope config init --preset safety > deltascope.yaml
+
+# 生成旧版完整的默认策略模板（显式列出每条规则）
 deltascope config init > deltascope.yaml
 ```
 
-生成的文件包含所有规则，并显式设置了默认启用状态和所有参数值。空字符串参数会写成 `""`，以便该文件能通过 `config lint`。可通过编辑该文件来自定义策略。
+| 标志 | 类型 | 默认值 | 描述 |
+|------|------|--------|------|
+| `--preset` | string | （无） | 内置策略预设（`safety`、`standard` 或 `strict`），输出精简的 `preset:` + 注释版 `overrides:` 起始配置。 |
+
+省略 `--preset` 时，生成的文件包含所有规则的默认启用状态与全部参数值，空字符串参数写成 `""` 以便通过 `config lint`。指定 `--preset` 时，生成精简起始配置并可直接通过 `config lint --strict`。
 
 ### config lint
 
@@ -1054,10 +1063,12 @@ deltascope config init > deltascope.yaml
 | 标志 | 类型 | 默认值 | 描述 |
 |------|------|--------|------|
 | `--file` | string | （无） | 要校验的 YAML 配置文件路径。必填。 |
+| `--preset` | string | （无） | 内置策略预设（`safety`、`standard` 或 `strict`），当文件未设置 `preset:` 时作为替换警告基线；无效预设或与文件中的 `preset:` 冲突时以退出码 2 失败。 |
 | `--strict` | bool | `false` | 出现 lint 警告时以退出码 2 失败。 |
 
 ```bash
 deltascope config lint --file ./deltascope.yaml
+deltascope config lint --file ./deltascope.yaml --preset safety
 deltascope config lint --file ./deltascope.yaml --strict
 ```
 
@@ -1101,19 +1112,24 @@ unknown rule "ddl.table.comments.require"
 
 ### config show-default
 
-打印内置默认策略，与 `config init` 等效。
+打印内置默认策略或指定预设的完整解析规则 YAML。
 
 ```bash
 deltascope config show-default
+deltascope config show-default --preset safety
 ```
+
+| 标志 | 类型 | 默认值 | 描述 |
+|------|------|--------|------|
+| `--preset` | string | （无） | 要输出的内置策略预设：`safety`、`standard` 或 `strict`。 |
 
 ### config status
 
-查看某一条 shipped rule 在当前配置下的有效状态（effective status）。它回答的问题是：这条规则在 Default Policy（或你的配置）里是 ON 还是 OFF？是否 Loaded？如果触发，会使用哪个 `level`？
+查看某一条 shipped rule 在当前配置或预设下的有效状态（effective status）。它回答的问题是：这条规则在 Default Policy（或你的预设/配置）里是 ON 还是 OFF？是否 Loaded？如果触发，会使用哪个 `level`？
 内置 baseline 下的外键命名规则在 Default Policy 中保持 ON，但不会 Loaded；`config status` 以 `fk_forbid` 报告，而不是把它们当成缺失。
 
 ```bash
-deltascope config status <rule-id> [--format text|json]
+deltascope config status <rule-id> [--preset safety|standard|strict] [--format text|json]
 deltascope --config ./deltascope.yaml config status <rule-id>
 deltascope --config ./deltascope.yaml config status <rule-id> --format json
 ```
@@ -1121,8 +1137,9 @@ deltascope --config ./deltascope.yaml config status <rule-id> --format json
 | 标志 | 类型 | 默认值 | 描述 |
 |------|------|--------|------|
 | `--format` | string | `text` | 输出格式：`text` 或 `json`。 |
+| `--preset` | string | （无） | 内置策略预设：`safety`、`standard` 或 `strict`。与 `--config` 中的 `preset:` 冲突时以退出码 2 失败。 |
 
-配置文件通过全局 `--config` 标志选择，与 `audit` 使用的标志相同。当省略 `--config` 时，命令报告内置默认策略，并说明当前没有配置覆盖。
+配置文件通过全局 `--config` 标志选择，与 `audit` 使用的标志相同。省略 `--config` 时，若提供了 `--preset` 则报告该预设基线，若两者都未提供则报告内置默认策略（`strict`），并说明未加载配置文件。
 
 #### `config status` 与其它规则命令的区别
 
@@ -1340,6 +1357,7 @@ deltascope config status dml.where.require --format json
 - `<rule-id>` 不是 shipped rule（`rule "not.real.rule" not found`）。
 - `--format` 不是 `text` 或 `json`。
 - `--config` 指向缺失、不可读或无效的 YAML 文件。
+- `--preset` 无效或与 `--config` 文件中的 `preset:` 冲突。
 - 配置包含未知 rule、无效 level、未知参数或参数类型不匹配。`config status` 复用 `config lint` 的校验语义，因此绝不会静默接受格式错误的配置。
 
 #### 非目标

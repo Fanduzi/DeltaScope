@@ -8,17 +8,19 @@ import (
 )
 
 // deriveWarnings returns deterministic rule-level replacement warnings for the
-// mentioned rules in raw. Warnings are ordered by rule_id ascending, then by
-// field: enabled, level, params.<key> alphabetical. It reads policy.Default()
-// for the comparison baseline and never mutates raw or the default policy.
+// mentioned `rules:` entries in raw compared against the resolved preset
+// baseline (caller Request.Preset when the file omits `preset:`, file `preset:`,
+// or `strict`). `overrides:` uses safe field-level merge and emits zero
+// replacement warnings. Warnings are ordered by rule_id ascending, then by
+// field: enabled, level, params.<key> alphabetical. It never mutates raw or the
+// base policy.
 //
 // Unknown rules are skipped defensively; validateRaw already rejects them with
 // an error before this runs.
-func deriveWarnings(raw rawConfigFile) []Warning {
-	defaults := policy.Default()
+func deriveWarnings(raw rawConfigFile, base policy.Policy) []Warning {
 	var warnings []Warning
 	for _, ruleID := range mapStringKeys(raw.Rules) {
-		def, ok := shippedRulePolicy(defaults, ruleID)
+		def, ok := shippedRulePolicy(base, ruleID)
 		if !ok {
 			continue
 		}

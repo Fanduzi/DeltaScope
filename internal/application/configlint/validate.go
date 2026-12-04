@@ -11,28 +11,71 @@ import (
 )
 
 // validateRaw mirrors the semantic validation performed by the CLI `config lint`
-// command and by internal/application/configstatus: it rejects unknown rules,
-// invalid levels, unknown params, and param type mismatches so lint never
-// silently accepts a malformed config. Known rules come from the Rule Catalog,
-// which may include default-disabled shipped rules absent from Default Policy.
-// Rule IDs are visited in sorted order for deterministic error reporting. This
-// deliberately stays in sync with both existing validators; if those rules
-// diverge, update all three together.
-func validateRaw(raw rawConfigFile) error {
+// command and by internal/application/configstatus: it rejects invalid presets,
+// conflicting caller vs file presets, rule IDs duplicated across `rules` and
+// `overrides`, unknown rules, invalid levels, unknown params, and param type
+// mismatches so lint never silently accepts a malformed config. Known rules come
+// from the Rule Catalog, which may include default-disabled shipped rules absent
+// from Default Policy. Rule IDs are visited in sorted order for deterministic
+// error reporting.
+func validateRaw(raw rawConfigFile, requestedPreset policy.Preset) (policy.Preset, error) {
+	filePreset, err := policy.ParsePreset(raw.Preset)
+	if err != nil {
+		return "", err
+	}
+	if requestedPreset != "" && filePreset != "" && requestedPreset != filePreset {
+		return "", fmt.Errorf("%w: requested preset %q conflicts with config file preset %q", policy.ErrPresetConflict, requestedPreset, filePreset)
+	}
+	if err := checkRuleOverrideOverlap(raw.Rules, raw.Overrides); err != nil {
+		return "", err
+	}
+
 	defaults := policy.Default()
-	ruleIDs := make([]string, 0, len(raw.Rules))
-	for ruleID := range raw.Rules {
+	if err := validateRuleMap(defaults, raw.Rules, true); err != nil {
+		return "", err
+	}
+	if err := validateRuleMap(defaults, raw.Overrides, false); err != nil {
+		return "", err
+	}
+
+	effectivePreset := requestedPreset
+	if effectivePreset == "" {
+		effectivePreset = filePreset
+	}
+	return effectivePreset, nil
+}
+
+func checkRuleOverrideOverlap(rules, overrides map[string]rawRuleConfig) error {
+	if len(rules) == 0 || len(overrides) == 0 {
+		return nil
+	}
+	var overlap []string
+	for ruleID := range overrides {
+		if _, exists := rules[ruleID]; exists {
+			overlap = append(overlap, ruleID)
+		}
+	}
+	if len(overlap) == 0 {
+		return nil
+	}
+	sort.Strings(overlap)
+	return fmt.Errorf("rule %q cannot appear in both \"rules\" and \"overrides\"", overlap[0])
+}
+
+func validateRuleMap(defaults policy.Policy, entries map[string]rawRuleConfig, allowEmptyLevel bool) error {
+	ruleIDs := make([]string, 0, len(entries))
+	for ruleID := range entries {
 		ruleIDs = append(ruleIDs, ruleID)
 	}
 	sort.Strings(ruleIDs)
 
 	for _, ruleID := range ruleIDs {
-		rawRule := raw.Rules[ruleID]
+		rawRule := entries[ruleID]
 		defaultRule, ok := shippedRulePolicy(defaults, ruleID)
 		if !ok {
 			return fmt.Errorf("unknown rule %q", ruleID)
 		}
-		if rawRule.Level != nil && *rawRule.Level != "" {
+		if rawRule.Level != nil && (!allowEmptyLevel || *rawRule.Level != "") {
 			level := *rawRule.Level
 			if level != string(rule.LevelBlocker) && level != string(rule.LevelWarning) && level != string(rule.LevelNotice) {
 				return fmt.Errorf("invalid level %q for rule %q", level, ruleID)

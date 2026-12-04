@@ -65,7 +65,8 @@ func mapAuditToolError(err error) string {
 	switch {
 	case errors.Is(err, appaudit.ErrEmptySQL), errors.Is(err, appaudit.ErrUnknownDialect),
 		errors.Is(err, appaudit.ErrInvalidTargetVersion), errors.Is(err, appaudit.ErrTargetVersionMismatch),
-		errors.Is(err, appaudit.ErrDialectProductMismatch):
+		errors.Is(err, appaudit.ErrDialectProductMismatch),
+		errors.Is(err, appaudit.ErrInvalidPreset), errors.Is(err, appaudit.ErrPresetConflict):
 		return "bad_request"
 	case strings.Contains(err.Error(), "load policy:"),
 		strings.Contains(err.Error(), "read connections config:"),

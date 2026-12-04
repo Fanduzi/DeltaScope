@@ -8,12 +8,12 @@ optional YAML config file. This is the core data layer for the future
 
 | File | Responsibility |
 |------|---------------|
-| `status.go` | `Inspect` derives ON/OFF, Loaded, effective level, default vs current snapshots, config effect, and FK-forbid suppression for one rule via rulepresence |
-| `status_test.go` | Verifies default-only, override, replacement-danger, validation, cloning, JSON, default-disabled catalog-only rules, and FK-forbid suppression |
+| `status.go` | `Inspect` derives ON/OFF, Loaded, effective level, default vs current snapshots, config effect (distinguishing incremental `overrides:` from whole-rule `rules:` replacement), preset resolution, and FK-forbid suppression for one rule via rulepresence |
+| `status_test.go` | Verifies default-only, preset-only, incremental `overrides:`, replacement-danger, conflict/validation, cloning, JSON, default-disabled catalog-only rules, and FK-forbid suppression |
 
 ## Exports
 
-- `Request` — `{ RuleID, ConfigPath }`
+- `Request` — `{ RuleID, ConfigPath, Preset }`
 - `Result` — `{ RuleID, Status, Default, Current, ConfigEffect, Suppression, RuleDetailsCommand }`
 - `RuleStatus` — `{ Enabled, Level, State, Loaded }`
 - `RulePolicySnapshot` — `{ Enabled, Level, Params }`
@@ -26,8 +26,9 @@ optional YAML config file. This is the core data layer for the future
 - Reads the built-in default policy (`policy.Default`) and the rule catalog
   (`catalog.Lookup`). Catalog-only opt-in rules are inspectable as default-disabled
   even when Default Policy does not include them.
-- Loads the effective policy via the existing `viperconfig.LoadPolicy` when a config path
-  is supplied, and uses its output **verbatim** as the "current" snapshot.
+- Loads the effective policy via the shared `apppolicy.LoadWithOptions` (when no config path is
+  supplied) or `apppolicy.LoadBytesWithOptions` (reading the YAML config file once when a config
+  path is supplied), and uses its output **verbatim** as the "current" snapshot.
 - Compares default versus current `enabled`, `level`, and params, producing deterministic
   `ChangedFields` (`enabled`, `level`, then `params.<key>` alphabetically) and messages.
 - Validates the config with the same semantics as `deltascope config lint` (unknown rule,
@@ -45,24 +46,23 @@ optional YAML config file. This is the core data layer for the future
 - It does not parse SQL.
 - It does not connect to a database.
 - It does not add a `severity` field; the public priority field is `level`.
-- It does not modify `viperconfig.LoadPolicy` or audit behavior.
+- It does not modify shared policy loading or audit behavior.
 
-## Config semantics: rule-level replacement (audit-faithful)
+## Config semantics: incremental `overrides:` vs whole-rule `rules:`
 
-The "current" snapshot matches what the audit path actually applies. Mentioning a rule in
-YAML replaces its entire `RulePolicy`; fields the file omits become zero values
-(`enabled` -> `false`, `level` -> `""`, `params` -> empty). Therefore a partial override
-such as `level: warning` alone leaves the rule OFF, because `enabled` is omitted and
-replaced with `false`. `Inspect` surfaces this with explicit omitted-field warnings rather
-than hiding it. Whether `LoadPolicy` should adopt merge semantics is a separate decision
-and is intentionally out of scope here. See
-`docs/decisions/2026-06-14-v0.310.0-rule-config-status.md`.
+The "current" snapshot matches what the audit path actually applies. Entries under `overrides:`
+perform safe field-level merge onto the resolved preset baseline (preserving omitted fields), while
+mentioning a rule under legacy `rules:` replaces its entire `RulePolicy` so omitted fields become
+zero values (`enabled` -> `false`, `level` -> `""`, `params` -> empty). `Inspect` surfaces both
+distinctions faithfully rather than hiding whole-rule replacement hazards. See
+`docs/decisions/2026-06-14-v0.310.0-rule-config-status.md` and
+`docs/decisions/2026-12-05-dx-t2-policy-presets-and-overrides.md`.
 
 ## Dependencies
 
-- Upstream: (none yet; the CLI `config status` command in Task 3 will call `Inspect`)
-- Downstream: `internal/application/rulepresence`, `internal/domain/policy`, `internal/domain/rule`,
-  `internal/domain/rule/catalog`, `internal/infrastructure/config/viper`
+- Upstream: `internal/interfaces/cli`
+- Downstream: `internal/application/policy`, `internal/application/rulepresence`, `internal/domain/policy`, `internal/domain/rule`,
+  `internal/domain/rule/catalog`
 
 ## Update Rule
 

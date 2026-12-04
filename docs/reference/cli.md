@@ -61,6 +61,7 @@ These flags belong to `audit` only. Their canonical placement is after `audit`; 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--format` | string | `markdown` | Output format: `markdown` (human-readable local report), `json` (stable machine-readable contract), `github-actions` (inline GitHub Actions annotations), `github-summary` (Markdown for `$GITHUB_STEP_SUMMARY`), `sarif` (SARIF 2.1.0 for GitHub Code Scanning and SARIF consumers), or `gitlab-codequality` (GitLab Code Quality artifact). |
+| `--preset` | string | (none) | Built-in policy preset: `safety`, `standard`, or `strict`. Empty uses the config file's `preset:` if set, otherwise `strict` (Default Policy). Conflicting with a config file's `preset:` exits 2. |
 | `--include-skipped-rules` | bool | false | JSON only: add the complete per-rule skipped list as `rule_summary.skipped_rules`; the aggregate `rule_summary.skipped` field remains unchanged. Other formats are unchanged. |
 | `--fail-on` | string | `blocker` | Fail Threshold for process exit: `blocker`, `warning`, `notice`, or `none`. Controls exit code only; it does not change Verdict. |
 
@@ -1110,15 +1111,24 @@ Commands for managing the policy configuration file.
 
 ### config init
 
-Prints the complete default policy YAML to stdout. Redirect to a file to create a local config:
+Prints a usable policy YAML template to stdout. Redirect to a file to create a local config:
 
 ```bash
+# Compact starter config using a built-in preset and commented overrides examples
+deltascope config init --preset safety > deltascope.yaml
+
+# Legacy complete default policy template (every rule explicitly listed)
 deltascope config init > deltascope.yaml
 ```
 
-The generated file contains every rule with its default enabled state and all parameter values
-explicitly set. Empty string params are encoded as `""` so the file is valid YAML for
-`config lint`. Edit it to customize your policy.
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--preset` | string | (none) | Built-in policy preset (`safety`, `standard`, or `strict`) for a compact `preset:` + commented `overrides:` starter config. |
+
+Without `--preset`, the generated file contains every rule with its default enabled state and all
+parameter values explicitly set. Empty string params are encoded as `""` so the file is valid YAML
+for `config lint`. With `--preset`, the generated starter config uses `preset:` plus commented
+incremental `overrides:` examples and passes `config lint --strict`.
 
 ### config lint
 
@@ -1128,10 +1138,12 @@ warns about rule-level replacement hazards. Useful as a pre-commit check or in C
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--file` | string | (none) | Path to the YAML config file to lint. Required. |
+| `--preset` | string | (none) | Built-in policy preset (`safety`, `standard`, or `strict`) used as the baseline when the file omits `preset:`. Invalid presets or conflicts with a different `preset:` in `--file` exit 2. |
 | `--strict` | bool | `false` | Fail (exit 2) when lint warnings are present. |
 
 ```bash
 deltascope config lint --file ./deltascope.yaml
+deltascope config lint --file ./deltascope.yaml --preset safety
 deltascope config lint --file ./deltascope.yaml --strict
 ```
 
@@ -1184,21 +1196,26 @@ unknown rule "ddl.table.comments.require"
 
 ### config show-default
 
-Prints the built-in default policy. Equivalent to `config init`.
+Prints the full resolved rule policy YAML for the built-in default policy or a selected preset.
 
 ```bash
 deltascope config show-default
+deltascope config show-default --preset safety
 ```
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--preset` | string | (none) | Built-in policy preset to render: `safety`, `standard`, or `strict`. |
 
 ### config status
 
-Show the effective status of one shipped rule under the current config. It answers: is this rule
-ON or OFF in Default Policy (or your config), is it Loaded, and which `level` will it use if it fires?
+Show the effective status of one shipped rule under the current config or preset. It answers: is this rule
+ON or OFF in Default Policy (or your preset/config), is it Loaded, and which `level` will it use if it fires?
 FK naming rules under the shipped baseline stay ON in Default Policy and are not Loaded;
 `config status` names that as `fk_forbid` rather than treating the rules as missing.
 
 ```bash
-deltascope config status <rule-id> [--format text|json]
+deltascope config status <rule-id> [--preset safety|standard|strict] [--format text|json]
 deltascope --config ./deltascope.yaml config status <rule-id>
 deltascope --config ./deltascope.yaml config status <rule-id> --format json
 ```
@@ -1206,10 +1223,12 @@ deltascope --config ./deltascope.yaml config status <rule-id> --format json
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--format` | string | `text` | Output format: `text` or `json`. |
+| `--preset` | string | (none) | Built-in policy preset: `safety`, `standard`, or `strict`. Conflicts with a different `preset:` in `--config` exit 2. |
 
 The config file is selected with the global `--config` flag, the same flag `audit` uses. When
-`--config` is omitted, the command reports the built-in default policy and states that no config
-override is active.
+`--config` is omitted, the command reports the selected `--preset` baseline when `--preset` is
+provided, or the built-in default policy (`strict`) when neither `--config` nor `--preset` is set,
+and states that no config file is active.
 
 #### How `config status` differs from the other rule commands
 
@@ -1434,6 +1453,7 @@ The command exits with code 2 (bad user input) when:
 - `<rule-id>` is not a shipped rule (`rule "not.real.rule" not found`).
 - `--format` is not `text` or `json`.
 - `--config` points to a missing, unreadable, or invalid YAML file.
+- `--preset` is invalid or conflicts with the `preset:` value in `--config`.
 - The config contains an unknown rule, an invalid level, an unknown param, or a param type
   mismatch. `config status` reuses `config lint` semantics, so it never silently accepts a
   malformed config.

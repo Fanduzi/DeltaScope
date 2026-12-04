@@ -37,6 +37,11 @@ var (
 	// the mode token is a closed vocabulary, never a free-form string
 	// (T26-SERVER-DROP-EXECUTION-01).
 	ErrInvalidPrivilegeMode = appaudit.ErrInvalidPrivilegeMode
+	// ErrInvalidPreset rejects an unsupported policy preset name.
+	ErrInvalidPreset = appaudit.ErrInvalidPreset
+	// ErrPresetConflict rejects a requested preset that disagrees with the
+	// preset declared inside the YAML config file.
+	ErrPresetConflict = appaudit.ErrPresetConflict
 )
 
 // PrivilegeAuditMode selects the conditional privilege-evidence audit
@@ -152,9 +157,13 @@ type PlanEstimateProvider interface {
 
 // Request describes one public audit invocation.
 type Request struct {
-	SQL              string
-	Dialect          Dialect
-	ConfigPath       string
+	SQL        string
+	Dialect    Dialect
+	ConfigPath string
+	// Preset optionally selects a built-in policy preset (safety, standard, or
+	// strict). Empty uses the config file's preset when set, otherwise strict
+	// (Default Policy).
+	Preset           string
 	Schema           string
 	MetadataProvider MetadataProvider
 	// TargetVersion optionally pins the audited server version as strict
@@ -326,6 +335,7 @@ func Audit(ctx context.Context, request Request) (Result, error) {
 		SQL:        request.SQL,
 		Dialect:    toDomainDialect(request.Dialect),
 		ConfigPath: request.ConfigPath,
+		Preset:     request.Preset,
 		Schema:     request.Schema,
 	}
 	appRequest.DeploymentEvidence = request.DeploymentEvidence

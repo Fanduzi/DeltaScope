@@ -44,6 +44,7 @@ Stable public package surface for library consumers.
 | audit_generation_postgresql_tag_test.go | Pins public PG cycling warnings, retained PG18 parser errors and no expression/numeric-option payload leakage through new generation findings |
 | audit_routine_security_test.go | Pins default-on MySQL routine-security warning, retained `ErrUnsupportedStatement`/RETURN evidence and no account/comment/body sentinel leakage through newly emitted finding/explanation/metadata fields; authored SQL behavior is unchanged |
 | audit_test.go | Verifies the public audit API with defaults, overrides, multi-statement and wholly-unparsable diagnostics, PostgreSQL routing, metadata-aware request plumbing, JSON that omits CLI-only `fail_on_triggered`, per-target denylist coverage for multi-target DROP/RENAME including quoted and qualified identifiers plus request-schema resolution for unqualified rename destinations, and `ErrUnsupportedStatement` tolerance on parsed-but-unaudited aspects such as SERIAL's implicit UNIQUE |
+| audit_preset_test.go | Verifies `Request.Preset` (`safety`/`standard`/`strict`) and exported `ErrInvalidPreset`/`ErrPresetConflict` sentinels |
 | audit_dml_table_existence_test.go | Verifies the public MySQL/TiDB DML missing-target blocker, existing-table behavior, and offline non-claim |
 | audit_ddl_lifecycle_mysql_test.go | Verifies MySQL/TiDB lifecycle findings, normalized notice identifiers, ALTER TABLE index-notice reuse/action metadata, extracted-but-unaudited option aspects (including per-spec `identified` account auth), collapsed target lists returning `ErrUnsupportedStatement` with retained findings, and no-leak behavior (including procedure-body findings on the retained partial result) |
 | audit_unsupported_diagnostics_evidence_test.go | Verifies parser-error calls return a non-nil error together with review-floored partial results, preserved valid statements/findings, and located safe diagnostics |
@@ -78,7 +79,8 @@ Stable public package surface for library consumers.
 ## Exports
 
 - `Audit(ctx, request)`
-- `Request`
+- `Request` (includes optional `Preset` for built-in presets `safety`, `standard`, or `strict`)
+- `ErrInvalidPreset`, `ErrPresetConflict`
 - `MetadataProvider`
 - `MySQLResourceGroupFactsProvider` (optional T24/#103 premise-bundle loader: read-only variables, effective grants, bound-group occupancy, feature probe)
 - `DeploymentEvidence` (sourced, target-bound bundle for host-VCPU/priority-capability/feature premises no SQL channel observes; binds by Source+Product+Version, fills only unproven slots; `Target` is required (R9) — online requests bind only against the provider-observed `@@server_uuid`, a cleanly absent uuid refuses without erroring, and the declared `TargetIdentity` binds only for offline requests with no provider attached)

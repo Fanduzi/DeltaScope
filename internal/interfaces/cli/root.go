@@ -10,6 +10,7 @@ import (
 
 type cliOptions struct {
 	ConfigPath             string
+	Preset                 string
 	Dialect                string
 	Format                 string
 	FailOn                 string

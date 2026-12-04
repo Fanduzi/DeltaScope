@@ -3,6 +3,7 @@ package configlint
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -534,6 +535,229 @@ rules:
 	if len(res.Warnings) != 0 {
 		t.Fatalf("expected no replacement warnings for complete opt-in overrides, got %#v", res.Warnings)
 	}
+}
+
+func TestInspect_PresetAndOverridesLintCleanWithoutReplacementWarnings(t *testing.T) {
+	path := writeConfig(t, `
+preset: safety
+overrides:
+  dml.where.require:
+    level: warning
+  ddl.table.comment.require:
+    enabled: true
+  ddl.table.name.pattern.require:
+    enabled: true
+    params:
+      pattern: "^[a-z_]+$"
+  dml.impact.rows.max_count:
+    enabled: true
+`)
+	res, err := Inspect(t.Context(), Request{Path: path})
+	if err != nil {
+		t.Fatalf("expected preset + overrides config to lint clean, got %v", err)
+	}
+	if len(res.Warnings) != 0 {
+		t.Fatalf("expected zero replacement warnings for overrides, got %#v", res.Warnings)
+	}
+}
+
+func TestInspect_PresetBaselineDrivesRulesReplacementWarnings(t *testing.T) {
+	// Under preset: safety, ddl.table.comment.require is already disabled, so omitting
+	// enabled in `rules:` does not turn an enabled rule OFF (only level/params apply).
+	// Meanwhile dml.where.require is enabled in safety, so omitting enabled warns.
+	path := writeConfig(t, `
+preset: safety
+rules:
+  ddl.table.comment.require:
+    level: warning
+    params:
+      required: true
+  dml.where.require:
+    level: warning
+    params:
+      required: true
+`)
+	res, err := Inspect(t.Context(), Request{Path: path})
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if len(res.Warnings) != 1 {
+		t.Fatalf("expected 1 warning (dml.where.require/enabled), got %d: %+v", len(res.Warnings), res.Warnings)
+	}
+	assertWarning(t, res.Warnings[0], "dml.where.require", "enabled", "is OFF")
+}
+
+func TestInspect_RejectsPresetOverridesAndUnknownKeysErrors(t *testing.T) {
+	t.Run("unknown top-level key", func(t *testing.T) {
+		path := writeConfig(t, "presets: safety\n")
+		if _, err := Inspect(t.Context(), Request{Path: path}); err == nil {
+			t.Fatal("expected error for unknown top-level key")
+		}
+	})
+
+	t.Run("unknown key inside overrides block", func(t *testing.T) {
+		path := writeConfig(t, `
+overrides:
+  dml.where.require:
+    severity: warning
+`)
+		if _, err := Inspect(t.Context(), Request{Path: path}); err == nil {
+			t.Fatal("expected error for unknown key inside overrides")
+		}
+	})
+
+	t.Run("invalid preset name", func(t *testing.T) {
+		path := writeConfig(t, "preset: relaxed\n")
+		_, err := Inspect(t.Context(), Request{Path: path})
+		if !errors.Is(err, policy.ErrInvalidPreset) {
+			t.Fatalf("expected ErrInvalidPreset, got %v", err)
+		}
+	})
+
+	t.Run("duplicate rule across rules and overrides", func(t *testing.T) {
+		path := writeConfig(t, `
+rules:
+  dml.where.require:
+    enabled: true
+    level: blocker
+    params:
+      required: true
+overrides:
+  dml.where.require:
+    level: warning
+`)
+		_, err := Inspect(t.Context(), Request{Path: path})
+		if err == nil {
+			t.Fatal("expected error for rule in both rules and overrides")
+		}
+		want := `rule "dml.where.require" cannot appear in both "rules" and "overrides"`
+		if !strings.Contains(err.Error(), want) {
+			t.Fatalf("error %q missing %q", err.Error(), want)
+		}
+	})
+
+	t.Run("unknown rule inside overrides", func(t *testing.T) {
+		path := writeConfig(t, `
+overrides:
+  does.not.exist:
+    enabled: true
+`)
+		_, err := Inspect(t.Context(), Request{Path: path})
+		if err == nil || !strings.Contains(err.Error(), "unknown rule") {
+			t.Fatalf("expected unknown rule error, got %v", err)
+		}
+	})
+
+	t.Run("invalid level inside overrides", func(t *testing.T) {
+		for name, rawLevel := range map[string]string{
+			"misspelled": "warnng",
+			"fatal":      "fatal",
+			"empty":      `""`,
+		} {
+			t.Run(name, func(t *testing.T) {
+				path := writeConfig(t, "overrides:\n  dml.where.require:\n    level: "+rawLevel+"\n")
+				_, err := Inspect(t.Context(), Request{Path: path})
+				if err == nil || !strings.Contains(err.Error(), "invalid level") {
+					t.Fatalf("%s: expected invalid level error, got %v", name, err)
+				}
+			})
+		}
+	})
+
+	t.Run("typo rule ID inside overrides", func(t *testing.T) {
+		path := writeConfig(t, "overrides:\n  dml.wher.require:\n    level: warning\n")
+		_, err := Inspect(t.Context(), Request{Path: path})
+		if err == nil || !strings.Contains(err.Error(), "unknown rule") {
+			t.Fatalf("expected unknown rule error, got %v", err)
+		}
+	})
+
+	t.Run("request preset conflict and invalid preset", func(t *testing.T) {
+		safetyFile := writeConfig(t, "preset: safety\n")
+		if _, err := Inspect(t.Context(), Request{Path: safetyFile, Preset: "bogus"}); !errors.Is(err, policy.ErrInvalidPreset) {
+			t.Fatalf("expected ErrInvalidPreset, got %v", err)
+		}
+		if _, err := Inspect(t.Context(), Request{Path: safetyFile, Preset: "standard"}); !errors.Is(err, policy.ErrPresetConflict) {
+			t.Fatalf("expected ErrPresetConflict, got %v", err)
+		}
+		res, err := Inspect(t.Context(), Request{Path: safetyFile, Preset: "SAFETY"})
+		if err != nil {
+			t.Fatalf("expected matching request and file preset to succeed, got %v", err)
+		}
+		if len(res.Warnings) != 0 {
+			t.Fatalf("expected zero warnings, got %+v", res.Warnings)
+		}
+	})
+
+	t.Run("request preset drives replacement warnings when file omits preset", func(t *testing.T) {
+		path := writeConfig(t, `
+rules:
+  ddl.table.comment.require:
+    level: warning
+    params:
+      required: true
+  dml.where.require:
+    level: warning
+    params:
+      required: true
+`)
+		// Under strict (no preset), both rules are enabled by default so both warn on omitted enabled.
+		strictRes, err := Inspect(t.Context(), Request{Path: path})
+		if err != nil {
+			t.Fatalf("strict inspect: %v", err)
+		}
+		if len(strictRes.Warnings) != 2 {
+			t.Fatalf("expected 2 warnings under strict baseline, got %+v", strictRes.Warnings)
+		}
+
+		// Under caller Preset=safety, ddl.table.comment.require is already disabled,
+		// so only dml.where.require warns on omitted enabled.
+		safetyRes, err := Inspect(t.Context(), Request{Path: path, Preset: "safety"})
+		if err != nil {
+			t.Fatalf("safety inspect: %v", err)
+		}
+		if len(safetyRes.Warnings) != 1 {
+			t.Fatalf("expected 1 warning under safety baseline, got %+v", safetyRes.Warnings)
+		}
+		assertWarning(t, safetyRes.Warnings[0], "dml.where.require", "enabled", "is OFF")
+	})
+
+	t.Run("unknown param inside overrides", func(t *testing.T) {
+		path := writeConfig(t, `
+overrides:
+  dml.where.require:
+    params:
+      bogus: true
+`)
+		_, err := Inspect(t.Context(), Request{Path: path})
+		if err == nil || !strings.Contains(err.Error(), "unknown param") {
+			t.Fatalf("expected unknown param error, got %v", err)
+		}
+	})
+
+	t.Run("param type mismatch inside overrides", func(t *testing.T) {
+		path := writeConfig(t, `
+overrides:
+  ddl.table.name.max_length:
+    params:
+      limit: "wide"
+`)
+		_, err := Inspect(t.Context(), Request{Path: path})
+		if err == nil || !strings.Contains(err.Error(), "invalid type") {
+			t.Fatalf("expected invalid type error, got %v", err)
+		}
+	})
+
+	t.Run("comment-only config lints clean", func(t *testing.T) {
+		path := writeConfig(t, "# just a comment\n")
+		res, err := Inspect(t.Context(), Request{Path: path})
+		if err != nil {
+			t.Fatalf("expected comment-only config to lint clean, got %v", err)
+		}
+		if len(res.Warnings) != 0 {
+			t.Fatalf("expected no warnings, got %+v", res.Warnings)
+		}
+	})
 }
 
 func warningsEqual(a, b []Warning) bool {

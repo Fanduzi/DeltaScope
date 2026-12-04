@@ -9,6 +9,8 @@ import (
 
 	appaudit "github.com/Fanduzi/DeltaScope/internal/application/audit"
 	auditmeta "github.com/Fanduzi/DeltaScope/internal/application/auditmeta"
+	apppolicy "github.com/Fanduzi/DeltaScope/internal/application/policy"
+	domainpolicy "github.com/Fanduzi/DeltaScope/internal/domain/policy"
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
 	ifaceconn "github.com/Fanduzi/DeltaScope/internal/interfaces/metadata"
 	publicapi "github.com/Fanduzi/DeltaScope/pkg/deltascope"
@@ -37,11 +39,26 @@ var prepareMetadataAudit = auditmeta.Prepare
 
 func newAuditSQLTool(config Config) func(context.Context, *sdkmcp.CallToolRequest, AuditSQLParams) (*sdkmcp.CallToolResult, any, error) {
 	return func(ctx context.Context, _ *sdkmcp.CallToolRequest, input AuditSQLParams) (*sdkmcp.CallToolResult, any, error) {
-		// Shared target_version syntax preflight: a malformed value is an
-		// input error and must win over any connection lookup or open.
+		// Shared target_version and preset/policy preflights: malformed values
+		// and preset conflicts are input errors and must win over any connection
+		// lookup or open.
 		if err := spec.ValidateTargetVersion(input.TargetVersion); err != nil {
 			toolResult, toolErr := toolError(mapAuditToolError(err), err.Error())
 			return toolResult, nil, toolErr
+		}
+		if _, err := domainpolicy.ParsePreset(input.Preset); err != nil {
+			toolResult, toolErr := toolError(mapAuditToolError(err), err.Error())
+			return toolResult, nil, toolErr
+		}
+		if configPath := strings.TrimSpace(input.ConfigPath); configPath != "" {
+			if _, err := apppolicy.LoadWithOptions(apppolicy.LoadOptions{
+				Path:   configPath,
+				Preset: strings.TrimSpace(input.Preset),
+			}); err != nil {
+				wrapped := fmt.Errorf("load policy: %w", err)
+				toolResult, toolErr := toolError(mapAuditToolError(wrapped), wrapped.Error())
+				return toolResult, nil, toolErr
+			}
 		}
 		connection, err := ResolveAuditConnection(input, ResolveConnectionOptions{
 			ConnectionsPath: strings.TrimSpace(config.ConnectionsPath),
@@ -79,6 +96,7 @@ func auditSQLOffline(ctx context.Context, input AuditSQLParams) (*sdkmcp.CallToo
 		SQL:           input.SQL,
 		Dialect:       dialect,
 		ConfigPath:    strings.TrimSpace(input.ConfigPath),
+		Preset:        strings.TrimSpace(input.Preset),
 		TargetVersion: input.TargetVersion,
 	})
 	if err != nil {
@@ -162,6 +180,7 @@ func auditSQLWithMetadata(ctx context.Context, input AuditSQLParams, connection 
 		SQL:              input.SQL,
 		Dialect:          publicapi.Dialect(prepared.Dialect),
 		ConfigPath:       strings.TrimSpace(input.ConfigPath),
+		Preset:           strings.TrimSpace(input.Preset),
 		Schema:           prepared.Schema,
 		MetadataProvider: publicMetadataProvider{client: prepared.Client},
 		TargetVersion:    input.TargetVersion,

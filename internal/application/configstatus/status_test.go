@@ -3,6 +3,7 @@ package configstatus
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -551,6 +552,133 @@ func TestInspect_JSONHasNoSeverity(t *testing.T) {
 	}
 	if round.Status.Level != rule.LevelBlocker {
 		t.Fatalf("round-trip level = %q", round.Status.Level)
+	}
+}
+
+func TestInspect_PresetWithoutConfigFile(t *testing.T) {
+	res, err := Inspect(t.Context(), Request{
+		RuleID: "ddl.table.comment.require",
+		Preset: "safety",
+	})
+	if err != nil {
+		t.Fatalf("expected no error, got %v", err)
+	}
+	if res.Status.Enabled || res.Status.State != "off" || res.Status.Loaded {
+		t.Fatalf("expected OFF under safety preset, got %+v", res.Status)
+	}
+	if !res.Default.Enabled || res.Current.Enabled {
+		t.Fatalf("expected Default.Enabled=true and Current.Enabled=false, got default=%+v current=%+v", res.Default, res.Current)
+	}
+	if res.ConfigEffect.HasConfig || res.ConfigEffect.HasOverride {
+		t.Fatalf("expected has_config=false and has_override=false, got %+v", res.ConfigEffect)
+	}
+	if !hasMessage(res, `preset "safety"`) {
+		t.Fatalf("expected preset message, got %v", res.ConfigEffect.Messages)
+	}
+}
+
+func TestInspect_IncrementalOverridesPreserveOmittedFields(t *testing.T) {
+	path := writeConfig(t, `
+preset: safety
+overrides:
+  dml.where.require:
+    level: warning
+  ddl.table.comment.require:
+    enabled: true
+  dml.impact.rows.max_count:
+    enabled: true
+`)
+
+	t.Run("level-only override keeps rule ON and preserves params", func(t *testing.T) {
+		res, err := Inspect(t.Context(), Request{RuleID: "dml.where.require", ConfigPath: path})
+		if err != nil {
+			t.Fatalf("Inspect: %v", err)
+		}
+		if !res.Status.Enabled || res.Status.State != "on" || !res.Status.Loaded {
+			t.Fatalf("expected ON and Loaded, got %+v", res.Status)
+		}
+		if res.Status.Level != rule.LevelWarning {
+			t.Fatalf("expected warning level, got %q", res.Status.Level)
+		}
+		if res.Current.Params["required"] != true {
+			t.Fatalf("expected default param required=true preserved, got %#v", res.Current.Params)
+		}
+		if !res.ConfigEffect.HasConfig || !res.ConfigEffect.HasOverride {
+			t.Fatalf("expected HasConfig and HasOverride true, got %+v", res.ConfigEffect)
+		}
+		if len(res.ConfigEffect.ChangedFields) != 1 || res.ConfigEffect.ChangedFields[0] != "level" {
+			t.Fatalf("expected changed_fields=[level], got %v", res.ConfigEffect.ChangedFields)
+		}
+		if !hasMessage(res, "overrides specified fields") || !hasMessage(res, `preset "safety"`) {
+			t.Fatalf("expected incremental-override framing, got %v", res.ConfigEffect.Messages)
+		}
+		if hasMessage(res, "replaces the default rule policy") {
+			t.Fatalf("override message must stay distinct from whole-rule replacement: %v", res.ConfigEffect.Messages)
+		}
+	})
+
+	t.Run("enabling preset-disabled rule reports enabled change against preset baseline", func(t *testing.T) {
+		res, err := Inspect(t.Context(), Request{RuleID: "ddl.table.comment.require", ConfigPath: path})
+		if err != nil {
+			t.Fatalf("Inspect: %v", err)
+		}
+		if !res.Status.Enabled || res.Status.State != "on" {
+			t.Fatalf("expected ON, got %+v", res.Status)
+		}
+		if len(res.ConfigEffect.ChangedFields) != 1 || res.ConfigEffect.ChangedFields[0] != "enabled" {
+			t.Fatalf("expected changed_fields=[enabled], got %v", res.ConfigEffect.ChangedFields)
+		}
+	})
+
+	t.Run("enabling catalog-only rule inherits catalog level and params", func(t *testing.T) {
+		res, err := Inspect(t.Context(), Request{RuleID: "dml.impact.rows.max_count", ConfigPath: path})
+		if err != nil {
+			t.Fatalf("Inspect: %v", err)
+		}
+		if !res.Status.Enabled || res.Status.Level != rule.LevelWarning || res.Current.Params["value"] != 1000 {
+			t.Fatalf("unexpected catalog-only rule status: status=%+v current=%+v", res.Status, res.Current)
+		}
+		if len(res.ConfigEffect.ChangedFields) != 1 || res.ConfigEffect.ChangedFields[0] != "enabled" {
+			t.Fatalf("expected changed_fields=[enabled], got %v", res.ConfigEffect.ChangedFields)
+		}
+	})
+}
+
+func TestInspect_PresetErrorsAndConflict(t *testing.T) {
+	if _, err := Inspect(t.Context(), Request{RuleID: "dml.where.require", Preset: "bogus"}); !errors.Is(err, policy.ErrInvalidPreset) {
+		t.Fatalf("expected ErrInvalidPreset, got %v", err)
+	}
+
+	path := writeConfig(t, "preset: safety\n")
+	if _, err := Inspect(t.Context(), Request{RuleID: "dml.where.require", ConfigPath: path, Preset: "standard"}); !errors.Is(err, policy.ErrPresetConflict) {
+		t.Fatalf("expected ErrPresetConflict, got %v", err)
+	}
+
+	invalidOverrides := map[string]struct {
+		body    string
+		wantSub string
+	}{
+		"misspelled level in overrides": {
+			body:    "overrides:\n  dml.where.require:\n    level: warnng\n",
+			wantSub: "invalid level",
+		},
+		"empty level in overrides": {
+			body:    "overrides:\n  dml.where.require:\n    level: \"\"\n",
+			wantSub: "invalid level",
+		},
+		"unknown rule ID in overrides": {
+			body:    "overrides:\n  dml.wher.require:\n    level: warning\n",
+			wantSub: "unknown rule",
+		},
+	}
+	for name, tc := range invalidOverrides {
+		t.Run(name, func(t *testing.T) {
+			cfgPath := writeConfig(t, tc.body)
+			_, err := Inspect(t.Context(), Request{RuleID: "dml.where.require", ConfigPath: cfgPath})
+			if err == nil || !strings.Contains(err.Error(), tc.wantSub) {
+				t.Fatalf("%s: expected error containing %q, got %v", name, tc.wantSub, err)
+			}
+		})
 	}
 }
 

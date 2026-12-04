@@ -10,14 +10,14 @@ flag land in a later task.
 | File | Responsibility |
 |------|---------------|
 | `lint.go` | `Inspect` entry point plus the `Request`/`Result`/`Warning` contract |
-| `raw.go` | Raw YAML types and `parseRaw`, which distinguish omitted fields from zero values |
-| `validate.go` | Semantic validation mirroring the CLI `config lint` and `configstatus` validators |
-| `warn.go` | `deriveWarnings` emits the four v0.320.0 replacement-hazard cases in canonical order |
-| `lint_test.go` | Verifies the four warning cases, error precedence, ordering, determinism, no-`severity`, and no-mutation |
+| `raw.go` | Raw YAML types (`preset`, `rules`, `overrides`) and strict `KnownFields(true)` `parseRaw`, distinguishing omitted fields from zero values |
+| `validate.go` | Semantic validation rejecting invalid presets, conflicting caller vs file presets (`ErrPresetConflict`), `rules`/`overrides` overlap, unknown rules, invalid/empty override levels, unknown params, and param type mismatches |
+| `warn.go` | `deriveWarnings` emits the four replacement-hazard cases for `rules:` against the resolved preset baseline (caller `Request.Preset`, file `preset:`, or `strict`; zero warnings for incremental `overrides:`) |
+| `lint_test.go` | Verifies warning cases, preset baselines (`Request.Preset` and file `preset:`), conflict rejection, incremental `overrides:`, strict unknown-key/overlap validation, ordering, determinism, no-`severity`, and no-mutation |
 
 ## Exports
 
-- `Request` — `{ Path }`
+- `Request` — `{ Path, Preset }`
 - `Result` — `{ Warnings []Warning }`
 - `Warning` — `{ RuleID, Field, Message }`
 - `Inspect(ctx, Request) (Result, error)`
@@ -64,7 +64,7 @@ deferred cleanup, tracked in
 
 ## Dependencies
 
-- Upstream: (none yet; the CLI `config lint` command will call `Inspect` in a later task)
+- Upstream: `internal/interfaces/cli`
 - Downstream: `internal/domain/policy`, `internal/domain/rule`, `internal/domain/rule/catalog`
 
 ## Update Rule

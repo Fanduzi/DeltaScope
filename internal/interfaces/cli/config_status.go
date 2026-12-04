@@ -13,13 +13,15 @@ import (
 
 func newConfigStatusCmd(options *cliOptions, exitCode *int) *cobra.Command {
 	var format string
+	var preset string
 
 	cmd := &cobra.Command{
 		Use:   "status <rule-id>",
 		Short: "Show the effective status of one rule under the current config",
 		Long: "Show whether one shipped rule is ON or OFF, its effective level, and how your config\n" +
-			"changes it. The global --config flag selects the policy file; without --config the built-in\n" +
-			"default policy applies. Does not execute audits, parse SQL, or call the audit service.",
+			"or preset changes it. The global --config flag selects the policy file and --preset selects\n" +
+			"a built-in preset (safety, standard, or strict); without either the built-in default policy\n" +
+			"applies. Does not execute audits, parse SQL, or call the audit service.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if format != "text" && format != "json" {
@@ -30,6 +32,7 @@ func newConfigStatusCmd(options *cliOptions, exitCode *int) *cobra.Command {
 			result, err := configstatus.Inspect(cmd.Context(), configstatus.Request{
 				RuleID:     args[0],
 				ConfigPath: options.ConfigPath,
+				Preset:     preset,
 			})
 			if err != nil {
 				*exitCode = exitUser
@@ -57,6 +60,7 @@ func newConfigStatusCmd(options *cliOptions, exitCode *int) *cobra.Command {
 	}
 
 	cmd.Flags().StringVar(&format, "format", "text", "output format: text or json")
+	cmd.Flags().StringVar(&preset, "preset", "", "built-in policy preset: safety, standard, or strict")
 
 	return cmd
 }

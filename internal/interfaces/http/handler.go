@@ -33,6 +33,7 @@ type auditRequest struct {
 	SQL           string             `json:"sql"`
 	Dialect       deltascope.Dialect `json:"dialect,omitempty"`
 	Schema        string             `json:"schema,omitempty"`
+	Preset        string             `json:"preset,omitempty"`
 	ConnectionID  string             `json:"connection_id,omitempty"`
 	TargetVersion string             `json:"target_version,omitempty"`
 }
@@ -641,10 +642,13 @@ func mapAuditError(err error) (status int, code string) {
 	switch {
 	case errors.Is(err, appaudit.ErrEmptySQL), errors.Is(err, appaudit.ErrUnknownDialect),
 		errors.Is(err, appaudit.ErrInvalidTargetVersion), errors.Is(err, appaudit.ErrTargetVersionMismatch),
-		errors.Is(err, appaudit.ErrDialectProductMismatch):
+		errors.Is(err, appaudit.ErrDialectProductMismatch),
+		errors.Is(err, appaudit.ErrPresetConflict):
 		return http.StatusBadRequest, "bad_request"
 	case strings.Contains(err.Error(), "load policy:"):
 		return http.StatusInternalServerError, "config_invalid"
+	case errors.Is(err, appaudit.ErrInvalidPreset):
+		return http.StatusBadRequest, "bad_request"
 	}
 
 	code, _, status = online.MapOnlineError(err)
@@ -668,8 +672,12 @@ func mapAuditErrorMessage(err error) string {
 		return "target_version does not match the observed server version"
 	case errors.Is(err, appaudit.ErrDialectProductMismatch):
 		return "dialect does not match the observed server product"
+	case errors.Is(err, appaudit.ErrPresetConflict):
+		return "requested preset conflicts with server policy configuration"
 	case strings.Contains(err.Error(), "load policy:"):
 		return "invalid policy configuration"
+	case errors.Is(err, appaudit.ErrInvalidPreset):
+		return "unsupported preset: use safety, standard, or strict"
 	}
 
 	_, message, status := online.MapOnlineError(err)

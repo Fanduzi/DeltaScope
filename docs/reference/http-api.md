@@ -148,7 +148,7 @@ curl http://127.0.0.1:8083/v1/capabilities
   ],
   "audit_modes": ["offline", "metadata-aware"],
   "dialects": ["mysql", "tidb", "postgresql"],
-  "top_level_inputs": ["sql", "dialect", "schema", "connection_id"],
+  "top_level_inputs": ["sql", "dialect", "schema", "preset", "connection_id"],
   "input_rules": [
     "connection_id references a named connection in the server runtime config",
     "top-level schema overrides the named connection schema when both are set",
@@ -249,6 +249,7 @@ Audits one or more SQL statements. The request body must be a single JSON object
 | `sql` | string | Yes | One or more SQL statements to audit |
 | `dialect` | string | No | `mysql`, `tidb`, or `postgresql`. Defaults to `mysql` when omitted. PostgreSQL requires a PG-capable server binary. |
 | `schema` | string | No | Optional schema name used by offline and metadata-aware audits. When both top-level `schema` and the named connection's `schema` are supplied, the top-level value takes precedence. |
+| `preset` | string | No | Optional built-in policy preset: `safety`, `standard`, or `strict`. Invalid preset values or conflicts with the server config file's `preset:` return `400 bad_request`. |
 | `connection_id` | string | No | References a named connection defined in the server's runtime config. The named connection provides host, port, user, schema, dialect, and credential configuration. HTTP requests cannot submit credentials directly. |
 
 > **Note:** The server uses `DisallowUnknownFields`. Sending extra fields that are not listed above returns a `400 invalid_json` error. The removed `connection` object and MCP's `connection_ref` are named exceptions: they return `400 invalid_request`. HTTP uses `connection_id` and does not accept `connection_ref` as an alias.
@@ -406,7 +407,7 @@ When no rule fires, `verdict` is `pass`. Empty `findings` and `global_findings` 
 |-------------|------------|---------|
 | 400 | `invalid_json` | Request body is not valid JSON, contains unknown fields (other than the named `connection` / `connection_ref` exceptions), contains more than one JSON object, or exceeds the 1 MiB request-body limit |
 | 400 | `invalid_request` | Request includes the removed `connection` object, or MCP's `connection_ref`. HTTP uses `connection_id` and does not accept `connection_ref` as an alias |
-| 400 | `bad_request` | `sql` field is empty, or `dialect` value is unrecognized |
+| 400 | `bad_request` | `sql` field is empty, `dialect` value is unrecognized, or request `preset` is invalid or conflicts with the server config file's `preset:` |
 | 400 | `connection_invalid` | `connection_id` references a named connection that does not exist in the server's runtime config, or the named connection is malformed, or schema-hint-required / ambiguous schema inference was triggered during metadata-aware execution |
 | 502 | `connection_failed` | DeltaScope could not open the metadata connection, detect dialect, or resolve schema information from the live database |
 | 401 | `auth_required` | Request is missing `X-API-Key` when auth is enabled and the path is protected |

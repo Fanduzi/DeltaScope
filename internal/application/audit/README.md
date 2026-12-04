@@ -292,7 +292,8 @@ their existing bounded table.
 - `Extract(parsed ParsedSQL)`
 - `EvaluateStatements(registry, statements)`
 - `AuditSQL(ctx, request)`
-- `Request`
+- `Request` (includes optional `Preset` forwarded to `application/policy.LoadWithOptions`)
+- `ErrInvalidPreset`, `ErrPresetConflict`
 - `MetadataRequest`
 - `MetadataProvider`
 - `IndexOwnerResolver`

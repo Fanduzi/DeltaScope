@@ -38,6 +38,10 @@ var (
 	// the mode token is a closed vocabulary, never a free-form string
 	// (T26-SERVER-DROP-EXECUTION-01).
 	ErrInvalidPrivilegeMode = errors.New("audit privilege_audit_mode must be observed_account_new_session")
+	// ErrInvalidPreset indicates an unsupported built-in policy preset name.
+	ErrInvalidPreset = domainpolicy.ErrInvalidPreset
+	// ErrPresetConflict indicates a requested preset conflicts with the config file preset.
+	ErrPresetConflict = domainpolicy.ErrPresetConflict
 )
 
 // Request describes one application-level audit invocation.
@@ -45,6 +49,7 @@ type Request struct {
 	SQL              string
 	Dialect          spec.Dialect
 	ConfigPath       string
+	Preset           string
 	Schema           string
 	MetadataProvider MetadataProvider
 	Metadata         *MetadataRequest
@@ -126,7 +131,10 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 		return report.Result{}, err
 	}
 
-	policyCfg, err := apppolicy.Load(request.ConfigPath)
+	policyCfg, err := apppolicy.LoadWithOptions(apppolicy.LoadOptions{
+		Path:   request.ConfigPath,
+		Preset: request.Preset,
+	})
 	if err != nil {
 		return report.Result{}, fmt.Errorf("load policy: %w", err)
 	}

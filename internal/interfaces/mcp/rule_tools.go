@@ -182,6 +182,7 @@ func capabilitiesPayload(connectionsPath string) capabilitiesResponse {
 			"sql",
 			"dialect",
 			"config_path",
+			"preset",
 			"connection_ref",
 			"connection",
 		},

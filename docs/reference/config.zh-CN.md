@@ -6,16 +6,45 @@ DeltaScope 使用 YAML 策略文件（policy file）来调整规则的启用状�
 
 ## 配置文件格式
 
-每条规则在 YAML 文件中的结构如下：
+DeltaScope 支持两种在 YAML 中调整规则的方式：
+
+1. **推荐：`preset:` + 增量 `overrides:`**：选择内置预设（`safety`、`standard` 或 `strict`），只覆盖要改动的字段；省略的字段保留基线默认值。
+2. **兼容旧格式：整条替换 `rules:`**：替换被写出的整条规则策略（见 [Rule-Level Replacement Semantics](#rule-level-replacement-semantics)）。
 
 ```yaml
-rules:
+preset: safety           # 可选：safety | standard | strict（默认 strict）
+
+overrides:               # 可选：按字段增量合并到所选预设
+  <rule-id>:
+    enabled: true        # 可选 bool：省略时保留预设默认值
+    level: warning       # 可选 string：blocker | warning | notice
+    params:              # 可选 map：按单个参数键合并到默认参数
+      <key>: <value>
+
+rules:                   # 可选：旧版整条规则替换
   <rule-id>:
     enabled: true        # bool：是否启用该规则
     level: blocker       # string：blocker | warning | notice
     params:              # map：各规则专属参数（可选）
       <key>: <value>
 ```
+
+未知顶层字段、规则/覆盖块内的未知字段、无效的预设名称，以及同时出现在 `rules:` 和 `overrides:` 中的同一条 rule ID 都会被拒绝。
+
+### 内置策略预设（Presets）
+
+| 预设 | 适用场景 | 规则范围 |
+|------|----------|----------|
+| `safety` | 低噪声生产安全门禁 | 保留高信号的数据丢失（`dml.where.require`、`dml.replace.forbid`、破坏性 DDL）、锁/重写、SECURITY DEFINER、对象存在性、有效性、兼容性、保留字、重复/冗余索引，以及会产出 blocker 或 Audit Evidence Gaps 的 MySQL SERVER / CHECK / `keys_toggle` `.notice` 检查；关闭风格、命名、数量上限（包括 `ddl.index.columns.max_count` 与 `ddl.alter.add_index.columns.max_count`）、非破坏性 DML 风格限制以及纯 `*.notice` 生命周期提示。 |
+| `standard` | 均衡的团队基线 | 基于 `strict`，关闭注释与审计列要求、显式 MySQL 表默认项、偏主观的主键/列类型与默认值风格检查、结构化命名（`prefix`/`suffix`/`contains`/`pattern`，保留 `*.keyword.forbid` 与 `*.name.max_length`）以及常见 DDL 一刀切禁用项（`foreign_key`、`partition`、`create_like`、`create_as`、`view.create/drop`、`alter.change_column/modify_column/rename_index`）。 |
+| `strict` | 完整内置默认策略 | 与 `policy.Default()` 完全一致（未指定 `--preset` 和 `preset:` 时的默认行为）。 |
+
+当调用方预设（CLI `--preset`、HTTP `preset`、MCP `preset` 或 SDK `Request.Preset`）与 YAML 文件中的 `preset:` 同时出现时：
+- 两者一致时生效。
+- 两者不一致时返回预设冲突错误。
+- 只设置其中之一时使用该预设。
+
+对于默认关闭的 catalog 独占可选规则（例如 `dml.impact.rows.max_count`），写在 `overrides:` 下时会先继承目录默认的 `level` 和 `params`，再应用显式指定的字段。
 
 ### 级别（Level）含义
 
@@ -39,18 +68,23 @@ rules:
 ## 配置命令（Config Commands）
 
 ```bash
-# 生成默认配置文件
+# 使用内置预设生成精简起始配置
+deltascope config init --preset safety > deltascope.yaml
+
+# 生成完整的旧版默认配置模板
 deltascope config init > deltascope.yaml
 
-# 校验配置文件语法与 rule ID
+# 校验配置文件语法、预设、增量覆盖与 rule ID
 deltascope config lint --file ./deltascope.yaml
+deltascope config lint --file ./deltascope.yaml --preset safety
 
-# 查看某条规则在当前配置下的有效状态
-deltascope config status dml.where.require
+# 查看某条规则在指定预设或配置下的有效状态
+deltascope config status dml.where.require --preset safety
 deltascope --config ./deltascope.yaml config status dml.where.require --format json
 
-# 查看内置默认配置
+# 查看内置默认配置或指定预设的完整解析结果
 deltascope config show-default
+deltascope config show-default --preset safety
 ```
 
 `config init` 和 `config show-default` 会把空字符串参数写成 `""`。单独的 `suffix:` 在 YAML 里是 null，无法通过 `config lint`。
@@ -60,7 +94,7 @@ deltascope config show-default
 Config OK
 ```
 
-当 mention 的规则省略了字段时，`config lint` 也会给出警告，因为规则级替换会把省略的 `enabled` 变成 `false`（见 [Rule-Level Replacement Semantics](#rule-level-replacement-semantics)）。默认情况下警告仅供参考（退出码 0）；加 `--strict` 则以退出码 2 失败。对于下文那种部分覆盖（`level: warning`，省略了 `enabled` 和 `params`），`config lint` 会按省略的字段各打印一条警告，每条都把后续动作交给 `config status`：
+当 `rules:` 下 mention 的规则省略了字段时，`config lint` 也会给出警告，因为规则级替换会把省略的 `enabled` 变成 `false`（见 [Rule-Level Replacement Semantics](#rule-level-replacement-semantics)）。写在 `overrides:` 下的规则采用按字段增量合并，不会触发替换风险警告；`rules:` 的替换警告按解析出的预设基线（文件未设 `preset:` 时取 `--preset`，否则取文件 `preset:`，都未设则取 `strict`）计算。默认情况下警告仅供参考（退出码 0）；加 `--strict` 则以退出码 2 失败。对于下文那种部分覆盖（`level: warning`，省略了 `enabled` 和 `params`），`config lint` 会按省略的字段各打印一条警告，每条都把后续动作交给 `config status`：
 
 ```text
 Config OK with warnings
@@ -117,7 +151,10 @@ deltascope --config ./deltascope.yaml config status dml.where.require --format j
 
 ## Rule-Level Replacement Semantics
 
-规则级替换语义（rule-level replacement semantics）：当你在 YAML 中 **mention** 一条规则时，加载器会替换该规则的整条 policy——它**不会**把你写下的字段局部合并（partial merge）到默认值上。被省略的字段会变成其零值：
+DeltaScope 提供两种语义不同的配置区段：
+
+- **`overrides:`（推荐）**：按字段增量合并到所选预设基线（或 opt-in 规则的目录默认值），只改写显式列出的 `enabled`、`level` 或单个 `params` 键，省略的字段保持不变。
+- **`rules:`（旧版兼容）**：规则级替换语义（rule-level replacement semantics）——当你在 `rules:` 下 **mention** 一条规则时，加载器会替换该规则的整条 policy，**不会**把你写下的字段局部合并（partial merge）到默认值上。被省略的字段会变成其零值：
 
 | 字段 | 省略后的有效取值 |
 |---|---|
@@ -171,7 +208,7 @@ deltascope rules explain dml.where.require                            # 复制�
 deltascope config status dml.where.require --config deltascope.yaml   # 确认最终有效状态
 ```
 
-加载器是否应改为采用局部合并语义（partial merge）是一个更大、独立的决策，不在本版本范围内。在此之前，请把被 mention 的规则视为一次完整替换（rule-level replacement，不是局部合并）。
+新建配置建议优先使用 `overrides:`，这样只需改动 `level` 或单个参数而不必重复抄写未改字段；仅在明确需要整条替换时再使用 `rules:`。
 
 ---
 
@@ -607,7 +644,7 @@ rules:
 
 禁止在 `CREATE TABLE` 中定义外键（FOREIGN KEY）。
 
-该规则启用时，Default Policy 仍把三条 `ddl.constraint.foreign_key.name.*` 列为 enabled，但它们不会 Loaded。`config status` 以 `fk_forbid` 命名这次抑制。禁用这条 forbid 规则后才会 Loaded 命名检查。
+该规则启用时，Default Policy 仍把三条 `ddl.constraint.foreign_key.name.*` 列为 enabled，但它们不会 Loaded。`config status` 以 `fk_forbid` 命名这次抑制。在启用了这些外键命名规则的前提下（例如使用 `strict` / Default Policy，或在 `standard`/`safety` 下通过 `overrides:` 重新启用），禁用这条 forbid 规则后才会 Loaded 命名检查。
 
 - **默认**：已启用，级别 `blocker`
 

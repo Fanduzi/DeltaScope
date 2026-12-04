@@ -6,11 +6,17 @@ Application wrapper for loading effective audit policy.
 
 | File | Responsibility |
 |------|---------------|
-| load.go | Delegates policy loading to infrastructure-backed config adapters |
+| load.go | Delegates policy loading (with optional preset and config file) to infrastructure-backed config adapters and re-exports preset error sentinels |
+| load_test.go | Verifies default, YAML, preset, and preset-conflict loading |
 
 ## Exports
 
+- `LoadOptions`
 - `Load(path string)`
+- `LoadWithOptions(opts LoadOptions)`
+- `LoadBytesWithOptions(content []byte, preset string)`
+- `ErrInvalidPreset`
+- `ErrPresetConflict`
 
 ## Dependencies
 - Upstream: future CLI and application audit use cases

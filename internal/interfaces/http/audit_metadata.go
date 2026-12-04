@@ -11,6 +11,7 @@ import (
 	auditmeta "github.com/Fanduzi/DeltaScope/internal/application/auditmeta"
 	"github.com/Fanduzi/DeltaScope/internal/application/online"
 	apppolicy "github.com/Fanduzi/DeltaScope/internal/application/policy"
+	domainpolicy "github.com/Fanduzi/DeltaScope/internal/domain/policy"
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
 	"github.com/Fanduzi/DeltaScope/internal/infrastructure/runtimeconfig"
 	ifaceconn "github.com/Fanduzi/DeltaScope/internal/interfaces/metadata"
@@ -45,9 +46,12 @@ func executeAuditRequest(
 	registry *runtimeconfig.Registry,
 	principalID string,
 ) (auditResponse, error) {
-	// Shared target_version syntax preflight: a malformed value is a bad
-	// request and must win over any connection lookup or open.
+	// Shared target_version and preset syntax preflights: malformed values are
+	// bad requests and must win over any connection lookup or open.
 	if err := spec.ValidateTargetVersion(request.TargetVersion); err != nil {
+		return auditResponse{}, err
+	}
+	if _, err := domainpolicy.ParsePreset(request.Preset); err != nil {
 		return auditResponse{}, err
 	}
 	if request.ConnectionID == "" {
@@ -78,6 +82,7 @@ func executeOfflineAudit(
 		SQL:           request.SQL,
 		Dialect:       dialect,
 		ConfigPath:    configPath,
+		Preset:        request.Preset,
 		Schema:        schema,
 		TargetVersion: request.TargetVersion,
 	})
@@ -115,7 +120,7 @@ func executeRegistryAwareAudit(
 		return auditResponse{}, mapRegistryAuthorizeError(err)
 	}
 
-	configSnapshotPath, cleanupConfigSnapshot, err := snapshotHTTPPolicy(configPath)
+	configSnapshotPath, cleanupConfigSnapshot, err := snapshotHTTPPolicy(configPath, request.Preset)
 	if err != nil {
 		return auditResponse{}, err
 	}
@@ -161,6 +166,7 @@ func executeRegistryAwareAudit(
 		SQL:              request.SQL,
 		Dialect:          deltascope.Dialect(prepared.Dialect),
 		ConfigPath:       configSnapshotPath,
+		Preset:           request.Preset,
 		Schema:           prepared.Schema,
 		MetadataProvider: publicMetadataProvider{client: prepared.Client},
 		TargetVersion:    request.TargetVersion,
@@ -198,7 +204,7 @@ func mapRegistryAuthorizeError(err error) error {
 	return err
 }
 
-func snapshotHTTPPolicy(configPath string) (string, func(), error) {
+func snapshotHTTPPolicy(configPath string, preset string) (string, func(), error) {
 	if strings.TrimSpace(configPath) == "" {
 		return "", func() {}, nil
 	}
@@ -227,7 +233,12 @@ func snapshotHTTPPolicy(configPath string) (string, func(), error) {
 		return "", func() {}, fmt.Errorf("load policy: %w", err)
 	}
 
-	if _, err := loadHTTPPolicy(tempPath); err != nil {
+	if strings.TrimSpace(preset) != "" {
+		if _, err := apppolicy.LoadWithOptions(apppolicy.LoadOptions{Path: tempPath, Preset: preset}); err != nil {
+			cleanup()
+			return "", func() {}, fmt.Errorf("load policy: %w", err)
+		}
+	} else if _, err := loadHTTPPolicy(tempPath); err != nil {
 		cleanup()
 		return "", func() {}, fmt.Errorf("load policy: %w", err)
 	}

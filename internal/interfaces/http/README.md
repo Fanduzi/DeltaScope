@@ -6,7 +6,8 @@ HTTP exposes DeltaScope audit and metadata-aware review capabilities as a JSON s
 
 | File | Responsibility |
 |------|---------------|
-| audit_metadata.go | Executes one HTTP audit request through offline or registry metadata-aware flows and preserves adapter context plus partial public results when an audit returns diagnostics and an error; `target_version` is forwarded to the shared request, `spec.ValidateTargetVersion` preflight runs at the start of `executeAuditRequest` before any registry lookup or metadata preparation, and typed version input errors map to HTTP 400 |
+| audit_metadata.go | Executes one HTTP audit request through offline or registry metadata-aware flows and preserves adapter context plus partial public results when an audit returns diagnostics and an error; `target_version` and `preset` are forwarded to the shared request, syntax preflights run at the start of `executeAuditRequest` before any registry lookup or metadata preparation, client preset errors/conflicts map to HTTP 400 `bad_request`, and broken server policy configs (including invalid server `preset:`) map to HTTP 500 `config_invalid` |
+| audit_preset_test.go | Verifies `POST /v1/audit` `preset` support, HTTP 400 client invalid/conflicting preset errors vs HTTP 500 `config_invalid` for broken server `preset:` without leaking server paths, and `preset` advertising on `/v1/capabilities` |
 | audit_metadata_test.go | Verifies HTTP metadata-aware execution wiring, additive context, and direct metadata client lifecycle handling |
 | audit_impact_postgresql_tag_test.go | Verifies PostgreSQL offline primary-key equality impact in HTTP JSON output |
 | audit_dml_table_existence_test.go | Verifies registry-backed MySQL/TiDB INSERT/UPDATE/DELETE missing-target findings and stable HTTP result shape |
@@ -85,7 +86,7 @@ HTTP exposes DeltaScope audit and metadata-aware review capabilities as a JSON s
 
 ## Dependencies
 - Upstream: `cmd/deltascope-server`
-- Downstream: `pkg/deltascope`, `internal/application/policy`, `internal/application/queryaccess`, `internal/domain/rule/catalog`, `internal/interfaces/metadata`
+- Downstream: `pkg/deltascope`, `internal/application/policy`, `internal/application/queryaccess`, `internal/domain/policy`, `internal/domain/rule/catalog`, `internal/interfaces/metadata`
 
 ## Update Rule
 - If members/interfaces/dependencies change, update this file in same change.

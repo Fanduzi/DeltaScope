@@ -1,21 +1,23 @@
-# Viper Config Module
+# Policy Config Loader Module (`viperconfig`)
 
-Viper-backed YAML configuration loading for DeltaScope policy.
+Strict presence-preserving YAML policy loader for DeltaScope (`go.yaml.in/yaml/v3` with `KnownFields(true)`).
 
 ## Files
 
 | File | Responsibility |
 |------|---------------|
-| loader.go | Loads default policy and applies optional YAML overrides |
-| loader_test.go | Verifies default loading and YAML override behavior |
+| loader.go | Loads built-in presets and applies optional YAML `preset:`, validated incremental `overrides:` (checking rule IDs against policy/catalog, valid non-empty levels, and param keys/types, falling back to catalog defaults for opt-in catalog-only rules), and legacy whole-rule `rules:` replacement with fail-closed `KnownFields(true)` decoding, conflict, and overlap checks |
+| loader_test.go | Verifies default loading, preset precedence/conflicts, incremental `overrides:` merge and validation, legacy `rules:` replacement, strict case-sensitive/null/empty-map rejection, single-read bytes loading, and overlap checks |
 
 ## Exports
 
 - `LoadPolicy(path string)`
+- `LoadPolicyWithPreset(path string, preset string)`
+- `LoadPolicyBytesWithPreset(content []byte, preset string)`
 
 ## Dependencies
 - Upstream: `internal/application/policy`
-- Downstream: `internal/domain/policy`, `github.com/spf13/viper`, `github.com/go-viper/mapstructure/v2`
+- Downstream: `internal/domain/policy`, `internal/domain/rule`, `internal/domain/rule/catalog`, `go.yaml.in/yaml/v3`
 
 ## Update Rule
 - If members/interfaces/dependencies change, update this file in same change.

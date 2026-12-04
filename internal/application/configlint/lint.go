@@ -8,11 +8,14 @@ import (
 	"fmt"
 	"os"
 	"strings"
+
+	"github.com/Fanduzi/DeltaScope/internal/domain/policy"
 )
 
-// Request selects one YAML config file to lint.
+// Request selects one YAML config file and an optional built-in preset to lint against.
 type Request struct {
-	Path string
+	Path   string
+	Preset string
 }
 
 // Result is the lint outcome. Warnings are advisory and never include a
@@ -44,6 +47,11 @@ func Inspect(ctx context.Context, req Request) (Result, error) {
 		return Result{}, errors.New("config path must not be empty")
 	}
 
+	requestedPreset, err := policy.ParsePreset(req.Preset)
+	if err != nil {
+		return Result{}, err
+	}
+
 	content, err := os.ReadFile(req.Path)
 	if err != nil {
 		return Result{}, fmt.Errorf("read config file %q: %w", req.Path, err)
@@ -52,9 +60,14 @@ func Inspect(ctx context.Context, req Request) (Result, error) {
 	if err != nil {
 		return Result{}, fmt.Errorf("parse yaml: %w", err)
 	}
-	if err := validateRaw(raw); err != nil {
+	preset, err := validateRaw(raw, requestedPreset)
+	if err != nil {
+		return Result{}, err
+	}
+	base, err := policy.ForPreset(preset)
+	if err != nil {
 		return Result{}, err
 	}
 
-	return Result{Warnings: deriveWarnings(raw)}, nil
+	return Result{Warnings: deriveWarnings(raw, base)}, nil
 }
