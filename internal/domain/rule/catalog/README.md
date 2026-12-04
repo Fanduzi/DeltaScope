@@ -2,6 +2,8 @@
 
 Explanation-oriented metadata for shipped DeltaScope rules, with discoverability fields for CLI rule listing and explanation.
 
+The inline table and column comment rules advertise MySQL and TiDB scope. Summaries use the final `require`, `forbid`, or `warn` action once. Rule IDs remain the lookup and configuration keys.
+
 T18 view target, source and security rules apply to MySQL and TiDB; algorithm
 and check-option rules apply only to MySQL, and ignored-option review only to
 TiDB. Target, source, security and check-option assessments can use ordered
@@ -90,7 +92,7 @@ The PostgreSQL ordinary-table owner target entry advertises the default blocker 
 
 Catalog entries derive from the shipped default policy (`domainpolicy.Default()`) unioned with catalog-only opt-in rules. Catalog generation is not Default Policy keys only.
 - **Enabled/Level/Params**: read from default policy when present; catalog-only rules ship `default_enabled: false` with their intended enable-time level/params
-- **Dialects**: derived from rule ID prefix (`ddl.pg.*` → `postgresql`, `ddl.tidb.*` → `tidb`, `.merge.mysql.` → `mysql`, `.merge.tidb.` → `tidb`, the MODIFY unknown-prior-state advisory, `dml.table.exists.require`, and the T12 CHECK lifecycle IDs → `mysql`/`tidb`, `ddl.alter.alter_check.version.require` → `mysql` only, else → `common`)
+- **Dialects**: derived from rule ID prefix (`ddl.pg.*` → `postgresql`, `ddl.tidb.*` → `tidb`, `.merge.mysql.` → `mysql`, `.merge.tidb.` → `tidb`, inline comment checks `ddl.table.comment.require` / `ddl.column.comment.require`, the MODIFY unknown-prior-state advisory, `dml.table.exists.require`, and the T12 CHECK lifecycle IDs → `mysql`/`tidb`, `ddl.alter.alter_check.version.require` → `mysql` only, else → `common`)
 - **Category**: derived from rule ID segments (e.g., `ddl.table.*` → `table`, `ddl.alter.*` → `alter_table`, `dml.*` → `dml_safety`)
 - **Tags**: synthesized from kind + dialect + category + action suffix
 - **Source**: `policy` for shipped product metadata, including default-disabled catalog-only rules

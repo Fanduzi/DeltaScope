@@ -11,8 +11,8 @@ expect:
     count: 0
   findings:
     include:
-      - ddl.column.default.require
       - ddl.table.partition.forbid
       - ddl.table.primary_key.columns.max_count
     exclude:
+      - ddl.column.default.require
       - ddl.table.primary_key.require

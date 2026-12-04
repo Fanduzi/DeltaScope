@@ -32,6 +32,30 @@ func TestT18ViewLifecycleCatalogScopes(t *testing.T) {
 	}
 }
 
+func TestSummaryForRule(t *testing.T) {
+	t.Parallel()
+	for id, want := range map[string]string{
+		"ddl.column.comment.require":                            "Require DDL column comment",
+		"ddl.table.drop.forbid":                                 "Forbid DDL table drop",
+		"ddl.pg.alter.add_column.non_null_default.rewrite.warn": "Warn on DDL pg alter add column non null default rewrite",
+		"ddl.table.engine.allowlist":                            "Restrict DDL table engine allowlist",
+	} {
+		if got := summaryForRule(id); got != want {
+			t.Errorf("summaryForRule(%q) = %q, want %q", id, got, want)
+		}
+	}
+}
+
+func TestInlineCommentDialectScope(t *testing.T) {
+	t.Parallel()
+	for _, id := range []string{"ddl.table.comment.require", "ddl.column.comment.require"} {
+		entry, ok := Lookup(id)
+		if !ok || !reflect.DeepEqual(entry.Dialects, []string{"mysql", "tidb"}) {
+			t.Errorf("%s dialects = %v", id, entry.Dialects)
+		}
+	}
+}
+
 func TestAllCoversEveryDefaultRule(t *testing.T) {
 	t.Parallel()
 	defaults := domainpolicy.Default()

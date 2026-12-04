@@ -33,7 +33,7 @@ func (r tableCommentRequiredRule) ID() string {
 }
 
 func (r tableCommentRequiredRule) AppliesTo(statement spec.Statement) bool {
-	return r.required && appliesToCreateTable(statement)
+	return r.required && statement.Dialect != spec.DialectPostgreSQL && appliesToCreateTable(statement)
 }
 
 func (r tableCommentRequiredRule) Evaluate(ctx context.Context, statement spec.Statement) ([]rule.Finding, error) {

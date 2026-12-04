@@ -204,7 +204,7 @@ curl 'http://127.0.0.1:8083/v1/rules?query=where'
   "rules": [
     {
       "rule_id": "dml.where.require",
-      "summary": "Require Dml Where Require"
+      "summary": "Require DML where"
     }
   ]
 }
@@ -227,8 +227,8 @@ curl http://127.0.0.1:8083/v1/rules/dml.where.require
 ```json
 {
   "rule_id": "dml.where.require",
-  "summary": "Require Dml Where Require",
-  "description": "Require Dml Where Require. Default level is blocker, enabled=true, scope=dml, and the shipped policy treats it as a offline-safe rule."
+  "summary": "Require DML where",
+  "description": "Require DML where. Default level is blocker, enabled=true, scope=dml, and the shipped policy treats it as a offline-safe rule."
 }
 ```
 
@@ -334,7 +334,7 @@ When DeltaScope audits `UPDATE` or `DELETE`, a statement result may also include
           "statement_kind": "dml",
           "suggestion": "add a WHERE clause that narrows the affected rows",
           "explanation": {
-            "summary": "Require DML where require",
+            "summary": "Require DML where",
             "why": "The statement is missing a clause, option, or object that the shipped policy requires.",
             "risk": "Ignoring this rule can allow high-impact data changes to proceed with less safety review.",
             "suggestion": "add a WHERE clause that narrows the affected rows"
@@ -365,7 +365,7 @@ When DeltaScope audits `UPDATE` or `DELETE`, a statement result may also include
           "statement_kind": "ddl",
           "suggestion": "Add a PRIMARY KEY constraint",
           "explanation": {
-            "summary": "Require DDL table primary key require",
+            "summary": "Require DDL table primary key",
             "why": "The statement is missing a clause, option, or object that the shipped policy requires.",
             "risk": "Ignoring this rule can weaken schema-governance guarantees and make changes harder to review safely.",
             "suggestion": "Add a PRIMARY KEY constraint"

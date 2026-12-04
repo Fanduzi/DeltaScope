@@ -114,15 +114,32 @@ func TestPrimaryKeyBigintRuleAcceptsPostgreSQLBigIntAliases(t *testing.T) {
 		t.Fatalf("new rule: %v", err)
 	}
 
-	for _, columnType := range []string{"int8", "pg_catalog.int8"} {
+	for columnType, want := range map[string]int{
+		"int8": 0, "pg_catalog.int8": 0, "bigserial": 0, "serial8": 0, "pg_catalog.bigserial": 0, "pg_catalog.serial8": 0,
+		"smallserial": 1, "serial2": 1, "serial": 1, "serial4": 1, "int": 1, "pg_catalog.int4": 1, "app.bigserial": 1,
+	} {
 		statement := primaryKeyStatement(spec.Column{Name: "id", Type: columnType, NotNull: true})
 		statement.Dialect = spec.DialectPostgreSQL
 		findings, err := statementRule.Evaluate(context.Background(), statement)
 		if err != nil {
 			t.Fatalf("evaluate %s: %v", columnType, err)
 		}
-		if len(findings) != 0 {
-			t.Fatalf("expected 0 findings for %s, got %d", columnType, len(findings))
+		if len(findings) != want {
+			t.Errorf("expected %d findings for %s, got %d", want, columnType, len(findings))
+		}
+	}
+
+	for _, dialect := range []spec.Dialect{spec.DialectMySQL, spec.DialectTiDB} {
+		for _, columnType := range []string{"bigserial", "serial8", "pg_catalog.bigserial", "pg_catalog.serial8"} {
+			statement := primaryKeyStatement(spec.Column{Name: "id", Type: columnType, NotNull: true})
+			statement.Dialect = dialect
+			findings, err := statementRule.Evaluate(context.Background(), statement)
+			if err != nil {
+				t.Fatalf("evaluate %s %s: %v", dialect, columnType, err)
+			}
+			if len(findings) != 1 {
+				t.Errorf("expected 1 finding for %s %s, got %d", dialect, columnType, len(findings))
+			}
 		}
 	}
 }

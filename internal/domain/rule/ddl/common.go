@@ -742,6 +742,22 @@ func baseType(column spec.Column) string {
 	return tp
 }
 
+func postgresSerialBits(dialect spec.Dialect, column spec.Column) int {
+	if dialect != spec.DialectPostgreSQL {
+		return 0
+	}
+	switch strings.TrimPrefix(baseType(column), "pg_catalog.") {
+	case "smallserial", "serial2":
+		return 16
+	case "serial", "serial4":
+		return 32
+	case "bigserial", "serial8":
+		return 64
+	default:
+		return 0
+	}
+}
+
 func isBlobTextLike(column spec.Column) bool {
 	switch baseType(column) {
 	case "blob", "tinyblob", "mediumblob", "longblob", "text", "tinytext", "mediumtext", "longtext", "json":

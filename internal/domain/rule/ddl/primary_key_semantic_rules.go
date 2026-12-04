@@ -96,11 +96,9 @@ func (r singlePrimaryKeyColumnRule) Evaluate(ctx context.Context, statement spec
 	return []rule.Finding{r.finding(statement, columns[0])}, nil
 }
 
-// satisfied reports whether the resolved member meets the rule's intent —
-// the column predicate outright, or TiDB's native AUTO_RANDOM allocator
-// for the auto-allocation rule.
+// satisfied checks the column predicate and dialect-specific allocator types.
 func (r singlePrimaryKeyColumnRule) satisfied(statement spec.Statement, column spec.Column) bool {
-	if r.predicate(column) {
+	if r.predicate(column) || (r.ruleID == ruleIDPrimaryKeyBigintRequire && postgresSerialBits(statement.Dialect, column) == 64) {
 		return true
 	}
 	return r.acceptsTiDBAutoRandom && statement.Dialect == spec.DialectTiDB && column.AutoRandom

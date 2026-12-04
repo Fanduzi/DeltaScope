@@ -231,3 +231,30 @@ func evaluateDDLFindings(t *testing.T, cfg policy.Policy, statement spec.Stateme
 	}
 	return findings
 }
+
+func TestTableCommentRequiredRuleDialectScope(t *testing.T) {
+	t.Parallel()
+	r := tableCommentRequiredRule{required: true, level: rule.LevelWarning}
+	for _, tc := range []struct {
+		dialect   spec.Dialect
+		wantApply bool
+		wantCount int
+	}{
+		{dialect: spec.DialectMySQL, wantApply: true, wantCount: 1},
+		{dialect: spec.DialectTiDB, wantApply: true, wantCount: 1},
+		{dialect: spec.DialectPostgreSQL, wantApply: false, wantCount: 0},
+	} {
+		stmt := createTableStatement("users", "", []string{"id"})
+		stmt.Dialect = tc.dialect
+		if got := r.AppliesTo(stmt); got != tc.wantApply {
+			t.Errorf("%s: AppliesTo=%t, want %t", tc.dialect, got, tc.wantApply)
+		}
+		findings, err := r.Evaluate(context.Background(), stmt)
+		if err != nil {
+			t.Fatalf("%s: evaluate: %v", tc.dialect, err)
+		}
+		if len(findings) != tc.wantCount {
+			t.Errorf("%s: got %d findings, want %d", tc.dialect, len(findings), tc.wantCount)
+		}
+	}
+}

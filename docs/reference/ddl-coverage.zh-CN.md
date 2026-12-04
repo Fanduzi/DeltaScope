@@ -42,10 +42,10 @@ DDL 覆盖目录回答一个核心问题：对于给定的 DDL 形态，DeltaSco
 
 | 方言 | 总计 | finding_covered | normalized_silent | unsupported_boundary | parser_error | unclassified |
 |------|-----:|----------------:|------------------:|--------------------:|-------------:|-------------:|
-| MySQL | 63 | 62 | 0 | 0 | 1 | 0 |
+| MySQL | 63 | 63 | 0 | 0 | 0 | 0 |
 | TiDB | 57 | 43 | 1 | 12 | 1 | 0 |
-| PostgreSQL | 290 | 277 | 8 | 0 | 5 | 0 |
-| PG ALTER TABLE residual | 66 | 59 | 3 | 0 | 4 | 0 |
+| PostgreSQL | 290 | 276 | 9 | 0 | 5 | 0 |
+| PG ALTER TABLE residual | 66 | 58 | 4 | 0 | 4 | 0 |
 
 ---
 

@@ -341,7 +341,7 @@ When auditing PostgreSQL migrations, DeltaScope applies an additional set of mig
 | Rule ID | What It Catches | Safe Pattern |
 |---------|----------------|---------------|
 | `ddl.pg.create_index.concurrently.require` | `CREATE INDEX` without `CONCURRENTLY` | Use `CREATE INDEX CONCURRENTLY` |
-| `ddl.pg.alter.add_column.non_null_default.rewrite.warn` | `ADD COLUMN … NOT NULL DEFAULT` with volatile default | Add nullable first, backfill, then add NOT NULL |
+| `ddl.pg.alter.add_column.non_null_default.rewrite.warn` | `ADD COLUMN … NOT NULL DEFAULT` with non-literal default (e.g. function call or expression) | Add nullable first, backfill, then add NOT NULL |
 | `ddl.pg.alter.add_check.not_valid.require` | `ADD CHECK (…)` without `NOT VALID` | Use `ADD CHECK (…) NOT VALID` |
 | `ddl.pg.alter.set_data_type.rewrite.warn` | `ALTER COLUMN … TYPE …` may rewrite table | Use add-new-column + backfill + drop-old pattern |
 

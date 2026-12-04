@@ -120,7 +120,7 @@ func (r addColumnNonNullDefaultRewriteWarnRule) Evaluate(ctx context.Context, st
 			continue
 		}
 		col, ok := alterColumnDefinition(alter)
-		if !ok || !col.NotNull || !col.HasDefault {
+		if !ok || !col.NotNull || !col.HasDefault || col.DefaultKind == "literal" {
 			continue
 		}
 		findings = append(findings, rule.Finding{

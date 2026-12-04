@@ -112,6 +112,21 @@ func TestAddColumnNonNullDefaultRewriteWarnRule(t *testing.T) {
 	}
 }
 
+func TestAddColumnNonNullDefaultRewriteWarnRuleDefaultKinds(t *testing.T) {
+	t.Parallel()
+	r := mustNewAddColumnNonNullDefaultRewriteWarnRule(t, policy.RulePolicy{})
+	for kind, want := range map[string]int{"literal": 0, "function_call": 1, "expression": 1, "unknown": 1, "null": 1, "": 1} {
+		stmt := alterStatementWithDialect(spec.DialectPostgreSQL, spec.Alter{
+			Action: "add_column", Name: "status",
+			Column: &spec.AlterColumn{Definition: &spec.Column{NotNull: true, HasDefault: true, DefaultKind: kind}},
+		})
+		findings, err := r.Evaluate(context.Background(), stmt)
+		if err != nil || len(findings) != want {
+			t.Errorf("default kind %q: got %d findings, want %d, err=%v", kind, len(findings), want, err)
+		}
+	}
+}
+
 func TestAddColumnNonNullDefaultRewriteWarnRuleSkipsWhenNullable(t *testing.T) {
 	t.Parallel()
 	r := mustNewAddColumnNonNullDefaultRewriteWarnRule(t, policy.RulePolicy{Enabled: true, Level: rule.LevelWarning})

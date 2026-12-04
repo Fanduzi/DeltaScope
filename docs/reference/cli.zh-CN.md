@@ -158,7 +158,7 @@ Verdict: `reject`
 ## Action Summary
 
 - [blocker] `dml.where.require`: 1 finding
-  Summary: Require DML where require
+  Summary: Require DML where
   Suggestion: Add the required clause, option, or object explicitly so the rule no longer has to infer intent.
   Explain: deltascope rules explain dml.where.require
   Statements: 1
@@ -258,7 +258,7 @@ CLI JSON 始终包含顶层 `context` 对象。离线模式下它说明方言来
           "statement_kind": "dml",
           "suggestion": "add a WHERE clause that narrows the affected rows",
           "explanation": {
-            "summary": "Require DML where require",
+            "summary": "Require DML where",
             "why": "The statement is missing a clause, option, or object that the shipped policy requires.",
             "risk": "Ignoring this rule can allow high-impact data changes to proceed with less safety review.",
             "suggestion": "add a WHERE clause that narrows the affected rows"
@@ -916,7 +916,7 @@ deltascope rules list --dialect postgresql --level warning --format json
       "dialect": "postgresql",
       "kind": "ddl",
       "category": "alter_table",
-      "summary": "Require DDL pg alter add check not valid require",
+      "summary": "Require DDL pg alter add check not valid",
       "enabled": true,
       "tags": ["ddl", "postgresql", "alter_table", "require"]
     }
@@ -960,7 +960,7 @@ Category:   dml_safety
 Config Key: dml.where.require
 
 Summary:
-  Require DML where require
+  Require DML where
 
 Why:
   The statement is missing a clause, option, or object that the shipped policy requires.
@@ -1014,7 +1014,7 @@ JSON 输出示例（节略）：
     "dialects": ["common"],
     "kind": "dml",
     "category": "dml_safety",
-    "summary": "Require DML where require",
+    "summary": "Require DML where",
     "config_key": "dml.where.require",
     "tags": ["dml", "common", "dml_safety", "require"]
   }

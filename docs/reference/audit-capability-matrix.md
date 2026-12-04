@@ -331,7 +331,7 @@ This is not a whole-statement no-op, a promise that a routine/trigger/event exis
 | `ddl.table.name.contains.require` | Table name does not contain any configured structured naming token (OR semantics) | ✓ | ✗ | warning |
 | `ddl.table.name.pattern.require` | Table name does not match the required naming pattern | ✓ | ✗ | warning |
 | `ddl.table.name.keyword.forbid` | Table name is a reserved SQL keyword | ✓ | ✗ | blocker |
-| `ddl.table.comment.require` | Table is missing a COMMENT clause | ✓ | ✗ | warning |
+| `ddl.table.comment.require` | Checks for a non-empty inline table comment on MySQL and TiDB | ✓ | ✗ | warning |
 | `ddl.table.comment.max_length` | Table comment exceeds the maximum allowed Unicode code-point length | ✓ | ✗ | warning |
 | `ddl.table.engine.allowlist` | Storage engine is not on the permitted list | ✓ | ✗ | blocker |
 | `ddl.table.charset.allowlist` | Table character set is not on the permitted list | ✓ | ✗ | blocker |
@@ -341,7 +341,7 @@ This is not a whole-statement no-op, a promise that a routine/trigger/event exis
 | `ddl.table.columns.min_count` | Table has fewer columns than the required minimum | ✓ | ✗ | blocker |
 | `ddl.table.primary_key.require` | Table has no PRIMARY KEY defined | ✓ | ✗ | blocker |
 | `ddl.table.primary_key.columns.max_count` | Primary key spans more columns than the allowed maximum | ✓ | ✗ | warning |
-| `ddl.table.primary_key.bigint.require` | Primary key column is not BIGINT | ✓ | ✗ | warning |
+| `ddl.table.primary_key.bigint.require` | Single-column primary key must be BIGINT. PostgreSQL also accepts `bigserial`, `serial8` and their `pg_catalog`-qualified forms | ✓ | ✗ | blocker |
 | `ddl.table.primary_key.unsigned.require` | Primary key column is not UNSIGNED | ✓ | ✗ | warning |
 | `ddl.table.primary_key.auto_increment.require` | Primary key column is not AUTO_INCREMENT | ✓ | ✗ | warning |
 | `ddl.table.primary_key.not_null.require` | Primary key column is nullable | ✓ | ✗ | blocker |
@@ -363,8 +363,8 @@ This is not a whole-statement no-op, a promise that a routine/trigger/event exis
 | `ddl.column.name.contains.require` | Column name does not contain any configured structured naming token (OR semantics) | ✓ | ✗ | warning |
 | `ddl.column.name.pattern.require` | Column name does not match the required naming pattern | ✓ | ✗ | warning |
 | `ddl.column.name.keyword.forbid` | Column name is a reserved SQL keyword | ✓ | ✗ | blocker |
-| `ddl.column.comment.require` | Column is missing a COMMENT clause | ✓ | ✗ | warning |
-| `ddl.column.default.require` | Column has no DEFAULT value defined | ✓ | ✗ | warning |
+| `ddl.column.comment.require` | Checks for a non-empty inline column comment on MySQL and TiDB | ✓ | ✗ | warning |
+| `ddl.column.default.require` | Requires an explicit default except for database-allocated, generated, and BLOB/TEXT-like columns (including JSON). | ✓ | ✗ | warning |
 | `ddl.column.not_null.require` | Column is nullable (missing NOT NULL) | ✓ | ✗ | warning |
 | `ddl.column.varchar.max_length` | VARCHAR length exceeds the permitted maximum | ✓ | ✗ | warning |
 | `ddl.column.char.max_length` | CHAR length exceeds the recommended maximum | ✓ | ✗ | notice |
@@ -654,7 +654,7 @@ These rules guard against common PostgreSQL migration patterns that can cause ta
 | Rule ID | Check Description | Offline | Metadata | Default Level |
 |---------|-------------------|:-------:|:--------:|---------------|
 | `ddl.pg.create_index.concurrently.require` | A standard index build blocks writes, not ordinary reads. Consider `CONCURRENTLY` on ordinary tables; PostgreSQL 17 does not support it directly on partitioned tables. Finding metadata: `index_kind`, `access_method`, `column_count`, `included_column_count`, `has_predicate`, `has_expression_keys`, `expression_count` (bounded, no SQL text). | ✓ | ✗ | warning |
-| `ddl.pg.alter.add_column.non_null_default.rewrite.warn` | Flags a new `NOT NULL` column with a default; does not determine volatility or whether the table will be rewritten. Finding metadata: `not_null`, `has_default`, `default_kind` (bounded classification, no expression text). | ✓ | ✗ | warning |
+| `ddl.pg.alter.add_column.non_null_default.rewrite.warn` | Warns on a new `NOT NULL` column with a default classified as a function call, expression, `NULL`, or unknown. Literal defaults are silent. The audit does not resolve function volatility. Findings include `not_null`, `has_default`, and `default_kind` and omit expression text and function names. | ✓ | ✗ | warning |
 | `ddl.pg.alter.constraint_using_index.valid` | Checks exact live index identity, ownership, validity, shape, key default properties including observed default operator classes and the primary-key NULLS NOT DISTINCT restriction | Gap | ✓ | blocker |
 | `ddl.pg.alter.constraint_columns.valid` | Checks duplicate key columns and exact key and INCLUDE member eligibility for direct PostgreSQL 17 PRIMARY KEY or UNIQUE declarations Includes bounded partition key checks. | Gap | ✓ | blocker |
 | `ddl.pg.alter.add_foreign_key.targets.valid` | Checks exact table and column identities, referenced key eligibility, column counts, bounded scalar, domain, enum and array equality and ON DELETE SET column lists, including NOT VALID declarations; rejects single-action ADD FOREIGN KEY NOT VALID on a confirmed qualified PG17 partitioned source | Gap | ✓ | blocker |

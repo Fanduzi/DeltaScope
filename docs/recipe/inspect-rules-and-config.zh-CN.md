@@ -29,9 +29,9 @@ dml.subquery.forbid                        blocker  common   dml   dml_safety
 dml.join.on.require                        blocker  common   dml   dml_safety
 dml.insert.rows.max_count                  warning  common   dml   dml_safety
 dml.order_by.forbid                        warning  common   dml   dml_safety
-ddl.table.comment.require                  warning  common   ddl   table
+ddl.table.comment.require                  warning  mysql,tidb  ddl   table
 ddl.table.name.max_length                  blocker  common   ddl   table
-ddl.column.comment.require                 warning  common   ddl   column
+ddl.column.comment.require                 warning  mysql,tidb  ddl   column
 ddl.alter.drop_column.forbid               warning  common   ddl   alter_table
 ...
 ```
@@ -75,7 +75,7 @@ Category:   dml_safety
 Config Key: dml.where.require
 
 Summary:
-  Require DML where require
+  Require DML where
 
 Why:
   The statement is missing a clause, option, or object that the shipped policy requires.

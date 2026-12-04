@@ -127,7 +127,7 @@ deltascope rules list --dialect postgresql --level warning --format json
       "dialect": "postgresql",
       "kind": "ddl",
       "category": "alter_table",
-      "summary": "Require DDL pg alter add check not valid require",
+      "summary": "Require DDL pg alter add check not valid",
       "enabled": true,
       "tags": ["ddl", "postgresql", "alter_table", "require"]
     }
@@ -164,7 +164,7 @@ Category:   dml_safety
 Config Key: dml.where.require
 
 Summary:
-  Require DML where require
+  Require DML where
 
 Why:
   The statement is missing a clause, option, or object that the shipped policy requires.
@@ -220,13 +220,13 @@ deltascope rules explain dml.where.require --format json
     "dialects": ["common"],
     "kind": "dml",
     "category": "dml_safety",
-    "summary": "Require DML where require",
+    "summary": "Require DML where",
     "why": "The statement is missing a clause, option, or object that the shipped policy requires.",
     "risk": "Ignoring this rule can allow high-impact data changes to proceed with less safety review.",
     "suggestion": "Add the required clause, option, or object explicitly so the rule no longer has to infer intent.",
     "config_key": "dml.where.require",
     "tags": ["dml", "common", "dml_safety", "require"],
-    "description": "Require DML where require. Default level is blocker, enabled=true, scope=dml, and the shipped policy treats it as a offline-safe rule.",
+    "description": "Require DML where. Default level is blocker, enabled=true, scope=dml, and the shipped policy treats it as a offline-safe rule.",
     "statement_kinds": ["dml"],
     "default_params": { "required": true },
     "metadata_aware": false,
@@ -283,7 +283,7 @@ rules:
 
 | 规则 ID | 描述 | 默认级别 | 是否需要元数据 |
 |---------|------|:--------:|:--------------:|
-| `ddl.table.comment.require` | 表必须拥有非空的 COMMENT | warning | 否 |
+| `ddl.table.comment.require` | MySQL 和 TiDB 建表时必须声明非空表注释 | warning | 否 |
 | `ddl.table.comment.max_length` | 表的 COMMENT 不得超过 Unicode 码点数限制 | warning | 否 |
 | `ddl.table.name.max_length` | 表名长度限制 | blocker | 否 |
 | `ddl.table.name.pattern.require` | 表名必须符合命名规则（默认：字母数字加下划线） | blocker | 否 |
@@ -296,7 +296,7 @@ rules:
 | `ddl.table.columns.min_count` | 表至少需要 N 列 | blocker | 否 |
 | `ddl.table.primary_key.require` | 表必须拥有 PRIMARY KEY | blocker | 否 |
 | `ddl.table.primary_key.columns.max_count` | PRIMARY KEY 列数限制 | warning | 否 |
-| `ddl.table.primary_key.bigint.require` | PRIMARY KEY 列必须为 BIGINT 类型 | blocker | 否 |
+| `ddl.table.primary_key.bigint.require` | 单列主键须为 BIGINT。PostgreSQL 也接受 `bigserial`、`serial8` 及其 `pg_catalog` 限定名 | blocker | 否 |
 | `ddl.table.primary_key.unsigned.require` | PRIMARY KEY 列必须为 UNSIGNED | blocker | 否 |
 | `ddl.table.primary_key.auto_increment.require` | PRIMARY KEY 列必须为 AUTO_INCREMENT | blocker | 否 |
 | `ddl.table.primary_key.not_null.require` | PRIMARY KEY 列必须为 NOT NULL | blocker | 否 |
@@ -321,8 +321,8 @@ rules:
 | `ddl.column.name.max_length` | 列名长度限制 | blocker | 否 |
 | `ddl.column.name.pattern.require` | 列名必须符合命名规则 | blocker | 否 |
 | `ddl.column.name.keyword.forbid` | 列名不得使用保留关键字 | blocker | 否 |
-| `ddl.column.comment.require` | 列必须拥有非空的 COMMENT | warning | 否 |
-| `ddl.column.default.require` | 列必须设置 DEFAULT 值 | warning | 否 |
+| `ddl.column.comment.require` | MySQL 和 TiDB 建表时必须声明非空列注释 | warning | 否 |
+| `ddl.column.default.require` | 除数据库自动分配值的列、生成列以及 BLOB/TEXT 类列（含 JSON）外，列必须声明 DEFAULT。 | warning | 否 |
 | `ddl.column.not_null.require` | 列必须为 NOT NULL | warning | 否 |
 | `ddl.column.varchar.max_length` | VARCHAR 长度限制 | blocker | 否 |
 | `ddl.column.char.max_length` | CHAR 长度建议 | warning | 否 |
@@ -775,7 +775,7 @@ finding 仅携带例程名称、种类、操作、`security=definer`、`security
 | 规则 ID | 描述 | 默认级别 | 是否需要元数据 |
 |---------|------|:--------:|:--------------:|
 | `ddl.pg.create_index.concurrently.require` | 普通建索引会阻塞写入，不阻塞普通读取。普通表可考虑使用 `CONCURRENTLY`；PostgreSQL 17 不支持直接在分区表上并发建索引。发现包含有界索引形态元数据：`index_kind`、`access_method`、`column_count`、`included_column_count`、`has_predicate`、`has_expression_keys`、`expression_count`。元数据为增量添加，不输出谓词或表达式 SQL 文本。 | warning | 否 |
-| `ddl.pg.alter.add_column.non_null_default.rewrite.warn` | 添加带默认值的 `NOT NULL` 列时提醒，不判断表达式是否易变。PostgreSQL 17 的常量默认值不一定触发重写，易变默认值需要逐行求值。发现包含：`not_null`、`has_default`、`default_kind`（`literal`、`null`、`function_call`、`expression`、`unknown`）。元数据不输出默认表达式文本或函数名。 | warning | 否 |
+| `ddl.pg.alter.add_column.non_null_default.rewrite.warn` | 添加带默认值的 `NOT NULL` 列时，函数调用、表达式、`NULL` 或未知分类会触发提醒。字面量默认值不触发提醒。审计不推断函数的易变性。发现元数据含 `not_null`、`has_default`、`default_kind`，不含表达式文本或函数名。 | warning | 否 |
 | `ddl.pg.alter.constraint_using_index.valid` | 检查 PostgreSQL 17 普通表上 `PRIMARY KEY` 或 `UNIQUE USING INDEX` 的精确目录前提。根据精确类型和二进制兼容类型核对键列的默认操作符类，涵盖 PostgreSQL 17 多态默认类。缺少适用事实时报告 `unproven_constraint_using_index`。 | blocker | 否 |
 | `ddl.pg.alter.constraint_columns.valid` | 在 PostgreSQL 17 普通表上检查主键或唯一约束的键列及 INCLUDE 列。重复键列、缺失列和已观测系统列会阻断。 也检查限定分区根表上的分区键列及已证实的相等性和排序规则兼容性。 | blocker | 是 |
 | `ddl.pg.alter.add_foreign_key.targets.valid` | 在 PostgreSQL 17 普通持久表上检查两侧身份、被引用键资格和列数。省略引用列时使用目录中实际观测到的主键。规则还按实际选中的引用键检查已建模的标量、域、枚举及数组相等比较和隐式转换。`ON DELETE SET NULL` 或 `SET DEFAULT` 中的列清单必须属于声明的外键。PostgreSQL 17 上，也拒绝对已确认的限定名分区表执行单动作 `ADD FOREIGN KEY … NOT VALID`。 | blocker | 否 |

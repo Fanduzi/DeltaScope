@@ -257,7 +257,7 @@ rules:
 
 #### ddl.table.comment.require
 
-Requires `CREATE TABLE` to include a non-empty `COMMENT`.
+Requires a non-empty inline table `COMMENT` in MySQL and TiDB `CREATE TABLE`.
 
 **Default:** `enabled: true`, `level: warning`
 
@@ -657,7 +657,7 @@ rules:
 
 #### ddl.table.primary_key.bigint.require
 
-Requires the `PRIMARY KEY` column to be of type `BIGINT`.
+Requires a single-column primary key to use BIGINT. PostgreSQL also accepts `bigserial`, `serial8` and their `pg_catalog`-qualified forms.
 
 **Default:** `enabled: true`, `level: blocker`
 
@@ -1125,7 +1125,7 @@ rules:
 
 #### ddl.column.comment.require
 
-Requires every column to have a non-empty `COMMENT`.
+Requires non-empty inline column comments in MySQL and TiDB `CREATE TABLE`.
 
 **Default:** `enabled: true`, `level: warning`
 
@@ -1159,7 +1159,7 @@ rules:
 
 #### ddl.column.default.require
 
-Requires non-AUTO_INCREMENT columns to have an explicit `DEFAULT` value.
+Requires an explicit default except for database-allocated, generated, and BLOB/TEXT-like columns (including JSON).
 
 **Default:** `enabled: true`, `level: warning`
 
@@ -1167,7 +1167,7 @@ Requires non-AUTO_INCREMENT columns to have an explicit `DEFAULT` value.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `required` | bool | `true` | When `true`, columns without a DEFAULT trigger a finding (AUTO_INCREMENT columns are exempt) |
+| `required` | bool | `true` | When `true`, ordinary columns without a DEFAULT trigger a finding (database-allocated, generated, and BLOB/TEXT-like columns including JSON are exempt) |
 
 **Trigger example:**
 ```sql
@@ -3442,7 +3442,7 @@ rules:
 
 ### `ddl.pg.alter.add_column.non_null_default.rewrite.warn`
 
-Warns on `ADD COLUMN … NOT NULL DEFAULT …`; the warning is not a prediction that a rewrite will occur. On PostgreSQL 17 an ordinary table can add `bigint NOT NULL DEFAULT 7` without rewriting existing rows, whereas a volatile default such as `nextval(...)` is evaluated per row. Both paths require a table lock.
+Warns on a new `NOT NULL` column with a default classified as a function call, expression, `NULL`, or unknown. Literal defaults are silent. The audit does not resolve function volatility. On PostgreSQL 17 an ordinary table can add `bigint NOT NULL DEFAULT 7` without rewriting existing rows, whereas a volatile default such as `nextval(...)` is evaluated per row. Both paths require a table lock.
 
 - **Default**: enabled, level `warning`
 - **Params**: none

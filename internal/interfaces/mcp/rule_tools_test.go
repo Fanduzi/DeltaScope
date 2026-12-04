@@ -80,7 +80,7 @@ func TestListRulesToolFiltersByQuery(t *testing.T) {
 	if resp.Rules[0].Level != "blocker" || resp.Rules[0].Dialect != "common" || resp.Rules[0].Kind != "dml" {
 		t.Fatalf("expected compact where-rule row, got %#v", resp.Rules[0])
 	}
-	if resp.Rules[0].Summary != "Require DML where require" {
+	if resp.Rules[0].Summary != "Require DML where" {
 		t.Fatalf("unexpected summary: %q", resp.Rules[0].Summary)
 	}
 }
@@ -179,7 +179,7 @@ func TestListRulesCallReturnsCompactCatalogRows(t *testing.T) {
 			if row["kind"] != "dml" {
 				t.Fatalf("dml.where.require kind = %#v, want dml", row["kind"])
 			}
-			if row["summary"] != "Require DML where require" {
+			if row["summary"] != "Require DML where" {
 				t.Fatalf("dml.where.require summary = %#v", row["summary"])
 			}
 		}
@@ -255,7 +255,7 @@ func TestListRulesCallTextIsNotStructuredJSON(t *testing.T) {
 	if !strings.Contains(text, "dml.where.require") {
 		t.Fatal("content[0].text missing dml.where.require")
 	}
-	if !strings.Contains(text, "Require DML where require") {
+	if !strings.Contains(text, "Require DML where") {
 		t.Fatal("content[0].text missing the where-rule summary")
 	}
 	if strings.Contains(text, "config_example") || strings.Contains(text, "trigger_example") {

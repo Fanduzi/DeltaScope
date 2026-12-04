@@ -21,16 +21,16 @@
     },
     "postgresql": {
       "total": 290,
-      "finding_covered": 278,
-      "normalized_silent": 7,
+      "finding_covered": 276,
+      "normalized_silent": 9,
       "unsupported_boundary": 0,
       "parser_error": 5,
       "unclassified": 0
     },
     "postgresql_alter_table_residual": {
       "total": 66,
-      "finding_covered": 59,
-      "normalized_silent": 3,
+      "finding_covered": 58,
+      "normalized_silent": 4,
       "unsupported_boundary": 0,
       "parser_error": 4,
       "unclassified": 0
@@ -785,11 +785,9 @@
       "dialect": "postgresql",
       "family": "alter_table",
       "form": "ALTER TABLE ADD COLUMN",
-      "classification": "finding_covered",
-      "finding_rule_ids": [
-        "ddl.pg.alter.add_column.non_null_default.rewrite.warn"
-      ],
-      "notes": ""
+      "classification": "normalized_silent",
+      "finding_rule_ids": [],
+      "notes": "normalized, no finding under default policy"
     },
     {
       "dialect": "postgresql",
@@ -1072,11 +1070,9 @@
       "dialect": "postgresql",
       "family": "baseline_anchors",
       "form": "ADD COLUMN email NOT NULL DEFAULT",
-      "classification": "finding_covered",
-      "finding_rule_ids": [
-        "ddl.pg.alter.add_column.non_null_default.rewrite.warn"
-      ],
-      "notes": ""
+      "classification": "normalized_silent",
+      "finding_rule_ids": [],
+      "notes": "normalized, no finding under default policy"
     },
     {
       "dialect": "postgresql",
@@ -2797,11 +2793,8 @@
       "form": "CREATE TABLE ARRAY",
       "classification": "finding_covered",
       "finding_rule_ids": [
-        "ddl.column.comment.require",
-        "ddl.column.comment.require",
         "ddl.column.default.require",
-        "ddl.table.audit_columns.require",
-        "ddl.table.comment.require"
+        "ddl.table.audit_columns.require"
       ],
       "notes": ""
     },
@@ -2811,13 +2804,10 @@
       "form": "CREATE TABLE JSONB",
       "classification": "finding_covered",
       "finding_rule_ids": [
-        "ddl.column.comment.require",
-        "ddl.column.comment.require",
         "ddl.column.default.require",
         "ddl.column.default.require",
         "ddl.column.not_null.require",
-        "ddl.table.audit_columns.require",
-        "ddl.table.comment.require"
+        "ddl.table.audit_columns.require"
       ],
       "notes": ""
     },
@@ -2829,7 +2819,6 @@
       "finding_rule_ids": [
         "ddl.table.audit_columns.require",
         "ddl.table.columns.min_count",
-        "ddl.table.comment.require",
         "ddl.table.primary_key.require"
       ],
       "notes": ""
@@ -2840,10 +2829,8 @@
       "form": "CREATE TABLE UNLOGGED",
       "classification": "finding_covered",
       "finding_rule_ids": [
-        "ddl.column.comment.require",
         "ddl.column.default.require",
-        "ddl.table.audit_columns.require",
-        "ddl.table.comment.require"
+        "ddl.table.audit_columns.require"
       ],
       "notes": ""
     },
@@ -2853,11 +2840,8 @@
       "form": "CREATE TABLE basic",
       "classification": "finding_covered",
       "finding_rule_ids": [
-        "ddl.column.comment.require",
-        "ddl.column.comment.require",
         "ddl.column.default.require",
         "ddl.table.audit_columns.require",
-        "ddl.table.comment.require",
         "ddl.table.primary_key.require"
       ],
       "notes": ""
@@ -2868,16 +2852,11 @@
       "form": "CREATE TABLE generated column",
       "classification": "finding_covered",
       "finding_rule_ids": [
-        "ddl.column.comment.require",
-        "ddl.column.comment.require",
-        "ddl.column.comment.require",
-        "ddl.column.default.require",
         "ddl.column.default.require",
         "ddl.column.default.require",
         "ddl.column.not_null.require",
         "ddl.column.not_null.require",
-        "ddl.table.audit_columns.require",
-        "ddl.table.comment.require"
+        "ddl.table.audit_columns.require"
       ],
       "notes": ""
     },
@@ -2887,11 +2866,7 @@
       "form": "CREATE TABLE identity column",
       "classification": "finding_covered",
       "finding_rule_ids": [
-        "ddl.column.comment.require",
-        "ddl.column.comment.require",
-        "ddl.column.default.require",
-        "ddl.table.audit_columns.require",
-        "ddl.table.comment.require"
+        "ddl.table.audit_columns.require"
       ],
       "notes": ""
     },
@@ -2901,13 +2876,10 @@
       "form": "CREATE TABLE with check constraint",
       "classification": "finding_covered",
       "finding_rule_ids": [
-        "ddl.column.comment.require",
-        "ddl.column.comment.require",
         "ddl.column.default.require",
         "ddl.column.default.require",
         "ddl.column.not_null.require",
-        "ddl.table.audit_columns.require",
-        "ddl.table.comment.require"
+        "ddl.table.audit_columns.require"
       ],
       "notes": ""
     },
@@ -2917,13 +2889,10 @@
       "form": "CREATE TABLE with foreign key",
       "classification": "finding_covered",
       "finding_rule_ids": [
-        "ddl.column.comment.require",
-        "ddl.column.comment.require",
         "ddl.column.default.require",
         "ddl.column.default.require",
         "ddl.column.not_null.require",
         "ddl.table.audit_columns.require",
-        "ddl.table.comment.require",
         "ddl.table.foreign_key.forbid"
       ],
       "notes": ""
@@ -2934,11 +2903,8 @@
       "form": "CREATE TABLE with primary key",
       "classification": "finding_covered",
       "finding_rule_ids": [
-        "ddl.column.comment.require",
-        "ddl.column.comment.require",
         "ddl.column.default.require",
-        "ddl.table.audit_columns.require",
-        "ddl.table.comment.require"
+        "ddl.table.audit_columns.require"
       ],
       "notes": ""
     },
@@ -2948,12 +2914,9 @@
       "form": "CREATE TABLE with unique constraint",
       "classification": "finding_covered",
       "finding_rule_ids": [
-        "ddl.column.comment.require",
-        "ddl.column.comment.require",
         "ddl.column.default.require",
         "ddl.column.not_null.require",
         "ddl.table.audit_columns.require",
-        "ddl.table.comment.require",
         "ddl.table.primary_key.require"
       ],
       "notes": ""

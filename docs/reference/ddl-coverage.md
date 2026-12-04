@@ -42,10 +42,10 @@ This catalog has explicit boundaries. It is **not**:
 
 | Dialect | Total | finding_covered | normalized_silent | unsupported_boundary | parser_error | unclassified |
 |---------|------:|----------------:|------------------:|--------------------:|-------------:|-------------:|
-| MySQL | 63 | 62 | 0 | 0 | 1 | 0 |
+| MySQL | 63 | 63 | 0 | 0 | 0 | 0 |
 | TiDB | 57 | 43 | 1 | 12 | 1 | 0 |
-| PostgreSQL | 290 | 277 | 8 | 0 | 5 | 0 |
-| PG ALTER TABLE residual | 66 | 59 | 3 | 0 | 4 | 0 |
+| PostgreSQL | 290 | 276 | 9 | 0 | 5 | 0 |
+| PG ALTER TABLE residual | 66 | 58 | 4 | 0 | 4 | 0 |
 
 ---
 

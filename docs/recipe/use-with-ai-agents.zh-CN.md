@@ -60,7 +60,7 @@ deltascope audit --sql "$SQL" --format json --quiet
             "column": 1
           },
           "explanation": {
-            "summary": "Require DML where require",
+            "summary": "Require DML where",
             "why": "The statement is missing a clause, option, or object that the shipped policy requires.",
             "risk": "Ignoring this rule can allow high-impact data changes to proceed with less safety review.",
             "suggestion": "add a WHERE clause that narrows the affected rows"
@@ -99,7 +99,7 @@ Category:   dml_safety
 Config Key: dml.where.require
 
 Summary:
-  Require DML where require
+  Require DML where
 
 Why:
   The statement is missing a clause, option, or object that the shipped policy requires.

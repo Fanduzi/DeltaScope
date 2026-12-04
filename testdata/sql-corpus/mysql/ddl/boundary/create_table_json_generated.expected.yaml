@@ -13,10 +13,10 @@ expect:
   findings:
     include:
       - ddl.column.comment.require
-      - ddl.column.default.require
       - ddl.column.not_null.require
       - ddl.table.audit_columns.require
     exclude:
+      - ddl.column.default.require
       - ddl.column.advanced.compatibility.require
       - ddl.column.json.forbid
       - ddl.table.primary_key.require

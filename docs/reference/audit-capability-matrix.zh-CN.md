@@ -20,7 +20,7 @@
 | `ddl.table.name.contains.require` | 表名未包含任一已配置的 structured naming token（OR 语义） | ✓ | ✗ | warning |
 | `ddl.table.name.pattern.require` | 表名不符合要求的命名规范 | ✓ | ✗ | warning |
 | `ddl.table.name.keyword.forbid` | 表名是 SQL 保留关键字 | ✓ | ✗ | blocker |
-| `ddl.table.comment.require` | 表缺少 COMMENT 子句 | ✓ | ✗ | warning |
+| `ddl.table.comment.require` | MySQL 和 TiDB 建表时必须声明非空表注释 | ✓ | ✗ | warning |
 | `ddl.table.comment.max_length` | 表注释超过允许的最大 Unicode 码点长度 | ✓ | ✗ | warning |
 | `ddl.table.engine.allowlist` | 存储引擎不在允许列表中 | ✓ | ✗ | blocker |
 | `ddl.table.charset.allowlist` | 表字符集不在允许列表中 | ✓ | ✗ | blocker |
@@ -30,7 +30,7 @@
 | `ddl.table.columns.min_count` | 表的列数少于要求的最小列数 | ✓ | ✗ | blocker |
 | `ddl.table.primary_key.require` | 表未定义 PRIMARY KEY | ✓ | ✗ | blocker |
 | `ddl.table.primary_key.columns.max_count` | 主键包含的列数超过允许的最大值 | ✓ | ✗ | warning |
-| `ddl.table.primary_key.bigint.require` | 主键列类型不是 BIGINT | ✓ | ✗ | warning |
+| `ddl.table.primary_key.bigint.require` | 单列主键须为 BIGINT。PostgreSQL 也接受 `bigserial`、`serial8` 及其 `pg_catalog` 限定名 | ✓ | ✗ | blocker |
 | `ddl.table.primary_key.unsigned.require` | 主键列不是 UNSIGNED | ✓ | ✗ | warning |
 | `ddl.table.primary_key.auto_increment.require` | 主键列不是 AUTO_INCREMENT | ✓ | ✗ | warning |
 | `ddl.table.primary_key.not_null.require` | 主键列允许为 NULL | ✓ | ✗ | blocker |
@@ -52,8 +52,8 @@
 | `ddl.column.name.contains.require` | 列名未包含任一已配置的 structured naming token（OR 语义） | ✓ | ✗ | warning |
 | `ddl.column.name.pattern.require` | 列名不符合要求的命名规范 | ✓ | ✗ | warning |
 | `ddl.column.name.keyword.forbid` | 列名是 SQL 保留关键字 | ✓ | ✗ | blocker |
-| `ddl.column.comment.require` | 列缺少 COMMENT 子句 | ✓ | ✗ | warning |
-| `ddl.column.default.require` | 列未定义 DEFAULT 值 | ✓ | ✗ | warning |
+| `ddl.column.comment.require` | MySQL 和 TiDB 建表时必须声明非空列注释 | ✓ | ✗ | warning |
+| `ddl.column.default.require` | 除数据库自动分配值的列、生成列以及 BLOB/TEXT 类列（含 JSON）外，列必须声明 DEFAULT。 | ✓ | ✗ | warning |
 | `ddl.column.not_null.require` | 列允许为 NULL（缺少 NOT NULL） | ✓ | ✗ | warning |
 | `ddl.column.varchar.max_length` | VARCHAR 长度超过允许的最大值 | ✓ | ✗ | warning |
 | `ddl.column.char.max_length` | CHAR 长度超过建议的最大值 | ✓ | ✗ | notice |
@@ -355,7 +355,7 @@ ALTER 列载荷）。
 | 规则 ID | 检查描述 | 离线 | 元数据 | 默认级别 |
 |---------|---------|:----:|:------:|---------|
 | `ddl.pg.create_index.concurrently.require` | 普通建索引会阻塞写入，不阻塞普通读取。普通表可考虑使用 `CONCURRENTLY`；PostgreSQL 17 不支持直接在分区表上并发建索引。发现元数据：`index_kind`、`access_method`、`column_count`、`included_column_count`、`has_predicate`、`has_expression_keys`、`expression_count`（有界，不含 SQL 文本）。 | ✓ | ✗ | warning |
-| `ddl.pg.alter.add_column.non_null_default.rewrite.warn` | 添加带默认值的 `NOT NULL` 列时提醒，不判断表达式是否易变或表是否会重写。发现元数据：`not_null`、`has_default`、`default_kind`（有界分类，不含表达式文本）。 | ✓ | ✗ | warning |
+| `ddl.pg.alter.add_column.non_null_default.rewrite.warn` | 添加带默认值的 `NOT NULL` 列时，函数调用、表达式、`NULL` 或未知分类会触发提醒。字面量默认值不触发提醒。审计不推断函数的易变性。发现元数据含 `not_null`、`has_default`、`default_kind`，不含表达式文本或函数名。 | ✓ | ✗ | warning |
 | `ddl.pg.alter.add_check.not_valid.require` | 不带 `NOT VALID` 的 `ADD CHECK` 需要持 `ACCESS EXCLUSIVE` 锁的全表扫描 | ✓ | ✗ | warning |
 | `ddl.pg.alter.set_data_type.rewrite.warn` | 更改列类型可能需要全表重写（取决于类型转换）。发现元数据：`has_using`（布尔值，不含 USING 表达式文本）。 | ✓ | ✗ | warning |
 | `ddl.pg.alter.not_valid_constraint.validate.require` | 命名 CHECK/FK `NOT VALID` 约束在同一次审计 SQL 批次中缺少后续匹配的 `VALIDATE CONSTRAINT` | ✓ | ✗ | warning |

@@ -8,7 +8,6 @@ expect:
   findings:
     include:
       - ddl.column.blob_text.forbid
-      - ddl.column.comment.require
       - ddl.column.default.require
       - ddl.column.name.contains.require
       - ddl.column.name.keyword.forbid
@@ -28,7 +27,6 @@ expect:
       - ddl.index.unique.suffix.require
       - ddl.table.audit_columns.require
       - ddl.table.columns.min_count
-      - ddl.table.comment.require
       - ddl.table.drop.forbid
       - ddl.table.name.contains.require
       - ddl.table.name.keyword.forbid
@@ -40,6 +38,8 @@ expect:
       - ddl.view.create.forbid
       - ddl.view.drop.forbid
     exclude:
+      - ddl.table.comment.require
+      - ddl.column.comment.require
       - ddl.table.charset.allowlist
       - ddl.table.engine.allowlist
       - ddl.table.row_format.allowlist

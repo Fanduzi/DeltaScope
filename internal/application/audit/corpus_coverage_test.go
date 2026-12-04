@@ -463,7 +463,11 @@ func isMySQLFamilyOnlyRule(ruleID string) bool {
 		"ddl.table.like.source.exists.require",
 		"ddl.table.rename.source.exists.require",
 		"ddl.table.rename.dest.exists.forbid",
-		"ddl.table.truncate.inbound_fk":
+		"ddl.table.truncate.inbound_fk",
+		// Inline table/column COMMENT clauses exist on MySQL/TiDB only;
+		// PostgreSQL authors comments via separate COMMENT ON statements.
+		"ddl.table.comment.require",
+		"ddl.column.comment.require":
 		return true
 	default:
 		return false
@@ -473,7 +477,6 @@ func isMySQLFamilyOnlyRule(ruleID string) bool {
 func isDeferredCorpusCoverageRule(ruleID string) bool {
 	switch ruleID {
 	case
-		"ddl.pg.alter.add_column.non_null_default.rewrite.warn",
 		// T26-SRS-DROP-PRIVILEGE-EXECUTION-01: the notice fires only on
 		// a consumable privilege premise — an online request-level
 		// observation with a positive witness. The offline corpus has

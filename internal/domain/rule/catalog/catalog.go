@@ -214,9 +214,9 @@ func cloneParamValue(value any) any {
 func summaryForRule(ruleID string) string {
 	switch {
 	case strings.HasSuffix(ruleID, ".require"):
-		return humanize(ruleID, "Require")
+		return humanize(strings.TrimSuffix(ruleID, ".require"), "Require")
 	case strings.HasSuffix(ruleID, ".forbid"):
-		return humanize(ruleID, "Forbid")
+		return humanize(strings.TrimSuffix(ruleID, ".forbid"), "Forbid")
 	case strings.Contains(ruleID, ".allowlist"):
 		return humanize(ruleID, "Restrict")
 	case strings.Contains(ruleID, ".max_length"):
@@ -226,7 +226,7 @@ func summaryForRule(ruleID string) string {
 	case strings.Contains(ruleID, ".max_bytes"):
 		return humanize(ruleID, "Limit")
 	case strings.HasSuffix(ruleID, ".warn"):
-		return humanize(ruleID, "Warn on")
+		return humanize(strings.TrimSuffix(ruleID, ".warn"), "Warn on")
 	default:
 		return humanize(ruleID, "Check")
 	}
@@ -811,7 +811,7 @@ func FormatYAMLScalar(value any) string {
 // All other rules (including most DML rules) apply to common dialect scope.
 func dialectsForRule(ruleID string) []string {
 	switch {
-	case ruleID == "ddl.drop_index.foreign_key.warn":
+	case ruleID == "ddl.drop_index.foreign_key.warn", ruleID == "ddl.table.comment.require", ruleID == "ddl.column.comment.require":
 		return []string{"mysql", "tidb"}
 	case ruleID == "ddl.mysql.stored_object.target.valid":
 		return []string{"mysql"}

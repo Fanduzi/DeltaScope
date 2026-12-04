@@ -110,6 +110,81 @@ func TestColumnDefaultRequiredRuleFindsMissingDefaults(t *testing.T) {
 	}
 }
 
+func TestColumnDefaultRequiredSerialTypes(t *testing.T) {
+	t.Parallel()
+	r := columnDefaultRequiredRule{required: true}
+	for _, dialect := range []spec.Dialect{spec.DialectPostgreSQL, spec.DialectMySQL, spec.DialectTiDB} {
+		for _, name := range []string{"smallserial", "serial2", "serial", "serial4", "bigserial", "serial8"} {
+			for _, prefix := range []string{"", "pg_catalog.", "app."} {
+				stmt := createTableWithColumns("users", spec.Column{Name: "id", Type: prefix + name})
+				stmt.Dialect = dialect
+				findings, err := r.Evaluate(context.Background(), stmt)
+				allocated := dialect == spec.DialectPostgreSQL && prefix != "app."
+				if err != nil || (len(findings) == 0) != allocated {
+					t.Errorf("%s %s%s: got %d findings, allocated=%t, err=%v", dialect, prefix, name, len(findings), allocated, err)
+				}
+			}
+		}
+	}
+}
+
+func TestColumnDefaultRequiredAllocatedAndGeneratedExemptions(t *testing.T) {
+	t.Parallel()
+	r := columnDefaultRequiredRule{required: true, level: rule.LevelWarning}
+	cases := []struct {
+		name      string
+		dialect   spec.Dialect
+		column    spec.Column
+		wantCount int
+	}{
+		{name: "mysql_auto_increment", dialect: spec.DialectMySQL, column: spec.Column{Name: "id", Type: "bigint", AutoIncrement: true}, wantCount: 0},
+		{name: "tidb_auto_random", dialect: spec.DialectTiDB, column: spec.Column{Name: "id", Type: "bigint", AutoRandom: true}, wantCount: 0},
+		{name: "pg_identity", dialect: spec.DialectPostgreSQL, column: spec.Column{Name: "id", Type: "bigint", IsIdentity: true}, wantCount: 0},
+		{name: "mysql_generated_struct", dialect: spec.DialectMySQL, column: spec.Column{Name: "g", Type: "int", Generated: &spec.GeneratedColumn{Storage: "stored"}}, wantCount: 0},
+		{name: "pg_generated_when", dialect: spec.DialectPostgreSQL, column: spec.Column{Name: "g", Type: "int", GeneratedWhen: "a"}, wantCount: 0},
+		{name: "whitespace_generated_when_not_exempt", dialect: spec.DialectPostgreSQL, column: spec.Column{Name: "c", Type: "int", GeneratedWhen: "   "}, wantCount: 1},
+		{name: "ordinary_column_requires_default", dialect: spec.DialectMySQL, column: spec.Column{Name: "name", Type: "varchar(64)"}, wantCount: 1},
+	}
+	for _, tc := range cases {
+		stmt := createTableWithColumns("users", tc.column)
+		stmt.Dialect = tc.dialect
+		findings, err := r.Evaluate(context.Background(), stmt)
+		if err != nil {
+			t.Fatalf("%s: evaluate: %v", tc.name, err)
+		}
+		if len(findings) != tc.wantCount {
+			t.Errorf("%s: got %d findings, want %d", tc.name, len(findings), tc.wantCount)
+		}
+	}
+}
+
+func TestColumnCommentRequiredRuleDialectScope(t *testing.T) {
+	t.Parallel()
+	r := columnCommentRequiredRule{required: true, level: rule.LevelWarning}
+	for _, tc := range []struct {
+		dialect   spec.Dialect
+		wantApply bool
+		wantCount int
+	}{
+		{dialect: spec.DialectMySQL, wantApply: true, wantCount: 1},
+		{dialect: spec.DialectTiDB, wantApply: true, wantCount: 1},
+		{dialect: spec.DialectPostgreSQL, wantApply: false, wantCount: 0},
+	} {
+		stmt := createTableWithColumns("users", spec.Column{Name: "email", Type: "varchar(64)"})
+		stmt.Dialect = tc.dialect
+		if got := r.AppliesTo(stmt); got != tc.wantApply {
+			t.Errorf("%s: AppliesTo=%t, want %t", tc.dialect, got, tc.wantApply)
+		}
+		findings, err := r.Evaluate(context.Background(), stmt)
+		if err != nil {
+			t.Fatalf("%s: evaluate: %v", tc.dialect, err)
+		}
+		if len(findings) != tc.wantCount {
+			t.Errorf("%s: got %d findings, want %d", tc.dialect, len(findings), tc.wantCount)
+		}
+	}
+}
+
 func TestColumnDefaultRequiredRuleIgnoresBlobTextLikeColumns(t *testing.T) {
 	t.Parallel()
 	ruleUnderTest, err := newColumnDefaultRequiredRule(policy.RulePolicy{

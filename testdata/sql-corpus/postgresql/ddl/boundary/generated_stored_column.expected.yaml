@@ -10,6 +10,8 @@ expect:
   unsupported:
     count: 0
   findings:
-    include:
+    include: []
+    exclude:
       - ddl.table.comment.require
-    exclude: []
+      - ddl.column.comment.require
+      - ddl.column.default.require

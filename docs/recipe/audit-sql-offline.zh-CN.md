@@ -98,7 +98,7 @@ deltascope audit --sql "DELETE FROM users" --format json
           },
           "statement_kind": "dml",
           "explanation": {
-            "summary": "Require DML where require",
+            "summary": "Require DML where",
             "why": "The statement is missing a clause, option, or object that the shipped policy requires.",
             "risk": "Ignoring this rule can allow high-impact data changes to proceed with less safety review.",
             "suggestion": "add a WHERE clause that narrows the affected rows"
@@ -178,7 +178,7 @@ DELETE FROM orders;
           },
           "statement_kind": "ddl",
           "explanation": {
-            "summary": "Require DDL column comment require",
+            "summary": "Require DDL column comment",
             "why": "The statement is missing a clause, option, or object that the shipped policy requires.",
             "risk": "Ignoring this rule can lead to schema changes that do not meet governance or review expectations.",
             "suggestion": "Add a COMMENT clause to column `id`"
@@ -198,7 +198,7 @@ DELETE FROM orders;
           },
           "statement_kind": "ddl",
           "explanation": {
-            "summary": "Require DDL column comment require",
+            "summary": "Require DDL column comment",
             "why": "The statement is missing a clause, option, or object that the shipped policy requires.",
             "risk": "Ignoring this rule can lead to schema changes that do not meet governance or review expectations.",
             "suggestion": "Add a COMMENT clause to column `name`"
@@ -232,7 +232,7 @@ DELETE FROM orders;
           "statement_index": 1,
           "statement_kind": "dml",
           "explanation": {
-            "summary": "Require DML where require",
+            "summary": "Require DML where",
             "why": "The statement is missing a clause, option, or object that the shipped policy requires.",
             "risk": "Ignoring this rule can allow high-impact data changes to proceed with less safety review.",
             "suggestion": "add a WHERE clause that narrows the affected rows"
@@ -377,7 +377,7 @@ deltascope audit --sql "CREATE TABLE t (id BIGINT UNSIGNED NOT NULL AUTO_INCREME
           },
           "statement_kind": "ddl",
           "explanation": {
-            "summary": "Require DDL column comment require",
+            "summary": "Require DDL column comment",
             "why": "The statement is missing a clause, option, or object that the shipped policy requires.",
             "risk": "Ignoring this rule can lead to schema changes that do not meet governance or review expectations.",
             "suggestion": "Add a COMMENT clause to column `id`"

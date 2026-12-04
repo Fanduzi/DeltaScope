@@ -111,7 +111,7 @@ Statement 1: DELETE
 Audit a `CREATE TABLE` statement:
 
 ```bash
-deltascope audit --sql "create table tbl_users (id bigint unsigned not null auto_increment comment 'id', created_at datetime not null default current_timestamp comment 'created', updated_at datetime not null default current_timestamp on update current_timestamp comment 'updated', primary key (id)) comment='users' engine=InnoDB default charset=utf8mb4"
+deltascope audit --sql "create table tbl_users (id bigint unsigned not null auto_increment comment 'id', email varchar(255) not null comment 'email', created_at datetime not null default current_timestamp comment 'created', updated_at datetime not null default current_timestamp on update current_timestamp comment 'updated', primary key (id)) comment='users' engine=InnoDB default charset=utf8mb4"
 ```
 
 Example excerpt:
@@ -124,7 +124,7 @@ Warnings: 1
 Notices: 0
 
 Statement 1: CREATE TABLE
-- [warning] ddl.column.default.require: column "id" should define a default value
+- [warning] ddl.column.default.require: column "email" should define a default value
 ```
 
 Audit a file:
@@ -137,7 +137,7 @@ Use JSON output for CI or agents:
 
 ```bash
 deltascope audit \
-  --sql "create table tbl_users (id bigint unsigned not null auto_increment comment 'id', created_at datetime not null default current_timestamp comment 'created', updated_at datetime not null default current_timestamp on update current_timestamp comment 'updated', primary key (id)) comment='users' engine=InnoDB default charset=utf8mb4" \
+  --sql "create table tbl_users (id bigint unsigned not null auto_increment comment 'id', email varchar(255) not null comment 'email', created_at datetime not null default current_timestamp comment 'created', updated_at datetime not null default current_timestamp on update current_timestamp comment 'updated', primary key (id)) comment='users' engine=InnoDB default charset=utf8mb4" \
   --format json \
   --fail-on warning
 ```

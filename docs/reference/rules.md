@@ -129,7 +129,7 @@ deltascope rules list --dialect postgresql --level warning --format json
       "dialect": "postgresql",
       "kind": "ddl",
       "category": "alter_table",
-      "summary": "Require DDL pg alter add check not valid require",
+      "summary": "Require DDL pg alter add check not valid",
       "enabled": true,
       "tags": ["ddl", "postgresql", "alter_table", "require"]
     }
@@ -166,7 +166,7 @@ Category:   dml_safety
 Config Key: dml.where.require
 
 Summary:
-  Require DML where require
+  Require DML where
 
 Why:
   The statement is missing a clause, option, or object that the shipped policy requires.
@@ -222,13 +222,13 @@ deltascope rules explain dml.where.require --format json
     "dialects": ["common"],
     "kind": "dml",
     "category": "dml_safety",
-    "summary": "Require DML where require",
+    "summary": "Require DML where",
     "why": "The statement is missing a clause, option, or object that the shipped policy requires.",
     "risk": "Ignoring this rule can allow high-impact data changes to proceed with less safety review.",
     "suggestion": "Add the required clause, option, or object explicitly so the rule no longer has to infer intent.",
     "config_key": "dml.where.require",
     "tags": ["dml", "common", "dml_safety", "require"],
-    "description": "Require DML where require. Default level is blocker, enabled=true, scope=dml, and the shipped policy treats it as a offline-safe rule.",
+    "description": "Require DML where. Default level is blocker, enabled=true, scope=dml, and the shipped policy treats it as a offline-safe rule.",
     "statement_kinds": ["dml"],
     "default_params": { "required": true },
     "metadata_aware": false,
@@ -285,7 +285,7 @@ These rules evaluate properties of the `CREATE TABLE` statement as a whole.
 
 | Rule ID | Description | Default Level | Metadata Required |
 |---------|-------------|:-------------:|:-----------------:|
-| `ddl.table.comment.require` | Table must have a non-empty COMMENT | warning | No |
+| `ddl.table.comment.require` | Checks for a non-empty inline table comment on MySQL and TiDB | warning | No |
 | `ddl.table.comment.max_length` | Table COMMENT must not exceed the Unicode code-point limit | warning | No |
 | `ddl.table.name.max_length` | Table name length limit | blocker | No |
 | `ddl.table.name.pattern.require` | Table name must match pattern (default: alphanumeric + underscore) | blocker | No |
@@ -298,7 +298,7 @@ These rules evaluate properties of the `CREATE TABLE` statement as a whole.
 | `ddl.table.columns.min_count` | Table must have at least N columns | blocker | No |
 | `ddl.table.primary_key.require` | Table must have a PRIMARY KEY | blocker | No |
 | `ddl.table.primary_key.columns.max_count` | PRIMARY KEY column count limit | warning | No |
-| `ddl.table.primary_key.bigint.require` | PRIMARY KEY column must be BIGINT | blocker | No |
+| `ddl.table.primary_key.bigint.require` | Single-column primary key must be BIGINT. PostgreSQL also accepts `bigserial`, `serial8` and their `pg_catalog`-qualified forms | blocker | No |
 | `ddl.table.primary_key.unsigned.require` | PRIMARY KEY column must be UNSIGNED | blocker | No |
 | `ddl.table.primary_key.auto_increment.require` | PRIMARY KEY column must be AUTO_INCREMENT | blocker | No |
 | `ddl.table.primary_key.not_null.require` | PRIMARY KEY column must be NOT NULL | blocker | No |
@@ -323,8 +323,8 @@ These rules evaluate each column definition within a `CREATE TABLE` statement.
 | `ddl.column.name.max_length` | Column name length limit | blocker | No |
 | `ddl.column.name.pattern.require` | Column name must match naming pattern | blocker | No |
 | `ddl.column.name.keyword.forbid` | Column name must not be a reserved keyword | blocker | No |
-| `ddl.column.comment.require` | Column must have a non-empty COMMENT | warning | No |
-| `ddl.column.default.require` | Column must have a DEFAULT value | warning | No |
+| `ddl.column.comment.require` | Checks for a non-empty inline column comment on MySQL and TiDB | warning | No |
+| `ddl.column.default.require` | Requires an explicit default except for database-allocated, generated, and BLOB/TEXT-like columns (including JSON). | warning | No |
 | `ddl.column.not_null.require` | Column must be NOT NULL | warning | No |
 | `ddl.column.varchar.max_length` | VARCHAR length limit | blocker | No |
 | `ddl.column.char.max_length` | CHAR length guidance | warning | No |
@@ -838,7 +838,7 @@ These rules guard against common PostgreSQL migration patterns that can cause ta
 | Rule ID | Description | Default Level | Metadata Required |
 |---------|-------------|:-------------:|:-----------------:|
 | `ddl.pg.create_index.concurrently.require` | A standard index build blocks writes, not ordinary reads. Consider `CONCURRENTLY` on ordinary tables; PostgreSQL 17 does not support it directly on partitioned tables. Findings include bounded index shape metadata: `index_kind`, `access_method`, `column_count`, `included_column_count`, `has_predicate`, `has_expression_keys`, `expression_count`. Metadata is additive and does not emit predicate or expression SQL text. | warning | No |
-| `ddl.pg.alter.add_column.non_null_default.rewrite.warn` | Flags a new `NOT NULL` column with a default, without determining volatility. A constant default on PostgreSQL 17 need not rewrite existing rows; a volatile default is evaluated per row. Findings include: `not_null`, `has_default`, `default_kind` (`literal`, `null`, `function_call`, `expression`, `unknown`). Metadata does not emit default expression text or function names. | warning | No |
+| `ddl.pg.alter.add_column.non_null_default.rewrite.warn` | Warns on a new `NOT NULL` column with a default classified as a function call, expression, `NULL`, or unknown. Literal defaults are silent. The audit does not resolve function volatility. Findings include `not_null`, `has_default`, and `default_kind` and omit expression text and function names. | warning | No |
 | `ddl.pg.alter.constraint_using_index.valid` | Checks exact `PRIMARY KEY` or `UNIQUE USING INDEX` prerequisites on a fresh ordinary PostgreSQL 17 table. Resolves default operator classes on key columns using exact and binary-compatible types, including PostgreSQL 17 polymorphic defaults. Unobserved applicable facts yield `unproven_constraint_using_index`. | blocker | No |
 | `ddl.pg.alter.constraint_columns.valid` | Checks exact PostgreSQL 17 PRIMARY KEY and UNIQUE key and INCLUDE members on fresh ordinary tables. Repeated key columns, missing members and observed system columns block. Also checks partition-key membership and bounded equality and collation compatibility on qualified partitioned roots. | blocker | Yes |
 | `ddl.pg.alter.add_foreign_key.targets.valid` | Checks exact table and column identities, referenced key eligibility, and column counts on fresh PostgreSQL 17 ordinary tables. An omitted reference column list uses the observed primary key. The selected key also supplies bounded equality and implicit conversion checks for scalar, domain, enum and array types. `ON DELETE SET NULL` and `SET DEFAULT` column lists must name members of the declared foreign key. Also rejects a single `ADD FOREIGN KEY … NOT VALID` on a confirmed schema-qualified partitioned source table in PostgreSQL 17. | blocker | No |

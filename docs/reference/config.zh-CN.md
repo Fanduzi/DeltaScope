@@ -251,7 +251,7 @@ rules:
 
 ### `ddl.table.comment.require`
 
-要求 `CREATE TABLE` 语句包含非空 `COMMENT` 子句，以描述表的用途。
+要求 MySQL 和 TiDB 的 `CREATE TABLE` 声明非空表注释。
 
 - **默认**：已启用，级别 `warning`
 
@@ -933,7 +933,7 @@ rules:
 
 ### `ddl.table.primary_key.bigint.require`
 
-要求单列主键使用 `BIGINT` 类型。
+要求单列主键使用 `BIGINT`。PostgreSQL 也接受 `bigserial`、`serial8` 及其 `pg_catalog` 限定名。
 
 - **默认**：已启用，级别 `blocker`
 
@@ -1063,7 +1063,7 @@ rules:
 
 ### `ddl.column.comment.require`
 
-要求每个列都定义 `COMMENT`。
+要求 MySQL 和 TiDB 的 `CREATE TABLE` 为每列声明非空注释。
 
 - **默认**：已启用，级别 `warning`
 
@@ -1193,7 +1193,7 @@ rules:
 
 ### `ddl.column.default.require`
 
-要求每个列（blob/text 类型除外）都声明默认值（DEFAULT）。
+除数据库自动分配值的列、生成列以及 BLOB/TEXT 类列（含 JSON）外，列必须声明 DEFAULT。
 
 - **默认**：已启用，级别 `warning`
 
@@ -3182,7 +3182,7 @@ rules:
 
 ### `ddl.pg.alter.add_column.non_null_default.rewrite.warn`
 
-遇到 `ADD COLUMN … NOT NULL DEFAULT …` 时提醒，并不表示一定会重写表。PostgreSQL 17 普通表可以添加 `bigint NOT NULL DEFAULT 7` 而不重写已有行；`nextval(...)` 这类易变默认值则需要逐行求值。两种路径都需要表锁。
+添加带默认值的 `NOT NULL` 列时，函数调用、表达式、`NULL` 或未知分类会触发提醒。字面量默认值不触发提醒。审计不推断函数的易变性。PostgreSQL 17 普通表可以添加 `bigint NOT NULL DEFAULT 7` 而不重写已有行；`nextval(...)` 这类易变默认值则需要逐行求值。两种路径都需要表锁。
 
 - **默认**：已启用，级别 `warning`
 - **参数**：无

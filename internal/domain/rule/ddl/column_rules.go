@@ -78,7 +78,7 @@ func newColumnCommentRequiredRule(cfg policy.RulePolicy) (rule.StatementRule, er
 func (r columnCommentRequiredRule) ID() string { return ruleIDColumnCommentRequire }
 
 func (r columnCommentRequiredRule) AppliesTo(statement spec.Statement) bool {
-	return r.required && appliesToCreateTableColumns(statement)
+	return r.required && statement.Dialect != spec.DialectPostgreSQL && appliesToCreateTableColumns(statement)
 }
 
 func (r columnCommentRequiredRule) Evaluate(ctx context.Context, statement spec.Statement) ([]rule.Finding, error) {
@@ -249,7 +249,8 @@ func (r columnDefaultRequiredRule) Evaluate(ctx context.Context, statement spec.
 		if err := ctx.Err(); err != nil {
 			return nil, err
 		}
-		if column.HasDefault || isBlobTextLike(column) {
+		if column.HasDefault || isBlobTextLike(column) || column.AutoIncrement || column.AutoRandom || column.IsIdentity ||
+			column.Generated != nil || strings.TrimSpace(column.GeneratedWhen) != "" || postgresSerialBits(statement.Dialect, column) != 0 {
 			continue
 		}
 		findings = append(findings, rule.Finding{

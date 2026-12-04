@@ -2298,7 +2298,7 @@
     "exit": 0,
     "verdict": "review",
     "statements": 1,
-    "findings": 6,
+    "findings": 3,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -2311,22 +2311,7 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -2350,7 +2335,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 8,
+    "findings": 5,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -2363,27 +2348,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -2412,7 +2382,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 6,
+    "findings": 4,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -2425,22 +2395,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -2464,7 +2424,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 8,
+    "findings": 5,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -2477,27 +2437,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -2526,7 +2471,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 6,
+    "findings": 4,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -2539,22 +2484,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -2578,7 +2513,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 8,
+    "findings": 5,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -2591,22 +2526,7 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -2640,7 +2560,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 10,
+    "findings": 7,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -2653,27 +2573,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -2739,7 +2644,7 @@
     "exit": 0,
     "verdict": "review",
     "statements": 1,
-    "findings": 4,
+    "findings": 2,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -2752,17 +2657,7 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -2781,7 +2676,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 6,
+    "findings": 4,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -2794,22 +2689,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -2833,7 +2718,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 6,
+    "findings": 4,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -2846,22 +2731,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -2885,7 +2760,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 6,
+    "findings": 4,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -2898,22 +2773,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -2937,7 +2802,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 2,
-    "findings": 5,
+    "findings": 4,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -2954,11 +2819,6 @@
       "index": 0,
       "rule_id": "ddl.pg.create_type.composite.notice",
       "level": "notice"
-     },
-     {
-      "index": 1,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
      },
      {
       "index": 1,
@@ -2986,7 +2846,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 8,
+    "findings": 5,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -2999,27 +2859,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -3048,7 +2893,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 8,
+    "findings": 5,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -3061,22 +2906,7 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -3110,7 +2940,7 @@
     "exit": 0,
     "verdict": "review",
     "statements": 1,
-    "findings": 4,
+    "findings": 2,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -3123,17 +2953,7 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -3152,7 +2972,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 7,
+    "findings": 5,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -3165,22 +2985,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -3209,7 +3019,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 8,
+    "findings": 6,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -3222,22 +3032,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -3314,7 +3114,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 7,
+    "findings": 5,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -3327,22 +3127,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -3371,7 +3161,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 9,
+    "findings": 4,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -3384,37 +3174,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.default.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.default.require",
       "level": "warning"
      },
      {
@@ -3438,7 +3203,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 6,
+    "findings": 3,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -3451,27 +3216,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.default.require",
       "level": "warning"
      },
      {
@@ -3490,7 +3240,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 6,
+    "findings": 3,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -3503,27 +3253,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.default.require",
       "level": "warning"
      },
      {
@@ -3542,7 +3277,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 6,
+    "findings": 3,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -3555,27 +3290,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.default.require",
       "level": "warning"
      },
      {
@@ -3594,7 +3314,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 9,
+    "findings": 5,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -3607,32 +3327,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.default.require",
       "level": "warning"
      },
      {
@@ -3823,7 +3523,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 4,
+    "findings": 3,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -3834,11 +3534,6 @@
      "CREATE TABLE events_child () INHERITS (events)"
     ],
     "finding_entries": [
-     {
-      "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
      {
       "index": 0,
       "rule_id": "ddl.table.primary_key.require",
@@ -3865,7 +3560,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 6,
+    "findings": 4,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -3878,22 +3573,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -3917,7 +3602,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 6,
+    "findings": 4,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -3930,22 +3615,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -3969,7 +3644,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 6,
+    "findings": 4,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -3982,22 +3657,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -4021,7 +3686,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 6,
+    "findings": 4,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -4034,22 +3699,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -4073,7 +3728,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 6,
+    "findings": 4,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -4086,22 +3741,12 @@
     "finding_entries": [
      {
       "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
       "rule_id": "ddl.table.primary_key.require",
       "level": "blocker"
      },
      {
       "index": 0,
       "rule_id": "ddl.table.audit_columns.require",
-      "level": "warning"
-     },
-     {
-      "index": 0,
-      "rule_id": "ddl.column.comment.require",
       "level": "warning"
      },
      {
@@ -4125,7 +3770,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 4,
+    "findings": 3,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -4136,11 +3781,6 @@
      "CREATE TABLE users_copy (LIKE users INCLUDING ALL)"
     ],
     "finding_entries": [
-     {
-      "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
      {
       "index": 0,
       "rule_id": "ddl.table.primary_key.require",
@@ -4167,7 +3807,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 4,
+    "findings": 3,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -4178,11 +3818,6 @@
      "CREATE TABLE users_copy (LIKE users)"
     ],
     "finding_entries": [
-     {
-      "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
      {
       "index": 0,
       "rule_id": "ddl.table.primary_key.require",
@@ -4209,7 +3844,7 @@
     "exit": 1,
     "verdict": "reject",
     "statements": 1,
-    "findings": 4,
+    "findings": 3,
     "diagnostics": 0,
     "unsupported": 0,
     "coverage": "complete",
@@ -4220,11 +3855,6 @@
      "CREATE TABLE users_copy (LIKE users INCLUDING ALL EXCLUDING CONSTRAINTS)"
     ],
     "finding_entries": [
-     {
-      "index": 0,
-      "rule_id": "ddl.table.comment.require",
-      "level": "warning"
-     },
      {
       "index": 0,
       "rule_id": "ddl.table.primary_key.require",

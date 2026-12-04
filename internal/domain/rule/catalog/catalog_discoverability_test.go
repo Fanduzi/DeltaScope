@@ -228,8 +228,8 @@ func TestRepresentativeRulesExist(t *testing.T) {
 	}{
 		// Common DDL blocker.
 		{"ddl.table.primary_key.require", "common", "ddl", rule.LevelBlocker, "table"},
-		// Common DDL warning.
-		{"ddl.table.comment.require", "common", "ddl", rule.LevelWarning, "table"},
+		// MySQL-family DDL warning.
+		{"ddl.table.comment.require", "mysql", "ddl", rule.LevelWarning, "table"},
 		// PostgreSQL notice.
 		{"ddl.pg.table.foreign_key.cross_schema.advisory", "postgresql", "ddl", rule.LevelNotice, "table"},
 		// PostgreSQL warning.
