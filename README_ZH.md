@@ -165,13 +165,38 @@ deltascope audit \
 }
 ```
 
-`coverage.status` 表示被识别语句的每个方面是否都有已审计语义（`complete`、`unverified`、`incomplete`）。已识别但未支持的语句保留在 `statements` 中并标记 `coverage.status=incomplete`，携带有界的 `unsupported` 证据，verdict 至少降为 `review`，并通过 `ErrUnsupportedStatement`（SDK）、退出码 1（CLI）、HTTP 400、MCP `isError=true` 暴露。声明了必需元数据事实的已启用必需规则在事实不可得时按语句报告 `evidence_gaps`（`rule_id`、`reason_code`、`required_facts`）：gap 不是 finding，它把语句标记为 `unverified`，将 verdict 降为 `review`，并按 warning 等效权重参与 `--fail-on` 判断。
+### 策略预设与起始配置
 
-MySQL/TiDB 每个请求的有序 enrichment 及后续规则评估固定限额为 **1024 条顶层、已归一化 statement**。第 1024 条正常处理；第 1025 条及所有后句仍保留在结果中，标记 `coverage.status=incomplete`，并各有一个 feature 为 `audit.resource_limit` 的 `unsupported` 条目。这不是可关闭的 policy rule：部分结果至少为 `review`（此前的 `reject` 保留），沿用既有 unsupported 错误通道（application/SDK `ErrUnsupportedStatement`、CLI 即使 `--fail-on none` 也退出 1、HTTP 400、MCP `isError=true`）。真正的 parser failure 仍优先，包括 CLI 退出 2。检查位于 **parse/extract 之后**，不限制 SQL 大小、解析深度、运行时长或内存，也不是 OOM 防护；解析、归一化输入和结果保存仍可随输入增长。PostgreSQL 路径不变。将迁移拆成多个请求并不天然等价，因为前序推导出的表结构不会跨请求保留。详见[有序审计额度合同](docs/reference/audit-capability-matrix.md#ordered-audit-statement-quota-mysqltidb)。
+用内置基线代替手写大量规则块：
 
-已识别的 MySQL/TiDB 存储对象生命周期语句（`PROCEDURE`、`FUNCTION`、`TRIGGER`、`EVENT` 的 create/alter/drop）保留外层迁移的表事实：定义对象不会执行体内 SQL，删除对象也不会删除同名表。这里只跳过外层表状态变更——语句自身仍被审计：MySQL 体成员通过共享静态成员分析器审计（`routine.*`、`trigger.*`、`event.*` 作用域证据，含 `*.body.*` 有界成员），触发器将 `OLD`/`NEW` 合法性绑定到所声明事件，事件建模调度形态并在保持启用时给出调度执行告警；TiDB 形态保留 vendor boundary。前序污染和资源阻断不会被清除，语句仍各占一个顶层 statement 名额。任何体都不会执行，不模拟调度器或触发器动作，TiDB 也不因此获得存储对象支持。详见[存储对象生命周期与外层表状态](docs/reference/audit-capability-matrix.md#stored-object-lifecycle-and-outer-table-state-mysqltidb).
+```bash
+deltascope audit --preset safety --file ./migrations/20260328_add_column.sql
+deltascope audit --preset standard --file ./migrations/20260328_add_column.sql
+```
 
-版本依赖检查（当前为 `ddl.index.key_length.max_bytes.require`）从规范化版本事实与带已知位的实例事实解析边界。离线审计可用 `--target-version [v]MAJOR.MINOR.PATCH` 提供该事实——结果携带顶层 `version` 块（`product`、规范化 `version`、`source`、`validated_range`）。在线审计时观测到的服务器身份为准，其产品由 banner 自身推导：`--target-version` 与观测值相等则继续，版本或产品不等则是输入错误（SDK typed error、CLI 退出码 2、HTTP 400、MCP `isError=true`），原始服务器 banner 不会出现在输出中。当可能改变结果的版本或实例事实缺失时（例如未观测到的 `innodb_page_size` 或 TiDB `max-index-length`），规则报告有界 `evidence_gaps`，绝不按默认值处理；已验证系列为 MySQL 5.7.x/8.0.x/8.4.x 与 TiDB 8.5.x。
+从预设生成起始配置，再只覆盖需要改的字段：
+
+```bash
+deltascope config init --preset safety > deltascope.yaml
+```
+
+```yaml
+preset: safety
+overrides:
+  ddl.table.engine.allowlist:
+    enabled: true
+  ddl.index.key_length.max_bytes.require:
+    level: blocker
+```
+
+同时省略 `--preset` 与 `--config` 时仍使用完整的 `strict` 默认策略，现有流水线行为不变。没有数据库连接的离线审计可能报告 `coverage.status=unverified`、`verdict=review` 且零 finding，但在 `--fail-on blocker` 下仍以 `0` 退出；这是证据缺口，不是“完全没问题”。预设内容与 `overrides:` 合并规则见[配置参考](docs/reference/config.zh-CN.md)。
+
+### 审计合同与能力
+
+- **覆盖与错误**：`coverage.status` 为 `complete`、`unverified` 或 `incomplete`。已识别但不支持的语句保留在 `statements` 中，标记 `coverage.status=incomplete` 并携带有界 `unsupported` 证据，verdict 至少为 `review`，通过 `ErrUnsupportedStatement`（SDK）、CLI 退出 1、HTTP 400 或 MCP `isError=true` 暴露。缺失的元数据事实成为非 finding 的 `evidence_gaps`（`rule_id`、`reason_code`、`required_facts`）：语句标记为 `unverified`，verdict 降为 `review`，并按 warning 等效权重参与 `--fail-on`。详见 [CLI 参考](docs/reference/cli.zh-CN.md)。
+- **有序审计配额（MySQL/TiDB）**：每个请求最多处理 1024 条顶层、已归一化 statement。后续语句保留在结果中，标记 `coverage.status=incomplete` 并携带 `audit.resource_limit` 证据；这不是 policy rule，真正的 parser failure 仍优先。详见[有序审计语句配额](docs/reference/audit-capability-matrix.zh-CN.md#ordered-audit-statement-quota)。
+- **存储对象生命周期（MySQL/TiDB）**：存储过程、函数、触发器、事件的体只做静态分析，绝不执行；定义或删除对象不会改动同名外层表。详见[存储对象生命周期与外层表状态](docs/reference/audit-capability-matrix.zh-CN.md#stored-object-lifecycle-and-outer-table-state)。
+- **版本与实例事实**：离线用 `--target-version [v]MAJOR.MINOR.PATCH` 提供版本；在线以观测到的服务器身份为准，原始 banner 不会出现在输出中。缺失事实产生有界 `evidence_gaps`，绝不按默认值处理。详见[版本身份与实例事实](docs/reference/audit-capability-matrix.zh-CN.md#version-identity-and-instance-facts)。
 
 审核 TiDB 语句：
 
@@ -217,7 +242,23 @@ deltascope audit --dialect postgresql --file ./migrations/20260409_add_index.sql
 deltascope audit --file ./migrations.sql --format github-summary --fail-on none >> "$GITHUB_STEP_SUMMARY"
 ```
 
-完整的 GitHub Actions 工作流（结合 `config lint --strict` 门禁、`github-actions` 内联注解和 `github-summary` 任务摘要）见 [github-actions.yml](docs/examples/github-actions.yml)。各输出格式见 [cli.zh-CN.md](docs/reference/cli.zh-CN.md)。
+审核输出格式包括 `markdown`（默认）、`json`、`github-actions`、`github-summary`、`sarif` 和 `gitlab-codequality`。
+
+### GitHub Actions Composite Action
+
+单步完成审核、内联注解和任务摘要：
+
+```yaml
+- uses: Fanduzi/deltascope@v0.515.0
+  with:
+    dialect: postgresql
+    preset: safety
+    files: migrations/**/*.sql
+```
+
+`v0.515.0` 之后的下一个版本将支持多方言和 `preset` 输入，并可创建或更新 PR 评论。在该版本发布前，可用只读 CLI 工作流运行 `config lint --strict`、生成内联注解和任务摘要。见 [docs/examples/github-actions.yml](docs/examples/github-actions.yml)。
+
+要让复合操作使用默认的 `${{ github.token }}` 发布 PR 评论，请为任务授予 `pull-requests: write` 权限。设置 `token: ''` 可关闭评论。输出格式见 [CLI 参考](docs/reference/cli.zh-CN.md)。
 
 在 GitLab CI 中使用 `--format gitlab-codequality` 并将 `gl-code-quality-report.json` 发布为 Code Quality 制品；详见 [use-deltascope-in-gitlab-ci.zh-CN.md](docs/recipe/use-deltascope-in-gitlab-ci.zh-CN.md)。
 

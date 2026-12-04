@@ -4,6 +4,16 @@ This roadmap tracks near-term engineering milestones and explicit follow-up work
 
 It is not a promise of exhaustive SQL grammar support. DeltaScope continues to prioritize tested, auditable, offline-first coverage over broad syntax claims.
 
+## Current Milestone (in progress on `milestone/dx-ci-foundation`): DX & CI Foundation (#151)
+
+This milestone lowers adoption friction without breaking existing audit engine contracts. It is in progress on `milestone/dx-ci-foundation` and is not a release announcement.
+
+- **DX-T1 (#152) — default-policy false-positive fixes:** auto-increment, identity, generated, and PostgreSQL serial columns stop requiring an authored default; `bigserial`/`serial8` count as bigint primary keys; inline comment checks stay MySQL/TiDB; constant literal defaults no longer trigger the PostgreSQL rewrite advisory; catalog summaries stop stuttering. [Decision](decisions/2026-12-05-dx-t1-default-false-positive-fixes.md).
+- **DX-T2 (#153) — policy presets and overrides:** built-in `safety`, `standard`, and `strict` presets, backward-compatible `strict` default, safe incremental `preset:` + `overrides:` YAML, and `config init --preset`. [Decision](decisions/2026-12-05-dx-t2-policy-presets-and-overrides.md).
+- **DX-T3 (#154) — composite action and Quick Start:** multi-dialect `action.yml` inputs (`dialect`, `preset`, `target-version`), native `github-actions` annotations and `github-summary`, Linux and macOS runners, an idempotent PR comment, plus a shorter bilingual Quick Start. [Decision](decisions/2026-12-05-dx-t3-action-output-and-pr-comment-contract.md).
+
+No new release tag is claimed by this section. The latest completed release remains v0.515.0 below.
+
 ## Latest Completed Milestone: v0.515.0 Rule-Family Follow-up
 
 v0.515.0 expands catalog-backed PostgreSQL 17 DDL checks and improves MySQL stored-object and MySQL/TiDB index-dependency auditing. The program ledger records 19 families, 63 original inventory rows, and 379 version cells with their associated evidence and limits. [Release notes](releases/release-notes-v0.515.0.md) · [Rule-family ledger](plans/2026-11-17-rule-backlog-ledger.md#program-closeout-for-the-19-planned-families)
@@ -300,6 +310,15 @@ The upgrade replay compares both published CLIs for partition-root `ALTER TABLE`
 This section is a **deferred backlog / evidence watchlist**. It records intentional non-work so quality and boundary follow-ups are not forgotten.
 
 It is **not** a version plan, release commitment, or ordered milestone queue. Items below have **no** assigned version, date, or "next milestone" status. Nothing here is shipped, scheduled, or promised. Reopening any item requires the stated new evidence; absence of evidence keeps the published fail-closed / out-of-scope boundary.
+
+### M2 backlog (no version assigned)
+
+The M2 follow-ups are open backlog items, not a release plan:
+
+- **#155** — structured inline SQL suppression (`-- deltascope:ignore`) with explicit report visibility.
+- **#156** — multi-file, directory, and ordered migration-chain input for CLI audit.
+- **#157** — repository hygiene: lightweight verification evidence policy and `docs/verification` cleanup.
+- **#158** — second architecture review and convergence (PostgreSQL 53-pass enrichment and large-file modularization).
 
 Published Query Access boundaries that these items must not rewrite by documentation alone:
 

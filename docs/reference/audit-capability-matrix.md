@@ -20,6 +20,11 @@ This matrix lists every rule shipped with DeltaScope, its rule ID, whether it ru
 |------------|--------|-------|
 | affected-row threshold | opt-in | the audit flow computes conservative statement-level impact estimates by default; `dml.impact.estimate` / `dml.impact.rows.max_count` / `dml.impact.ratio.max_percent` are cataloged as default-disabled and require caller config to emit findings |
 
+<a id="version-identity-and-instance-facts"></a>
+## Version Identity and Instance Facts (MySQL/TiDB)
+
+Version-dependent checks (for example `ddl.index.key_length.max_bytes.require`) resolve their bound from a canonical version fact plus known-bit instance facts. Supply the version offline with `--target-version [v]MAJOR.MINOR.PATCH`; the result then carries a top-level `version` block (`product`, canonical `version`, `source`, `validated_range`). Online the observed server identity is authoritative and its product is derived from the banner itself: a matching `--target-version` proceeds, while a version or product mismatch is an input error (SDK typed error, CLI exit 2, HTTP 400, MCP `isError=true`). The raw server banner is never projected into output. A missing version or instance fact that could change an outcome (for example an unobserved `innodb_page_size` or TiDB `max-index-length`) produces a bounded `evidence_gaps` entry instead of a default. The validated series is MySQL 5.7.x, 8.0.x, and 8.4.x plus TiDB 8.5.x; a syntactically valid version outside it remains bounded version evidence gaps rather than an input error.
+
 ---
 
 ## Ordered Audit Statement Quota (MySQL/TiDB)

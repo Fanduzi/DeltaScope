@@ -41,6 +41,7 @@ is unchanged.
 | test_pr_workflow_contract.py | Regression test that the pull-request / `main` workflow keeps unguarded `go test ./...`, `make pg-unit-test-gates`, and SQL corpus gates, rejects step/job `if:` guards, and does not fold Docker metadata e2e into those unit jobs |
 | verify_docs_examples.py | Static, release-oriented drift check for current public docs/examples: catches stale DeltaScope commands, frozen CLI `"loaded": 371` examples that treated Loaded as Catalog size, incomplete audit output-format inventories, each PostgreSQL metadata-aware audit command without `--database` or `--schema`, GitHub Actions/GitLab CI workflow-shape drift, release-version pins (including the `action.yml` `uses: Fanduzi/deltascope@vX.Y.Z` example pin; never a floating `@v0`), CLI audit metadata/connection flag inventory (including `--metadata-connect-timeout` and PostgreSQL `--database`), SDK `Result` shape tokens (`Unsupported`, `Diagnostics`, `ErrUnsupportedStatement`), MCP source-build version drift (rejects a literal `defaults to vX.Y.Z` in favor of `pkg/deltascope.DefaultVersion`), and unpinned active MCP launcher surfaces (requires `npx -y --prefer-online @fanduzi/deltascope-mcp@latest` in the curated root README, MCP recipe, npm package README, landing, and `.mcp.json` surfaces). GitHub/GitLab checks are YAML-structure-aware via stdlib only (no PyYAML): they require `permissions.contents: read` in a real permissions block and `artifacts.reports.codequality` in a real artifacts block, not merely in prose/comments, and every finding carries a 1-based line number anchored to the relevant section. Does not execute docs snippets or call external services |
 | test_verify_docs_examples.py | Unit tests for the docs/examples drift checker |
+| test_action_yml.py | Hermetic contract tests for `action.yml`: input/output/pin structure, the real audit step against a fake `deltascope` binary (space-separated and recursive globs, PostgreSQL preset/target version, annotations, output/summary/PR-comment Markdown), and marker-based PR comment POST/PATCH upsert against a loopback GitHub API mock; no external network or Docker |
 | test_cli_metadata_e2e.sh | Starts Docker fixtures, seeds TiDB, runs metadata-aware CLI e2e flows including MySQL/TiDB database/schema aliases, MODIFY nullability transitions, and DML target-table existence cases, and provides JSON assertion helpers |
 | test_mcp_metadata_e2e.sh | Starts Docker MySQL/TiDB fixtures and runs the tagged MCP metadata-aware e2e smoke tests for direct and connection_ref paths |
 | test_http_metadata_e2e.sh | Starts Docker MySQL/TiDB fixtures and runs the tagged HTTP metadata-aware e2e smoke tests against the live JSON API |
@@ -110,6 +111,7 @@ is unchanged.
 - `make pretag-candidate-test`
 - `make posttag-candidate-test`
 - `bash scripts/test_install.sh`
+- `python3 scripts/test_action_yml.py`
 - `make ddl-golden TASK=<id> ARTIFACT_DIR=<dir>`
 - `make ddl-golden-validator-test`
 - `make ddl-inventory-gate`

@@ -6,6 +6,27 @@
 
 **Pattern legality checks**（例如 `*.name.pattern.require`、`*.name.keyword.forbid`）用于约束词法合法性。**Structured naming governance**（例如 `prefix`、`suffix`、`contains`）用于约束团队命名约定。这两层能力互补，不互相替代。
 
+## 审计合同与版本事实
+
+<a id="ordered-audit-statement-quota"></a>
+### 有序审计语句配额（MySQL/TiDB）
+
+每个 MySQL/TiDB 审计请求最多 **1024 条顶层、已归一化 statement** 进入有序 enrichment 与后续规则评估。DDL、DML、只读、session 和已标记不支持的语句各占一个名额；ALTER 子动作、表、列和字符串内分号不是独立单位，仅注释块和 parser failure 不会凭空增加 statement。恰好 1024 条不产生 resource 条目。配额按请求生效（并发调用亦然），不因污染、不支持输入或策略变更而重置；没有 request/SDK 字段、flag、环境变量或策略开关可以调整它。PostgreSQL 路径不变。
+
+第 1024 条正常处理；第 1025 条及之后仍保留原 index、kind、raw/normalized SQL 和源位置，标记 `coverage.status=incomplete`，并各追加一个 feature 为 `audit.resource_limit`、reason 为 `ordered-state statement budget exhausted` 的 `unsupported` 条目。它不是 policy rule，也不产生 finding 或 evidence gap；部分结果至少为 `review`（此前的 `reject` 保留），沿用既有 unsupported 错误通道（application/SDK `ErrUnsupportedStatement`、CLI 即使 `--fail-on none` 也退出 1、HTTP 400、MCP `isError=true`）。真正的 parser failure 仍优先，包括 CLI 退出 2。检查位于 parse/extract 之后，不限制 SQL 大小、解析深度、运行时长、内存或 OOM；将迁移拆成多个请求不天然等价，因为前序推导出的表结构不会跨请求保留。详见[有序审计资源限额决策](../decisions/2026-10-05-ddl-ordered-audit-resource-limit.md)。
+
+<a id="stored-object-lifecycle-and-outer-table-state"></a>
+### 存储对象生命周期与外层表状态（MySQL/TiDB）
+
+已识别的 `CREATE/ALTER/DROP PROCEDURE`、`CREATE/ALTER/DROP FUNCTION`、`CREATE/DROP TRIGGER`、`CREATE/ALTER/DROP EVENT` 只在外层 Prospective Schema State 上保持中立：定义对象不执行其体，删除过程不删除同名表。共享 state dispatcher 只使用规范化 operation enum，不根据 SQL、unsupported feature 字符串或名称猜测身份，也不要求语句自身 coverage 完整。意外的 table/DML payload 仍走旧的保守路径。
+
+语句自身仍被审计：MySQL 体通过共享静态成员分析器审计（`routine.*`、`trigger.*`、`event.*` 作用域证据，含 `*.body.*` 有界成员）；触发器将 `OLD`/`NEW` 合法性绑定到所声明事件；事件建模调度形态并在保持启用时给出执行告警。TiDB 形态保留 vendor boundary，不获得存储对象支持。体不是额外外层 statement，也不会清除表统计或成员知识；前序污染和资源限制不会被清除，每条语句仍占一个 statement 名额。任何体都不执行，不模拟调度器或触发器动作。
+
+<a id="version-identity-and-instance-facts"></a>
+### 版本身份与实例事实（MySQL/TiDB）
+
+版本依赖检查（例如 `ddl.index.key_length.max_bytes.require`）从规范化版本事实与带已知位的实例事实解析边界。离线用 `--target-version [v]MAJOR.MINOR.PATCH` 提供版本；结果携带顶层 `version` 块（`product`、规范化 `version`、`source`、`validated_range`）。在线审计以观测到的服务器身份为准，产品由 banner 自身推导：`--target-version` 与观测值相等则继续，版本或产品不匹配是输入错误（SDK typed error、CLI 退出码 2、HTTP 400、MCP `isError=true`），原始服务器 banner 不会出现在输出中。当可能改变结果的版本或实例事实缺失时（例如未观测到的 `innodb_page_size` 或 TiDB `max-index-length`），规则报告有界 `evidence_gaps`，绝不按默认值处理。已验证系列为 MySQL 5.7.x/8.0.x/8.4.x 与 TiDB 8.5.x；系列外但语法合法的版本仍只产生有界版本证据缺口，不是输入错误。
+
 ---
 
 ## DDL：CREATE TABLE

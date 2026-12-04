@@ -1,7 +1,7 @@
 # action.yml — DeltaScope GitHub Actions Composite Action
 # Caller usage: uses: Fanduzi/deltascope@v0.515.0
 name: 'DeltaScope SQL Audit'
-description: 'Offline SQL audit for MySQL/TiDB migrations — runs deltascope CLI, annotates the step summary, and optionally comments on pull requests.'
+description: 'Audit MySQL, TiDB, and PostgreSQL migrations with inline annotations, a job summary, and an optional idempotent PR comment.'
 author: 'Fanduzi'
 
 branding:
@@ -14,53 +14,78 @@ inputs:
     required: false
     default: 'latest'
   files:
-    description: 'Glob pattern (relative to repo root) of SQL files to audit, e.g. migrations/*.sql.'
+    description: 'SQL file globs relative to the repository root. Supports recursive ** and space- or newline-separated patterns. Wrap a pattern containing spaces in quotes.'
     required: false
     default: 'migrations/*.sql'
+  dialect:
+    description: 'SQL dialect: mysql | tidb | postgresql'
+    required: false
+    default: 'mysql'
+  preset:
+    description: 'Optional built-in policy preset: safety | standard | strict'
+    required: false
+    default: ''
+  target-version:
+    description: 'Optional target database version [v]MAJOR.MINOR.PATCH'
+    required: false
+    default: ''
   fail-on:
-    description: 'Minimum severity that causes a non-zero exit: blocker | warning | notice | none'
+    description: 'Fail Threshold for non-zero exit: blocker | warning | notice | none'
     required: false
     default: 'blocker'
   config:
-    description: 'Path to a deltascope YAML policy config file. Leave blank to use built-in defaults.'
+    description: 'Path to a deltascope YAML policy config file'
     required: false
     default: ''
+  annotations:
+    description: 'Emit GitHub Actions inline annotations using --format github-actions (true | false)'
+    required: false
+    default: 'true'
   token:
-    description: 'GitHub token used to post a PR comment with the audit summary. Set to empty string to disable PR comments.'
+    description: 'GitHub token used to upsert a PR summary comment. Set to empty string to disable PR comments.'
     required: false
     default: '${{ github.token }}'
 
 outputs:
   has-issues:
-    description: '"true" if any file has findings at or above fail-on threshold, otherwise "false".'
+    description: '"true" if any file triggers the Fail Threshold or the audit reports an error, otherwise "false".'
     value: '${{ steps.audit.outputs.has-issues }}'
   result:
-    description: 'JSON array of per-file audit results.'
+    description: 'JSON array of per-file results with file, exit_code, verdict, coverage, summary, and findings.'
     value: '${{ steps.audit.outputs.result }}'
 
 runs:
   using: 'composite'
   steps:
-    # ── 1. Resolve version ────────────────────────────────────────────────────
     - name: Resolve DeltaScope version
       id: resolve-version
       shell: bash
+      env:
+        DS_VERSION: '${{ inputs.version }}'
       run: |
         set -euo pipefail
-        INPUT_VERSION="${{ inputs.version }}"
-        if [[ "${INPUT_VERSION}" == "latest" ]]; then
-          RESOLVED=$(curl -fsSL \
-            -H "Accept: application/vnd.github+json" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            https://api.github.com/repos/Fanduzi/DeltaScope/releases/latest \
-            | grep -Po '"tag_name":\s*"\K[^"]+' | head -1)
-        else
-          RESOLVED="${INPUT_VERSION}"
+        rm -f "${RUNNER_TEMP:-/tmp}/deltascope-pr-comment.md"
+        tag_pattern='^v[0-9]+\.[0-9]+\.[0-9]+$'
+        tag="$DS_VERSION"
+        if [[ "$tag" == latest ]]; then
+          if ! tag=$(curl -fsSL --connect-timeout 15 --max-time 60 https://api.github.com/repos/Fanduzi/DeltaScope/releases/latest 2>/dev/null \
+              | python3 -c 'import json, sys; print(json.load(sys.stdin)["tag_name"])' 2>/dev/null) \
+              || [[ ! "$tag" =~ $tag_pattern ]]; then
+            release_url='https://github.com/Fanduzi/DeltaScope/releases'
+            redirect=$(curl -fsSL --connect-timeout 15 --max-time 60 -o /dev/null -w '%{url_effective}' "$release_url/latest" 2>/dev/null) || redirect=''
+            case "$redirect" in
+              "$release_url/tag/"*) tag="${redirect#"$release_url/tag/"}" ;;
+              *) tag='' ;;
+            esac
+          fi
         fi
-        echo "Resolved DeltaScope version: ${RESOLVED}"
-        echo "version=${RESOLVED}" >> "${GITHUB_OUTPUT}"
+        if [[ ! "$tag" =~ $tag_pattern ]]; then
+          echo 'Could not resolve a stable DeltaScope release. Set version to a vX.Y.Z release tag.' >&2
+          exit 1
+        fi
+        echo "Resolved DeltaScope version: $tag"
+        printf 'version=%s\n' "$tag" >> "$GITHUB_OUTPUT"
 
-    # ── 2. Install deltascope binary ──────────────────────────────────────────
     - name: Install deltascope
       id: install
       shell: bash
@@ -68,119 +93,253 @@ runs:
         DS_VERSION: '${{ steps.resolve-version.outputs.version }}'
       run: |
         set -euo pipefail
-        OS="linux"
-        ARCH=$(uname -m)
-        case "${ARCH}" in
-          x86_64)  ARCH="amd64" ;;
-          aarch64) ARCH="arm64" ;;
-          *) echo "Unsupported architecture: ${ARCH}"; exit 1 ;;
+        os=$(uname -s)
+        case "$os" in
+          Linux) os=linux ;;
+          Darwin) os=darwin ;;
+          *) echo "Unsupported operating system: $os" >&2; exit 1 ;;
+        esac
+        arch=$(uname -m)
+        case "$arch" in
+          x86_64) arch=amd64 ;;
+          aarch64|arm64) arch=arm64 ;;
+          *) echo "Unsupported architecture: $arch" >&2; exit 1 ;;
         esac
 
-        RAW_VERSION="${DS_VERSION#v}"   # strip leading 'v'
-        ARCHIVE="deltascope_${RAW_VERSION}_${OS}_${ARCH}.tar.gz"
-        URL="https://github.com/Fanduzi/DeltaScope/releases/download/${DS_VERSION}/${ARCHIVE}"
+        bin_dir="${RUNNER_TEMP:-/tmp}/deltascope-bin"
+        mkdir -p "$bin_dir"
+        archive=$(mktemp "$bin_dir/archive.XXXXXX")
+        trap 'rm -f "$archive"' EXIT
+        asset="deltascope_${DS_VERSION#v}_${os}_${arch}.tar.gz"
+        echo "Installing DeltaScope $DS_VERSION for $os/$arch"
+        curl -fsSL --connect-timeout 15 --max-time 60 "https://github.com/Fanduzi/DeltaScope/releases/download/$DS_VERSION/$asset" -o "$archive"
+        tar -xzf "$archive" -C "$bin_dir" deltascope
+        chmod +x "$bin_dir/deltascope"
+        printf '%s\n' "$bin_dir" >> "$GITHUB_PATH"
+        printf 'binary=%s\n' "$bin_dir/deltascope" >> "$GITHUB_OUTPUT"
 
-        echo "Downloading ${URL}"
-        curl -fsSL "${URL}" -o /tmp/deltascope.tar.gz
-        tar -xzf /tmp/deltascope.tar.gz -C /tmp deltascope
-        chmod +x /tmp/deltascope
-        echo "/tmp" >> "${GITHUB_PATH}"
-        echo "binary=/tmp/deltascope" >> "${GITHUB_OUTPUT}"
-
-    # ── 3. Run audit ──────────────────────────────────────────────────────────
     - name: Run DeltaScope audit
       id: audit
       shell: bash
       env:
-        DS_FILES:    '${{ inputs.files }}'
-        DS_FAIL_ON:  '${{ inputs.fail-on }}'
-        DS_CONFIG:   '${{ inputs.config }}'
+        DS_BINARY: '${{ steps.install.outputs.binary }}'
+        DS_FILES: '${{ inputs.files }}'
+        DS_DIALECT: '${{ inputs.dialect }}'
+        DS_PRESET: '${{ inputs.preset }}'
+        DS_TARGET_VERSION: '${{ inputs.target-version }}'
+        DS_FAIL_ON: '${{ inputs.fail-on }}'
+        DS_CONFIG: '${{ inputs.config }}'
+        DS_ANNOTATIONS: '${{ inputs.annotations }}'
       run: |
-        set -euo pipefail
+        python3 - <<'PY'
+        import glob
+        import html
+        import json
+        import os
+        import re
+        import shlex
+        import subprocess
+        import sys
+        from pathlib import Path
 
-        EXTRA_ARGS=()
-        if [[ -n "${DS_CONFIG}" ]]; then
-          EXTRA_ARGS+=(--config "${DS_CONFIG}")
-        fi
+        MAX_FINDINGS = 15
+        MAX_FILE_ROWS = 50
+        MAX_COMMENT_CHARS = 60000
+        TRUNCATION_NOTICE = 'PR comment truncated. See the job summary for more details.'
 
-        # Expand glob and collect matching files
-        shopt -s nullglob
-        FILES=(${DS_FILES})
-        shopt -u nullglob
+        def markdown_text(value):
+            text = html.escape(' '.join(str(value).split()), quote=False)
+            return re.sub(r'[`*_~\[\]\\|]', lambda match: f'&#{ord(match[0])};', text)
 
-        if [[ ${#FILES[@]} -eq 0 ]]; then
-          echo "No files matched: ${DS_FILES}"
-          echo "has-issues=false" >> "${GITHUB_OUTPUT}"
-          echo "result=[]"        >> "${GITHUB_OUTPUT}"
-          exit 0
-        fi
+        def render(lines):
+            text = '\n'.join(lines) + '\n'
+            if len(text) > MAX_COMMENT_CHARS:
+                notice = f'\n\n{TRUNCATION_NOTICE}\n'
+                # End at a line boundary to keep table rows and escapes intact.
+                text = text[:MAX_COMMENT_CHARS - len(notice)].rsplit('\n', 1)[0] + notice
+            return text
 
-        OVERALL_EXIT=0
-        HAS_ISSUES=false
-        ALL_RESULTS="["
-        FIRST=1
+        def audit(file, output_format, threshold):
+            return subprocess.run(
+                [env['DS_BINARY'], 'audit', '--file', file, '--fail-on', threshold,
+                 '--format', output_format, *extra_args],
+                capture_output=True, text=True, encoding='utf-8', errors='replace',
+            )
 
-        for f in "${FILES[@]}"; do
-          set +e
-          FILE_OUTPUT=$(/tmp/deltascope audit --file "${f}" --fail-on "${DS_FAIL_ON}" --format json "${EXTRA_ARGS[@]}" 2>&1)
-          FILE_EXIT=$?
-          set -e
+        def parse_result(file, run):
+            try:
+                report = json.loads(run.stdout)
+                verdict, coverage, summary = report['verdict'], report['coverage'], report['summary']
+                findings = list(report.get('global_findings') or [])
+                for statement in (report.get('statements') or []):
+                    findings.extend(statement.get('findings') or [])
+                findings = [{key: finding[key] for key in ('level', 'rule_id', 'message')}
+                            for finding in findings]
+                if verdict not in ('pass', 'review', 'reject'):
+                    raise ValueError('invalid verdict')
+                if not isinstance(coverage, dict) or not isinstance(summary, dict):
+                    raise ValueError('invalid coverage or summary')
+                if not all(all(isinstance(finding.get(key), str)
+                               for key in ('level', 'rule_id', 'message'))
+                           for finding in findings):
+                    raise ValueError('invalid finding')
+            except (ValueError, KeyError, TypeError, AttributeError):
+                # CLI input/internal errors can have only stderr, including SQL or config details.
+                verdict, coverage, summary, findings = None, None, None, []
+            return {'file': file, 'exit_code': run.returncode, 'verdict': verdict,
+                    'coverage': coverage, 'summary': summary, 'findings': findings}
 
-          [[ ${FILE_EXIT} -ne 0 ]] && OVERALL_EXIT=1 && HAS_ISSUES=true
+        env = os.environ
+        annotations = env['DS_ANNOTATIONS'].strip().lower()
+        if annotations not in ('true', 'false'):
+            sys.stderr.write('Invalid annotations input: expected true or false.\n')
+            raise SystemExit(2)
+        dialect, preset, threshold = env['DS_DIALECT'], env['DS_PRESET'], env['DS_FAIL_ON']
+        extra_args = ['--dialect', dialect]
+        for flag, value in (('--preset', preset), ('--target-version', env['DS_TARGET_VERSION']),
+                            ('--config', env['DS_CONFIG'])):
+            if value:
+                extra_args.extend([flag, value])
+        try:
+            patterns = shlex.split(env['DS_FILES'])
+        except ValueError as error:
+            raise SystemExit(f'Invalid files input: {error}')
+        files = sorted({str(Path(file)) for pattern in patterns
+                        for file in glob.iglob(pattern, recursive=True) if os.path.isfile(file)})
+        results = []
+        with open(env['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary_file:
+            if not files:
+                summary_file.write('## DeltaScope SQL Audit\n\nNo files matched.\n')
+            for file in files:
+                run = audit(file, 'json', threshold)
+                result = parse_result(file, run)
+                results.append(result)
+                sys.stderr.write(run.stderr)
+                if len(files) > 1:
+                    summary_file.write(f'## File: {markdown_text(file)}\n\n')
+                if result['verdict'] is None:
+                    summary_file.write(
+                        f"Audit summary unavailable (CLI exit {result['exit_code']}).\n\n")
+                    continue
+                if annotations == 'true':
+                    commands = audit(file, 'github-actions', 'none').stdout.rstrip('\n')
+                    if commands:
+                        print(commands)
+                summary = audit(file, 'github-summary', 'none').stdout.strip()
+                if not summary:
+                    summary = f"Audit summary unavailable (CLI exit {result['exit_code']})."
+                summary_file.write(summary + '\n\n')
 
-          if [[ ${FIRST} -eq 0 ]]; then
-            ALL_RESULTS+=","
-          fi
-          ALL_RESULTS+="{\"file\":\"${f}\",\"exit_code\":${FILE_EXIT},\"output\":$(echo "${FILE_OUTPUT}" | python3 -c 'import sys,json; print(json.dumps(sys.stdin.read()))' 2>/dev/null || echo '""')}"
-          FIRST=0
-        done
-        ALL_RESULTS+="]"
+        has_issues = any(result['exit_code'] or result['verdict'] is None for result in results)
+        exit_code = max((result['exit_code'] for result in results), default=0)
+        with open(env['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+            output.write(f'has-issues={str(has_issues).lower()}\n')
+            output.write('result=' + json.dumps(results, separators=(',', ':')) + '\n')
 
-        echo "has-issues=${HAS_ISSUES}" >> "${GITHUB_OUTPUT}"
-        printf 'result=%s\n' "${ALL_RESULTS}" >> "${GITHUB_OUTPUT}"
+        status_text = 'Failed' if has_issues else 'Passed'
+        lines = ['<!-- deltascope-sql-audit-comment -->', f'## DeltaScope SQL Audit — {status_text}', '',
+                 f'- Dialect: {markdown_text(dialect)}']
+        if preset:
+            lines.append(f'- Preset: {markdown_text(preset)}')
+        lines.extend([f'- Fail Threshold: {markdown_text(threshold)}', f'- Audited files: {len(files)}', '',
+                      '| File | Verdict | Blockers | Warnings | Notices | Coverage |',
+                      '| --- | --- | ---: | ---: | ---: | --- |'])
+        if not files:
+            lines.append('| No files matched | — | — | — | — | — |')
 
-        # Write step summary
-        {
-          if [[ "${HAS_ISSUES}" == "false" ]]; then
-            echo "## DeltaScope SQL Audit: Passed"
-          else
-            echo "## DeltaScope SQL Audit: Failed"
-          fi
-          echo ""
-          for f in "${FILES[@]}"; do
-            echo "- \`${f}\`"
-          done
-        } >> "${GITHUB_STEP_SUMMARY}"
+        # Problem files first so the most useful rows survive the row cap.
+        table = sorted(results, key=lambda result: result['exit_code'] == 0
+                       and result['verdict'] == 'pass')[:MAX_FILE_ROWS]
+        for result in table:
+            verdict = result['verdict'] or f"Error (exit {result['exit_code']})"
+            if result['verdict'] is not None and result['exit_code'] in (2, 3):
+                verdict += f" (exit {result['exit_code']})"
+            counts = result['summary'] or {}
+            coverage = (result['coverage'] or {}).get('status', '—')
+            cells = (result['file'], verdict, *(counts.get(level, '—') for level in
+                     ('blockers', 'warnings', 'notices')), coverage)
+            lines.append('| ' + ' | '.join(map(markdown_text, cells)) + ' |')
+        if len(results) > len(table):
+            lines.extend(['', f'Showing {len(table)} of {len(results)} files.'])
 
-        exit ${OVERALL_EXIT}
+        findings = [(result['file'], finding) for level in ('blocker', 'warning')
+                    for result in results for finding in result['findings']
+                    if finding['level'] == level]
+        if findings:
+            lines.extend(['', '### Blockers and warnings', ''])
+            for file, finding in findings[:MAX_FINDINGS]:
+                message = finding['message']
+                if len(message) > 300:
+                    message = message[:300] + '...'
+                source = f'{markdown_text(file)} — ' if len(files) > 1 else ''
+                lines.append(f"- [{finding['level']}] {source}"
+                             f"{markdown_text(finding['rule_id'])}: {markdown_text(message)}")
+            if len(findings) > MAX_FINDINGS:
+                lines.extend(['', f'Showing {MAX_FINDINGS} of {len(findings)} blockers and warnings.'])
 
-    # ── 4. Post PR comment ────────────────────────────────────────────────────
-    - name: Post PR comment
-      if: github.event_name == 'pull_request' && inputs.token != ''
+        comment = Path(env.get('RUNNER_TEMP') or '/tmp') / 'deltascope-pr-comment.md'
+        comment.parent.mkdir(parents=True, exist_ok=True)
+        comment.write_text(render(lines), encoding='utf-8')
+        raise SystemExit(max(exit_code, int(has_issues)))
+        PY
+
+    - name: Upsert PR comment
+      id: comment
+      if: (success() || failure()) && github.event_name == 'pull_request' && inputs.token != ''
       shell: bash
       env:
-        GH_TOKEN:      '${{ inputs.token }}'
-        HAS_ISSUES:    '${{ steps.audit.outputs.has-issues }}'
-        REPO:          '${{ github.repository }}'
-        PR_NUMBER:     '${{ github.event.pull_request.number }}'
+        GH_TOKEN: '${{ inputs.token }}'
+        REPO: '${{ github.repository }}'
+        PR_NUMBER: '${{ github.event.pull_request.number }}'
       run: |
-        set -euo pipefail
-        if [[ "${HAS_ISSUES}" == "false" ]]; then
-          STATUS_ICON=":white_check_mark:"
-          STATUS_TEXT="Passed"
-        else
-          STATUS_ICON=":x:"
-          STATUS_TEXT="Failed"
-        fi
+        python3 - <<'PY'
+        import json
+        import os
+        from itertools import count
+        from pathlib import Path
+        from urllib.error import HTTPError, URLError
+        from urllib.request import Request, urlopen
 
-        BODY=$(printf '%s' \
-          "## ${STATUS_ICON} DeltaScope SQL Audit — ${STATUS_TEXT}" $'\n\n' \
-          "_Triggered by commit \`${{ github.sha }}\`._")
+        env = os.environ
+        comment = Path(env.get('RUNNER_TEMP') or '/tmp') / 'deltascope-pr-comment.md'
+        if not comment.is_file():
+            raise SystemExit(0)
 
-        curl -fsSL \
-          -X POST \
-          -H "Authorization: Bearer ${GH_TOKEN}" \
-          -H "Accept: application/vnd.github+json" \
-          -H "X-GitHub-Api-Version: 2022-11-28" \
-          "https://api.github.com/repos/${REPO}/issues/${PR_NUMBER}/comments" \
-          -d "{\"body\": $(echo "${BODY}" | python3 -c 'import sys,json; print(json.dumps(sys.stdin.read()))')}"
+        marker = '<!-- deltascope-sql-audit-comment -->'
+        api = env['GITHUB_API_URL'].rstrip('/')
+        issues = f"{api}/repos/{env['REPO']}/issues"
+        comments = f"{issues}/{env['PR_NUMBER']}/comments"
+        headers = {'Authorization': f"Bearer {env['GH_TOKEN']}", 'Accept': 'application/vnd.github+json',
+                   'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'DeltaScope-Action'}
+
+        def request(url, method='GET', data=None):
+            request_headers = headers if data is None else {**headers, 'Content-Type': 'application/json'}
+            with urlopen(Request(url, data, request_headers, method=method), timeout=30) as response:
+                if method == 'GET':
+                    return json.load(response)
+
+        try:
+            data = json.dumps({'body': comment.read_text(encoding='utf-8')}).encode('utf-8')
+            for page in count(1):
+                existing = request(f'{comments}?per_page=100&page={page}')
+                for item in existing:
+                    if not (item.get('body') or '').startswith(marker):
+                        continue
+                    try:
+                        request(f"{issues}/comments/{int(item['id'])}", 'PATCH', data)
+                    except HTTPError as error:
+                        if error.code != 403:
+                            raise
+                        continue
+                    raise SystemExit(0)
+                if len(existing) < 100:
+                    break
+            request(comments, 'POST', data)
+        except HTTPError as error:
+            if error.code == 403:
+                print('::warning::DeltaScope could not write a PR comment (GitHub API returned 403).')
+            else:
+                raise SystemExit(f'DeltaScope PR comment request failed (GitHub API returned {error.code}).')
+        except (URLError, TimeoutError):
+            raise SystemExit('DeltaScope could not reach the GitHub API.')
+        PY
