@@ -12,6 +12,10 @@ import (
 
 // EvaluateStatements applies registered rules and aggregates their findings into a report result.
 func EvaluateStatements(ctx context.Context, registry *rule.Registry, statements []spec.Statement) (report.Result, error) {
+	return evaluateStatementsWithSuppressions(ctx, registry, statements, nil)
+}
+
+func evaluateStatementsWithSuppressions(ctx context.Context, registry *rule.Registry, statements []spec.Statement, suppressions *inlineSuppressionPlan) (report.Result, error) {
 	statementResults := make([]report.StatementResult, 0, len(statements))
 	unsupported := make([]spec.UnsupportedDetail, 0, len(statements)/4+1)
 	supportedStatements := make([]spec.Statement, 0, len(statements))
@@ -152,8 +156,13 @@ func EvaluateStatements(ctx context.Context, registry *rule.Registry, statements
 	}
 	globalFindings = enrichFindings(globalFindings, nil)
 
+	applyInlineSuppressions(statementResults, suppressions)
+
 	result := report.Aggregate(statementResults, globalFindings)
 	result.Unsupported = unsupported
+	if suppressions != nil && len(suppressions.orphaned) > 0 {
+		result.RejectedSuppressions = append([]report.RejectedSuppression(nil), suppressions.orphaned...)
+	}
 
 	loaded := registry.LoadedStatementRuleCount()
 	if loaded > 0 {

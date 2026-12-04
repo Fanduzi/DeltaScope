@@ -41,7 +41,21 @@ A Default Policy rule that stays enabled but is not Loaded because another
 rule forbids the subject. Under the shipped baseline,
 `ddl.table.foreign_key.forbid` suppresses the three
 `ddl.constraint.foreign_key.name.*` rules with reason `fk_forbid`.
-_Avoid_: missing, skipped, catalog gap
+_Avoid_: missing, skipped, catalog gap, inline suppression
+
+**Inline Suppression**:
+A structured leading SQL single-line comment directive
+(`-- deltascope:ignore <rule_id>[, <rule_id>...] reason="<explanation>"`)
+attached to one top-level SQL statement that removes matching allowed
+statement-level findings from active `Findings` into explicit
+`SuppressedFindings` with its audited reason. Distinct from rule-level
+**Suppression** (`fk_forbid`), it is controlled by policy
+(`inline_suppression.enabled` default `true`,
+`inline_suppression.allow_blocker` default `false`), rejects wildcards and
+unknown rules fail-closed, and never suppresses `EvidenceGaps`,
+`Unsupported`, `Diagnostics`, parser errors, `audit.resource_limit`, or
+`GlobalFindings`.
+_Avoid_: rule suppression, fk_forbid, silent ignore, wildcard ignore
 
 **Mutation Target**:
 The table a DML statement writes. It is not every table named in FROM or JOIN.

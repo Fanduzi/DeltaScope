@@ -29,6 +29,8 @@ func Render(result report.Result) ([]byte, error) {
 	summary := report.BuildActionSummary(result, catalog.All(), report.ActionSummaryOptions{Limit: actionSummaryLimit})
 	if summary.TotalItems == 0 {
 		builder.WriteString("No findings.\n")
+		writeSuppressedFindings(builder, result)
+		writeRejectedSuppressions(builder, result)
 		writeUnsupported(builder, len(result.Unsupported))
 		writeUnaudited(builder, result)
 		return []byte(builder.String()), nil
@@ -41,6 +43,8 @@ func Render(result report.Result) ([]byte, error) {
 	if shown := len(summary.Items); summary.TotalItems > shown {
 		fmt.Fprintf(builder, "Showing %d of %d rule groups.\n", shown, summary.TotalItems)
 	}
+	writeSuppressedFindings(builder, result)
+	writeRejectedSuppressions(builder, result)
 	writeUnsupported(builder, len(result.Unsupported))
 	writeUnaudited(builder, result)
 	return []byte(builder.String()), nil
@@ -70,7 +74,13 @@ func writeCounts(builder *strings.Builder, summary report.Summary) {
 	builder.WriteString(" |\n")
 	builder.WriteString("| Notices | ")
 	builder.WriteString(strconv.Itoa(summary.Notices))
-	builder.WriteString(" |\n\n")
+	builder.WriteString(" |\n")
+	if summary.Suppressed > 0 {
+		builder.WriteString("| Suppressed | ")
+		builder.WriteString(strconv.Itoa(summary.Suppressed))
+		builder.WriteString(" |\n")
+	}
+	builder.WriteString("\n")
 }
 
 // writeActionItem renders one derived rule group as a Markdown list item, mirroring the
@@ -104,6 +114,61 @@ func writeActionItem(builder *strings.Builder, item report.ActionItem) {
 	if item.HasGlobalFindings {
 		builder.WriteString("  Scope: global\n")
 	}
+}
+
+// writeSuppressedFindings renders a bounded list of inline-suppressed findings
+// without emitting raw SQL. Finding messages are intentionally omitted to keep
+// GitHub Actions job summaries concise; the rule ID, level, statement index, and
+// authorizing reason remain visible.
+func writeSuppressedFindings(builder *strings.Builder, result report.Result) {
+	if result.Summary.Suppressed == 0 {
+		return
+	}
+	type suppressedItem struct {
+		statementIndex int
+		finding        report.SuppressedFinding
+	}
+	items := make([]suppressedItem, 0, result.Summary.Suppressed)
+	for _, stmt := range result.Statements {
+		for _, finding := range stmt.SuppressedFindings {
+			items = append(items, suppressedItem{statementIndex: stmt.Index + 1, finding: finding})
+		}
+	}
+	if len(items) == 0 {
+		return
+	}
+
+	builder.WriteString("\n## Suppressed Findings\n\n")
+	limit := len(items)
+	if limit > actionSummaryLimit {
+		limit = actionSummaryLimit
+	}
+	for _, item := range items[:limit] {
+		fmt.Fprintf(builder, "- [suppressed %s] `%s` (statement %d): %s\n",
+			item.finding.Level, item.finding.RuleID, item.statementIndex, sanitizeInlineText(item.finding.Reason))
+	}
+	if len(items) > limit {
+		fmt.Fprintf(builder, "Showing %d of %d suppressed findings.\n", limit, len(items))
+	}
+}
+
+func sanitizeInlineText(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", " ")
+	s = strings.ReplaceAll(s, "\r", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	return strings.TrimSpace(s)
+}
+
+// writeRejectedSuppressions notes rejected inline suppression directives without raw SQL.
+func writeRejectedSuppressions(builder *strings.Builder, result report.Result) {
+	count := len(result.RejectedSuppressions)
+	for _, stmt := range result.Statements {
+		count += len(stmt.RejectedSuppressions)
+	}
+	if count == 0 {
+		return
+	}
+	fmt.Fprintf(builder, "Rejected inline suppressions: %d\n", count)
 }
 
 // writeUnsupported renders a concise count of unsupported statements without their SQL,

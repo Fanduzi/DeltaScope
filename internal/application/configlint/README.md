@@ -10,7 +10,7 @@ flag land in a later task.
 | File | Responsibility |
 |------|---------------|
 | `lint.go` | `Inspect` entry point plus the `Request`/`Result`/`Warning` contract |
-| `raw.go` | Raw YAML types (`preset`, `rules`, `overrides`) and strict `KnownFields(true)` `parseRaw`, distinguishing omitted fields from zero values |
+| `raw.go` | Raw YAML types (`preset`, `inline_suppression`, `rules`, `overrides`) and strict `KnownFields(true)` `parseRaw`, distinguishing omitted fields from zero values and emitting zero replacement warnings for `inline_suppression:` |
 | `validate.go` | Semantic validation rejecting invalid presets, conflicting caller vs file presets (`ErrPresetConflict`), `rules`/`overrides` overlap, unknown rules, invalid/empty override levels, unknown params, and param type mismatches |
 | `warn.go` | `deriveWarnings` emits the four replacement-hazard cases for `rules:` against the resolved preset baseline (caller `Request.Preset`, file `preset:`, or `strict`; zero warnings for incremental `overrides:`) |
 | `lint_test.go` | Verifies warning cases, preset baselines (`Request.Preset` and file `preset:`), conflict rejection, incremental `overrides:`, strict unknown-key/overlap validation, ordering, determinism, no-`severity`, and no-mutation |

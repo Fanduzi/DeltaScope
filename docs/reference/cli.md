@@ -434,6 +434,34 @@ Field mapping:
 
 Fingerprints are stable across runs so GitLab can track findings across pipelines. Unsupported statements (parser diagnostics) are not emitted as Code Quality issues. `location.lines.begin` carries the statement-start line number from the source mapper. See [use-deltascope-in-gitlab-ci.md](../recipe/use-deltascope-in-gitlab-ci.md) for a complete recipe.
 
+#### Inline SQL Suppression
+
+DeltaScope supports structured statement-scoped inline suppressions using `--` single-line SQL comments in the leading comment block before a top-level statement:
+
+```sql
+-- deltascope:ignore dml.limit.forbid reason="bounded batch backfill"
+UPDATE users SET email = 'a@b.com' WHERE id = 1 LIMIT 1;
+```
+
+Syntax and fail-closed rules:
+
+- Canonical form (`deltascope:ignore` keyword is case-insensitive; rule IDs and `reason=` are case-sensitive): `-- deltascope:ignore <rule_id>[, <rule_id>...] reason="<non-empty explanation>"`.
+- Dialect comment syntax matches the target database: MySQL and TiDB require whitespace after `--` (`--deltascope:ignore` without space is a SQL parser error), whereas PostgreSQL accepts `--` with or without following whitespace.
+- One or more explicit catalog rule IDs may be comma- or space-separated; wildcards (`*`, `all`, `ddl.*`) are rejected (`invalid_syntax`).
+- `reason="..."` is required, single-line (embedded CR/LF or NUL bytes are rejected), non-empty after trimming whitespace, supports `\"` and `\\` unescaping, and is bounded to at most 200 Unicode runes. Trailing tokens after the closing quote are rejected (`invalid_syntax`).
+- Multiple `-- deltascope:ignore` lines in the leading comment block before the same top-level statement accumulate (deterministic first-wins if a rule ID repeats); interleaved regular comments and blank lines do not break attachment. Comments inside string literals, quoted identifiers, block comments, a statement body, or a stored routine/trigger/event `BEGIN ... END` body are never matched.
+- By default (`inline_suppression.enabled: true`, `inline_suppression.allow_blocker: false`), warning and notice findings can be suppressed inline while `blocker` findings stay active (`verdict: "reject"`, rejected with `blocker_disallowed`) unless policy explicitly sets `inline_suppression.allow_blocker: true`.
+- Inline suppression applies strictly to statement-level `findings` of the attached statement; it never suppresses `evidence_gaps`, `unsupported`, `diagnostics`, parser errors, `audit.resource_limit`, or `global_findings`. Because `evidence_gaps` carry warning-equivalent weight and cannot be suppressed inline, suppressing all warnings on one statement still leaves `verdict: "review"` and triggers `--fail-on warning` if another statement has `evidence_gaps`.
+- Rejected directives in parsable chunks (including comment-only chunks) are surfaced explicitly with bounded fixed messages (`invalid_syntax`, `unknown_rule`, `disabled`, `blocker_disallowed`, `orphaned`) without echoing raw SQL or unvalidated comment text (`invalid_syntax` omits `rule_id`; syntactically valid rejections include `rule_id`). Chunks that fail SQL parsing emit `parser_error` diagnostics instead of `rejected_suppressions`. Rejected directives are informational for audit visibility: by themselves they never change `verdict`, `fail_on_triggered`, or the CLI exit code (active unsuppressed findings remain active).
+
+Report visibility across formats:
+
+- **JSON / SDK / HTTP / MCP**: exposes `summary.suppressed`, `statements[].suppressed_findings`, `statements[].rejected_suppressions`, and top-level `rejected_suppressions` (omitted via `omitempty` when absent). Verdict, `fail_on_triggered`, and `--fail-on` evaluate strictly against remaining active findings and `evidence_gaps` (not rejected directives).
+- **Markdown**: adds `- Suppressed: <N>` when `summary.suppressed > 0`, per-statement `### Suppressed Findings`, and `### Rejected Inline Suppressions` / `## Rejected Inline Suppressions` when present.
+- **GitHub Summary**: adds `| Suppressed | <N> |` and a bounded `## Suppressed Findings` list (without raw SQL) when `summary.suppressed > 0`, plus `Rejected inline suppressions: <N>` when rejected directives exist.
+- **SARIF 2.1.0**: emits suppressed findings as SARIF results with `"suppressions": [{"kind": "inSource", "justification": "<reason>"}]` pointing at the 1-based authorizing directive line, and registers their rule descriptors under `tool.driver.rules`.
+- **GitHub Actions & GitLab Code Quality**: active findings only (suppressed findings do not emit annotations or Code Quality issues).
+
 #### Rule Summary
 
 JSON, markdown, and quiet output include a rule summary showing how many rules were **Loaded** for this audit, how many were applicable, and how many were skipped with a known reason. These are different facts from Rule Catalog and Default Policy:

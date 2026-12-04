@@ -758,6 +758,38 @@ overrides:
 			t.Fatalf("expected no warnings, got %+v", res.Warnings)
 		}
 	})
+
+	t.Run("inline_suppression lints clean with zero warnings and rejects unknown nested keys", func(t *testing.T) {
+		validPath := writeConfig(t, `
+preset: safety
+inline_suppression:
+  enabled: true
+  allow_blocker: true
+overrides:
+  dml.where.require:
+    level: warning
+`)
+		res, err := Inspect(t.Context(), Request{Path: validPath})
+		if err != nil {
+			t.Fatalf("valid inline_suppression: %v", err)
+		}
+		if len(res.Warnings) != 0 {
+			t.Fatalf("expected zero warnings for inline_suppression, got %+v", res.Warnings)
+		}
+
+		for name, body := range map[string]string{
+			"unknown nested key": "inline_suppression:\n  unknown: true\n",
+			"uppercase key":      "inline_suppression:\n  ALLOW_BLOCKER: true\n",
+			"invalid bool type":  "inline_suppression:\n  enabled: \"notabool\"\n",
+		} {
+			t.Run(name, func(t *testing.T) {
+				badPath := writeConfig(t, body)
+				if _, err := Inspect(t.Context(), Request{Path: badPath}); err == nil {
+					t.Fatalf("%s: expected configlint error", name)
+				}
+			})
+		}
+	})
 }
 
 func warningsEqual(a, b []Warning) bool {

@@ -11,6 +11,10 @@ func Default() Policy {
 		rules[k] = v
 	}
 	return Policy{
+		InlineSuppression: InlineSuppressionPolicy{
+			Enabled:      true,
+			AllowBlocker: false,
+		},
 		Rules: rules,
 	}
 }

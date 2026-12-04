@@ -2,6 +2,8 @@
 package report
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/Fanduzi/DeltaScope/internal/domain/rule"
@@ -252,6 +254,58 @@ func TestAggregatePreservesRuleSummary(t *testing.T) {
 	}
 	if result.RuleSummary.Skipped[0].Reason != rule.SkipReasonDialectMismatch {
 		t.Fatalf("expected dialect_mismatch, got %s", result.RuleSummary.Skipped[0].Reason)
+	}
+}
+
+func TestAggregateTalliesSuppressedAndKeepsVerdictFromActiveFindings(t *testing.T) {
+	t.Parallel()
+
+	// All findings suppressed, no active findings or evidence gaps -> VerdictPass.
+	passResult := Aggregate([]StatementResult{{
+		Index: 0,
+		Kind:  "ddl",
+		SuppressedFindings: []SuppressedFinding{
+			{RuleID: "ddl.table.comment.require", Level: rule.LevelWarning, Message: "missing comment", Reason: "legacy", Line: 1},
+			{RuleID: "ddl.create_index.notice", Level: rule.LevelNotice, Message: "index notice", Reason: "known", Line: 2},
+		},
+	}}, nil)
+	if passResult.Verdict != VerdictPass {
+		t.Fatalf("Verdict = %q, want %q", passResult.Verdict, VerdictPass)
+	}
+	if passResult.Summary.Suppressed != 2 || passResult.Summary.Warnings != 0 || passResult.Summary.Notices != 0 {
+		t.Fatalf("unexpected summary: %+v", passResult.Summary)
+	}
+	if passResult.Explanation != nil || passResult.Statements[0].Explanation != nil {
+		t.Fatalf("expected nil explanations when only suppressed findings exist, got result=%+v stmt=%+v", passResult.Explanation, passResult.Statements[0].Explanation)
+	}
+
+	// Suppressed warning + EvidenceGap -> VerdictReview preserved.
+	gapResult := Aggregate([]StatementResult{{
+		Index: 0,
+		Kind:  "ddl",
+		SuppressedFindings: []SuppressedFinding{
+			{RuleID: "ddl.table.comment.require", Level: rule.LevelWarning, Message: "missing comment", Reason: "legacy", Line: 1},
+		},
+		EvidenceGaps: []rule.EvidenceGap{{RuleID: "ddl.table.exists.alter.require", ReasonCode: "metadata_unavailable"}},
+	}}, nil)
+	if gapResult.Verdict != VerdictReview {
+		t.Fatalf("Verdict with evidence gap = %q, want %q", gapResult.Verdict, VerdictReview)
+	}
+	if gapResult.Summary.Suppressed != 1 {
+		t.Fatalf("Summary.Suppressed = %d, want 1", gapResult.Summary.Suppressed)
+	}
+
+	// Result without suppressions omits all new JSON keys via omitempty.
+	clean := Aggregate([]StatementResult{{Index: 0, Kind: "ddl"}}, nil)
+	encoded, err := json.Marshal(clean)
+	if err != nil {
+		t.Fatalf("marshal clean result: %v", err)
+	}
+	text := string(encoded)
+	for _, key := range []string{"suppressed", "suppressed_findings", "rejected_suppressions"} {
+		if strings.Contains(text, `"`+key+`"`) {
+			t.Fatalf("clean JSON unexpectedly contains %q: %s", key, text)
+		}
 	}
 }
 

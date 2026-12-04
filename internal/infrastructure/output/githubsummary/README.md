@@ -6,8 +6,9 @@ Renders concise GitHub-flavored Markdown for GitHub Actions job summaries (`$GIT
 
 | File | Responsibility |
 |------|----------------|
-| render.go | Formats `report.Result` into a short SQL review summary with verdict/counts, Action Summary, unsupported count, and unaudited parser-error count via `spec.DiagnosticParserError` |
+| render.go | Formats `report.Result` into a short SQL review summary with verdict/counts (including `Suppressed` when > 0), Action Summary, bounded `## Suppressed Findings` (no raw SQL), rejected suppression count, unsupported count, and unaudited parser-error count via `spec.DiagnosticParserError` |
 | render_test.go | Verifies clean/finding summaries, no-leak behavior, unsupported counts, and parser diagnostics are counted without miscounting aggregate unsupported diagnostics |
+| inline_suppression_test.go | Verifies bounded `## Suppressed Findings`, `Suppressed` metric row, `Rejected inline suppressions` count, no raw SQL, and clean omission when absent |
 
 ## Exports
 

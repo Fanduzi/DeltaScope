@@ -6,8 +6,9 @@ Renders audit results as SARIF 2.1.0 JSON.
 
 | File | Responsibility |
 |------|----------------|
-| `render.go` | Converts findings and located parser-error diagnostics (`spec.DiagnosticParserError`) into SARIF rules, results, and physical locations |
+| `render.go` | Converts active findings, inline suppressed findings (`suppressions: [{kind: "inSource", justification}]` pointing at the 1-based authorizing directive line `SuppressedFinding.Line`, with registered `tool.driver.rules` descriptors), and located parser-error diagnostics (`spec.DiagnosticParserError`) into SARIF 2.1.0 JSON |
 | `render_test.go` | Verifies SARIF schema, finding levels, diagnostic locations, rule metadata, and no-leak behavior |
+| `inline_suppression_test.go` | Verifies SARIF 2.1.0 `inSource` suppression entries, catalog-backed rule descriptor registration, and omission when absent |
 
 ## Exports
 
@@ -17,7 +18,7 @@ Renders audit results as SARIF 2.1.0 JSON.
 ## Dependencies
 
 - Upstream: CLI audit format dispatch
-- Downstream: `internal/domain/report`, `internal/domain/rule`, `internal/domain/spec`
+- Downstream: `internal/domain/report`, `internal/domain/rule`, `internal/domain/rule/catalog`, `internal/domain/spec`
 
 ## Update Rule
 

@@ -13,19 +13,21 @@ import (
 
 // ParsedStatement keeps application-facing statement metadata while hiding parser nodes.
 type ParsedStatement struct {
-	Kind      spec.Kind               `json:"kind"`
-	RawSQL    string                  `json:"raw_sql"`
-	Line      int                     `json:"line,omitempty"`
-	Column    int                     `json:"col,omitempty"`
-	Extractor spec.StatementExtractor `json:"-"`
+	Kind               spec.Kind               `json:"kind"`
+	RawSQL             string                  `json:"raw_sql"`
+	Line               int                     `json:"line,omitempty"`
+	Column             int                     `json:"col,omitempty"`
+	Extractor          spec.StatementExtractor `json:"-"`
+	inlineSuppressions *chunkInlineSuppressions
 }
 
 // ParsedSQL is the application-owned parsing result used by later extraction steps.
 type ParsedSQL struct {
-	Dialect    spec.Dialect      `json:"dialect"`
-	Statements []ParsedStatement `json:"statements"`
-	Warnings   []string          `json:"warnings,omitempty"`
-	failures   []parseFailure
+	Dialect        spec.Dialect      `json:"dialect"`
+	Statements     []ParsedStatement `json:"statements"`
+	Warnings       []string          `json:"warnings,omitempty"`
+	failures       []parseFailure
+	orphanedChunks []*chunkInlineSuppressions
 }
 
 type parseFailure struct {
@@ -56,6 +58,7 @@ func parseSQL(ctx context.Context, sql string, dialect spec.Dialect) (ParsedSQL,
 
 	parsed := ParsedSQL{Dialect: dialect}
 	for _, chunk := range splitSQLStatements(sql, dialect) {
+		chunkSuppressions := parseLeadingInlineSuppressions(chunk, dialect)
 		statement, err := parseStatement(ctx, chunk.SQL, dialect)
 		if err != nil {
 			if ctxErr := ctx.Err(); ctxErr != nil {
@@ -72,6 +75,15 @@ func parseSQL(ctx context.Context, sql string, dialect spec.Dialect) (ParsedSQL,
 				Err:    err,
 			})
 			continue
+		}
+		if len(statement.Statements) == 0 {
+			if chunkSuppressions != nil {
+				parsed.orphanedChunks = append(parsed.orphanedChunks, chunkSuppressions)
+			}
+			continue
+		}
+		if chunkSuppressions != nil {
+			statement.Statements[0].inlineSuppressions = chunkSuppressions
 		}
 		attachParsedStatementLocations(statement.Statements, chunk.SQL)
 		translateParsedStatementLocations(statement.Statements, chunk)

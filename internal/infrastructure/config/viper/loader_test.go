@@ -402,3 +402,70 @@ func TestLoadPolicyValidatesOverridesAndLevels(t *testing.T) {
 		}
 	})
 }
+
+func TestLoadPolicyInlineSuppression(t *testing.T) {
+	t.Parallel()
+
+	t.Run("defaults when omitted or empty map", func(t *testing.T) {
+		for name, body := range map[string]string{
+			"omitted":   "preset: safety\n",
+			"empty map": "inline_suppression: {}\n",
+		} {
+			t.Run(name, func(t *testing.T) {
+				cfg, err := LoadPolicyBytesWithPreset([]byte(body), "")
+				if err != nil {
+					t.Fatalf("LoadPolicyBytesWithPreset: %v", err)
+				}
+				want := policy.InlineSuppressionPolicy{Enabled: true, AllowBlocker: false}
+				if cfg.InlineSuppression != want {
+					t.Fatalf("InlineSuppression = %+v, want %+v", cfg.InlineSuppression, want)
+				}
+			})
+		}
+	})
+
+	t.Run("omitting one subfield preserves the other default", func(t *testing.T) {
+		disableOnly, err := LoadPolicyBytesWithPreset([]byte("inline_suppression:\n  enabled: false\n"), "")
+		if err != nil {
+			t.Fatalf("enabled=false: %v", err)
+		}
+		if disableOnly.InlineSuppression != (policy.InlineSuppressionPolicy{Enabled: false, AllowBlocker: false}) {
+			t.Fatalf("unexpected enabled=false policy: %+v", disableOnly.InlineSuppression)
+		}
+
+		allowBlockerOnly, err := LoadPolicyBytesWithPreset([]byte("inline_suppression:\n  allow_blocker: true\n"), "")
+		if err != nil {
+			t.Fatalf("allow_blocker=true: %v", err)
+		}
+		if allowBlockerOnly.InlineSuppression != (policy.InlineSuppressionPolicy{Enabled: true, AllowBlocker: true}) {
+			t.Fatalf("unexpected allow_blocker=true policy: %+v", allowBlockerOnly.InlineSuppression)
+		}
+
+		both, err := LoadPolicyBytesWithPreset([]byte("inline_suppression:\n  enabled: false\n  allow_blocker: true\n"), "")
+		if err != nil {
+			t.Fatalf("both fields: %v", err)
+		}
+		if both.InlineSuppression != (policy.InlineSuppressionPolicy{Enabled: false, AllowBlocker: true}) {
+			t.Fatalf("unexpected both-fields policy: %+v", both.InlineSuppression)
+		}
+	})
+
+	t.Run("rejects unknown nested keys, uppercase keys, and bad types", func(t *testing.T) {
+		badConfigs := map[string]string{
+			"unknown nested key":  "inline_suppression:\n  allow_blockers: true\n",
+			"unknown null key":    "inline_suppression:\n  extra: null\n",
+			"uppercase key":       "inline_suppression:\n  ENABLED: false\n",
+			"uppercase top-level": "INLINE_SUPPRESSION:\n  enabled: false\n",
+			"string for bool":     "inline_suppression:\n  enabled: \"false\"\n",
+			"int for bool":        "inline_suppression:\n  allow_blocker: 1\n",
+			"scalar block":        "inline_suppression: true\n",
+		}
+		for name, body := range badConfigs {
+			t.Run(name, func(t *testing.T) {
+				if _, err := LoadPolicyBytesWithPreset([]byte(body), ""); err == nil {
+					t.Fatalf("%s: expected error for invalid inline_suppression config", name)
+				}
+			})
+		}
+	})
+}

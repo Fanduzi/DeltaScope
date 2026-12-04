@@ -31,6 +31,10 @@ func Render(result report.Result) ([]byte, error) {
 	builder.WriteString(strconv.Itoa(result.Summary.Warnings))
 	builder.WriteString("\n- Notices: ")
 	builder.WriteString(strconv.Itoa(result.Summary.Notices))
+	if result.Summary.Suppressed > 0 {
+		builder.WriteString("\n- Suppressed: ")
+		builder.WriteString(strconv.Itoa(result.Summary.Suppressed))
+	}
 	builder.WriteString("\n\n")
 	writeActionSummary(builder, result)
 	writeAggregateExplanation(builder, 2, "Result Explanation", result.Explanation)
@@ -56,14 +60,27 @@ func Render(result report.Result) ([]byte, error) {
 
 		if len(statement.Findings) == 0 {
 			builder.WriteString("No findings.\n\n")
-			continue
+		} else {
+			builder.WriteString("### Findings\n\n")
+			for _, finding := range statement.Findings {
+				writeFinding(builder, finding)
+			}
+			builder.WriteString("\n")
 		}
-
-		builder.WriteString("### Findings\n\n")
-		for _, finding := range statement.Findings {
-			writeFinding(builder, finding)
+		if len(statement.SuppressedFindings) > 0 {
+			builder.WriteString("### Suppressed Findings\n\n")
+			for _, suppressed := range statement.SuppressedFindings {
+				writeSuppressedFinding(builder, suppressed)
+			}
+			builder.WriteString("\n")
 		}
-		builder.WriteString("\n")
+		if len(statement.RejectedSuppressions) > 0 {
+			builder.WriteString("### Rejected Inline Suppressions\n\n")
+			for _, rejected := range statement.RejectedSuppressions {
+				writeRejectedSuppression(builder, rejected)
+			}
+			builder.WriteString("\n")
+		}
 	}
 
 	if len(result.GlobalFindings) > 0 {
@@ -71,6 +88,14 @@ func Render(result report.Result) ([]byte, error) {
 		for _, finding := range result.GlobalFindings {
 			writeFinding(builder, finding)
 		}
+	}
+
+	if len(result.RejectedSuppressions) > 0 {
+		builder.WriteString("## Rejected Inline Suppressions\n\n")
+		for _, rejected := range result.RejectedSuppressions {
+			writeRejectedSuppression(builder, rejected)
+		}
+		builder.WriteString("\n")
 	}
 
 	if result.RuleSummary != nil {
@@ -391,12 +416,53 @@ func writeFinding(builder *strings.Builder, finding rule.Finding) {
 	}
 }
 
+func writeSuppressedFinding(builder *strings.Builder, suppressed report.SuppressedFinding) {
+	builder.WriteString("- [suppressed ")
+	builder.WriteString(string(suppressed.Level))
+	builder.WriteString("] `")
+	builder.WriteString(suppressed.RuleID)
+	builder.WriteString("`: ")
+	builder.WriteString(suppressed.Message)
+	builder.WriteString(" (reason: ")
+	builder.WriteString(sanitizeInlineText(suppressed.Reason))
+	builder.WriteString(")\n")
+}
+
+func sanitizeInlineText(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", " ")
+	s = strings.ReplaceAll(s, "\r", " ")
+	s = strings.ReplaceAll(s, "\n", " ")
+	return strings.TrimSpace(s)
+}
+
+func writeRejectedSuppression(builder *strings.Builder, rejected report.RejectedSuppression) {
+	builder.WriteString("- [")
+	builder.WriteString(rejected.Status)
+	builder.WriteString("]")
+	if rejected.RuleID != "" {
+		builder.WriteString(" `")
+		builder.WriteString(rejected.RuleID)
+		builder.WriteString("`")
+	}
+	builder.WriteString(": ")
+	builder.WriteString(rejected.Message)
+	if rejected.Line > 0 {
+		builder.WriteString(" (line ")
+		builder.WriteString(strconv.Itoa(rejected.Line))
+		builder.WriteString(")")
+	}
+	builder.WriteString("\n")
+}
+
 func estimateResultSize(result report.Result) int {
 	size := 256
 	for _, stmt := range result.Statements {
 		size += len(stmt.RawSQL) + len(stmt.NormalizedSQL) + 200
 		size += len(stmt.Findings) * 150
+		size += len(stmt.SuppressedFindings) * 120
+		size += len(stmt.RejectedSuppressions) * 100
 	}
 	size += len(result.GlobalFindings) * 150
+	size += len(result.RejectedSuppressions) * 100
 	return size
 }

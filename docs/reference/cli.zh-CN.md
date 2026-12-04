@@ -377,6 +377,34 @@ artifacts:
 
 Fingerprint 在不同运行之间保持稳定，GitLab 可据此跨流水线追踪发现。不支持的语句（解析器诊断）不会作为 Code Quality 问题输出。`location.lines.begin` 携带来自源码映射器的语句起始行号。完整示例见 [use-deltascope-in-gitlab-ci.zh-CN.md](../recipe/use-deltascope-in-gitlab-ci.zh-CN.md)。
 
+#### 内联 SQL 抑制
+
+DeltaScope 支持在顶层 SQL 语句前置注释块中使用结构化 `--` 单行注释进行语句级内联抑制：
+
+```sql
+-- deltascope:ignore dml.limit.forbid reason="bounded batch backfill"
+UPDATE users SET email = 'a@b.com' WHERE id = 1 LIMIT 1;
+```
+
+语法与 fail-closed 规则：
+
+- 规范语法（`deltascope:ignore` 关键字不区分大小写，rule ID 与 `reason=` 区分大小写）：`-- deltascope:ignore <rule_id>[, <rule_id>...] reason="<非空说明>"`。
+- 注释语法遵循目标数据库方言：MySQL 与 TiDB 要求 `--` 后带空白字符（不带空格的 `--deltascope:ignore` 会触发 SQL 解析错误），而 PostgreSQL 允许 `--` 后不带空格。
+- 必须显式列出一个或多个规则目录中的 rule ID（逗号或空格分隔）；通配符（`*`、`all`、`ddl.*` 等）一律拒绝（`invalid_syntax`）。
+- 必须提供单行 `reason="..."`（拒绝内嵌 CR/LF 或 NUL 字节）：去除首尾空白后非空、支持 `\"` 与 `\\` 转义、长度不超过 200 个 Unicode 字符；闭合引号后若存在多余 token 一律拒绝（`invalid_syntax`）。
+- 同一顶层语句前置注释块中的多行 `-- deltascope:ignore` 会累加（同一 rule ID 重复时按先出现优先）；中间穿插普通注释或空行不影响绑定。绝不会匹配字符串字面量、引号标识符、块注释、语句主体内部，或存储过程/触发器/事件 `BEGIN ... END` 主体内部的注释。
+- 默认策略（`inline_suppression.enabled: true`、`inline_suppression.allow_blocker: false`）允许内联抑制 `warning` 与 `notice`，但默认拒绝抑制 `blocker`（保持 `verdict: "reject"` 并记录 `blocker_disallowed`），除非在策略配置中显式设置 `inline_suppression.allow_blocker: true`。
+- 内联抑制仅作用于所绑定语句的 `findings`，绝不抑制 `evidence_gaps`、`unsupported`、`diagnostics`、解析器错误、`audit.resource_limit` 或 `global_findings`。由于 `evidence_gaps` 具有与 warning 等价的门禁权重且不可内联抑制，即使已抑制全部 warning，只要其他语句仍存在 `evidence_gaps`，`verdict` 仍为 `review` 且 `--fail-on warning` 仍会以退出码 `1` 失败。
+- 可解析分块（含纯注释分块）中被拒绝的指令以固定有界文案显式报告（`invalid_syntax`、`unknown_rule`、`disabled`、`blocker_disallowed`、`orphaned`），绝不回显原始 SQL 或未校验注释文本（`invalid_syntax` 不含 `rule_id`，语法合法的拒绝项保留 `rule_id`）。SQL 解析失败的分块产出 `parser_error` 诊断，不产出 `rejected_suppressions`。被拒绝指令仅用于审计可见性，其本身不会改变 `verdict`、`fail_on_triggered` 或 CLI 退出码（未被抑制的 finding 保持激活）。
+
+各输出格式的可见性：
+
+- **JSON / SDK / HTTP / MCP**：通过 `summary.suppressed`、`statements[].suppressed_findings`、`statements[].rejected_suppressions` 与顶层 `rejected_suppressions` 暴露（无抑制与拒绝时通过 `omitempty` 省略）。Verdict、`fail_on_triggered` 与 `--fail-on` 严格基于剩余激活 findings 与 `evidence_gaps` 计算（不受被拒绝指令本身影响）。
+- **Markdown**：仅当 `summary.suppressed > 0` 时在计数中新增 `- Suppressed: <N>`，并在对应语句下渲染 `### Suppressed Findings`；存在被拒绝指令时渲染 `### Rejected Inline Suppressions` / `## Rejected Inline Suppressions`。
+- **GitHub Summary**：仅当 `summary.suppressed > 0` 时展示 `| Suppressed | <N> |` 与有界 `## Suppressed Findings` 列表（不含原始 SQL）；存在被拒绝指令时标注 `Rejected inline suppressions: <N>`。
+- **SARIF 2.1.0**：将已抑制 finding 输出为带 `"suppressions": [{"kind": "inSource", "justification": "<reason>"}]` 的 SARIF result（定位到授权注释的 1-based 行号），并在 `tool.driver.rules` 中注册对应规则描述符。
+- **GitHub Actions 与 GitLab Code Quality**：仅输出激活 findings（已抑制 finding 不触发注解或 Code Quality 报错）。
+
 #### 规则摘要
 
 JSON、markdown 和 quiet 输出包含规则摘要，显示本次审计 **Loaded**（已注册）的规则数量、适用数量，以及带已知原因的跳过数量。这些计数与 Rule Catalog、Default Policy 不是同一事实：

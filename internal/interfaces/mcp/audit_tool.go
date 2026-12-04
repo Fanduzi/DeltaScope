@@ -231,23 +231,51 @@ func renderAuditSQLText(result publicapi.Result, runContext AuditContext) string
 	fmt.Fprintf(&b, "Blockers: %d\n", result.Summary.Blockers)
 	fmt.Fprintf(&b, "Warnings: %d\n", result.Summary.Warnings)
 	fmt.Fprintf(&b, "Notices: %d\n", result.Summary.Notices)
+	if result.Summary.Suppressed > 0 {
+		fmt.Fprintf(&b, "Suppressed: %d\n", result.Summary.Suppressed)
+	}
+	rejected := collectAuditSQLRejectedSuppressions(result)
+	if len(rejected) > 0 {
+		fmt.Fprintf(&b, "Rejected inline suppressions: %d\n", len(rejected))
+	}
 	if runContext.Note != "" {
 		fmt.Fprintf(&b, "%s\n", runContext.Note)
 	}
 
 	findings := collectAuditSQLFindings(result)
-	if len(findings) == 0 {
+	if len(findings) == 0 && len(rejected) == 0 {
 		return b.String()
 	}
 
-	b.WriteByte('\n')
-	for _, finding := range findings {
-		fmt.Fprintf(&b, "[%s] %s: %s\n", finding.Level, finding.RuleID, finding.Message)
-		if suggestion := findingSuggestionText(finding); suggestion != "" {
-			fmt.Fprintf(&b, "  Suggestion: %s\n", suggestion)
+	if len(findings) > 0 {
+		b.WriteByte('\n')
+		for _, finding := range findings {
+			fmt.Fprintf(&b, "[%s] %s: %s\n", finding.Level, finding.RuleID, finding.Message)
+			if suggestion := findingSuggestionText(finding); suggestion != "" {
+				fmt.Fprintf(&b, "  Suggestion: %s\n", suggestion)
+			}
+		}
+	}
+	if len(rejected) > 0 {
+		b.WriteByte('\n')
+		for _, item := range rejected {
+			if item.RuleID != "" {
+				fmt.Fprintf(&b, "[rejected:%s] %s: %s\n", item.Status, item.RuleID, item.Message)
+			} else {
+				fmt.Fprintf(&b, "[rejected:%s] %s\n", item.Status, item.Message)
+			}
 		}
 	}
 	return b.String()
+}
+
+func collectAuditSQLRejectedSuppressions(result publicapi.Result) []publicapi.RejectedSuppression {
+	var rejected []publicapi.RejectedSuppression
+	for _, statement := range result.Statements {
+		rejected = append(rejected, statement.RejectedSuppressions...)
+	}
+	rejected = append(rejected, result.RejectedSuppressions...)
+	return rejected
 }
 
 func collectAuditSQLFindings(result publicapi.Result) []publicapi.Finding {

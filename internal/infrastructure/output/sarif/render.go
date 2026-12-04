@@ -8,6 +8,7 @@ import (
 
 	"github.com/Fanduzi/DeltaScope/internal/domain/report"
 	"github.com/Fanduzi/DeltaScope/internal/domain/rule"
+	"github.com/Fanduzi/DeltaScope/internal/domain/rule/catalog"
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
 )
 
@@ -35,6 +36,12 @@ func Render(result report.Result, options Options) ([]byte, error) {
 	for _, stmt := range result.Statements {
 		for _, finding := range stmt.Findings {
 			collectFinding(finding)
+		}
+		for _, suppressed := range stmt.SuppressedFindings {
+			if _, exists := ruleMeta[suppressed.RuleID]; !exists {
+				ruleMeta[suppressed.RuleID] = buildSuppressedRuleMeta(suppressed.RuleID)
+			}
+			results = append(results, toSARIFSuppressedResult(suppressed, options))
 		}
 	}
 	for _, finding := range result.GlobalFindings {
@@ -111,6 +118,42 @@ func buildRuleMeta(finding rule.Finding) *sarifRule {
 	}
 	if finding.Explanation.Suggestion != "" {
 		sr.Help = &sarifMessage{Text: finding.Explanation.Suggestion}
+	}
+	return sr
+}
+
+func buildSuppressedRuleMeta(ruleID string) *sarifRule {
+	sr := &sarifRule{ID: ruleID}
+	if entry, ok := catalog.Lookup(ruleID); ok && entry.Suggestion != "" {
+		sr.Help = &sarifMessage{Text: entry.Suggestion}
+	}
+	return sr
+}
+
+func toSARIFSuppressedResult(suppressed report.SuppressedFinding, options Options) sarifResult {
+	sr := sarifResult{
+		RuleID:  suppressed.RuleID,
+		Level:   mapLevel(suppressed.Level),
+		Message: sarifMessage{Text: suppressed.Message},
+		Suppressions: []sarifSuppression{{
+			Kind:          "inSource",
+			Justification: suppressed.Reason,
+		}},
+	}
+	if suppressed.Line > 0 {
+		loc := sarifLocation{
+			PhysicalLocation: sarifPhysicalLocation{
+				Region: sarifRegion{
+					StartLine: suppressed.Line,
+				},
+			},
+		}
+		if options.Path != "" {
+			loc.PhysicalLocation.ArtifactLocation = &sarifArtifactLocation{
+				URI: options.Path,
+			}
+		}
+		sr.Locations = []sarifLocation{loc}
 	}
 	return sr
 }
@@ -203,10 +246,16 @@ type sarifRule struct {
 }
 
 type sarifResult struct {
-	RuleID    string          `json:"ruleId"`
-	Level     string          `json:"level"`
-	Message   sarifMessage    `json:"message"`
-	Locations []sarifLocation `json:"locations,omitempty"`
+	RuleID       string             `json:"ruleId"`
+	Level        string             `json:"level"`
+	Message      sarifMessage       `json:"message"`
+	Locations    []sarifLocation    `json:"locations,omitempty"`
+	Suppressions []sarifSuppression `json:"suppressions,omitempty"`
+}
+
+type sarifSuppression struct {
+	Kind          string `json:"kind"`
+	Justification string `json:"justification,omitempty"`
 }
 
 type sarifMessage struct {

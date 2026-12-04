@@ -14,9 +14,15 @@ import (
 // shape intentionally matches internal/application/configstatus so the two stay
 // in lockstep; see the package README for the deferred consolidation note.
 type rawConfigFile struct {
-	Preset    string                   `yaml:"preset"`
-	Rules     map[string]rawRuleConfig `yaml:"rules"`
-	Overrides map[string]rawRuleConfig `yaml:"overrides"`
+	Preset            string                      `yaml:"preset"`
+	InlineSuppression *rawInlineSuppressionConfig `yaml:"inline_suppression"`
+	Rules             map[string]rawRuleConfig    `yaml:"rules"`
+	Overrides         map[string]rawRuleConfig    `yaml:"overrides"`
+}
+
+type rawInlineSuppressionConfig struct {
+	Enabled      *bool `yaml:"enabled"`
+	AllowBlocker *bool `yaml:"allow_blocker"`
 }
 
 type rawRuleConfig struct {

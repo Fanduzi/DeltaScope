@@ -14,6 +14,10 @@ DeltaScope 支持两种在 YAML 中调整规则的方式：
 ```yaml
 preset: safety           # 可选：safety | standard | strict（默认 strict）
 
+inline_suppression:      # 可选：控制 SQL 内联抑制注释（-- deltascope:ignore）
+  enabled: true          # 可选 bool（默认 true）
+  allow_blocker: false   # 可选 bool（默认 false，默认不允许内联抑制 blocker）
+
 overrides:               # 可选：按字段增量合并到所选预设
   <rule-id>:
     enabled: true        # 可选 bool：省略时保留预设默认值
@@ -29,7 +33,7 @@ rules:                   # 可选：旧版整条规则替换
       <key>: <value>
 ```
 
-未知顶层字段、规则/覆盖块内的未知字段、无效的预设名称，以及同时出现在 `rules:` 和 `overrides:` 中的同一条 rule ID 都会被拒绝。
+未知顶层字段、`inline_suppression:` 下的未知嵌套字段、规则/覆盖块内的未知字段、无效的预设名称，以及同时出现在 `rules:` 和 `overrides:` 中的同一条 rule ID 都会被拒绝。
 
 ### 内置策略预设（Presets）
 
@@ -45,6 +49,17 @@ rules:                   # 可选：旧版整条规则替换
 - 只设置其中之一时使用该预设。
 
 对于默认关闭的 catalog 独占可选规则（例如 `dml.impact.rows.max_count`），写在 `overrides:` 下时会先继承目录默认的 `level` 和 `params`，再应用显式指定的字段。
+
+### 内联抑制策略（`inline_suppression:`）
+
+所有内置预设（`safety`、`standard`、`strict`）均继承默认内联抑制策略：
+
+| 字段 | 类型 | 默认值 | 行为 |
+|------|------|--------|------|
+| `enabled` | `bool` | `true` | 是否允许在顶层 SQL 语句前使用 `-- deltascope:ignore` 指令。设为 `false` 时不抑制任何 finding，所有合法指令以 `status: "disabled"` 记录为被拒绝。 |
+| `allow_blocker` | `bool` | `false` | 是否允许内联指令抑制 `blocker` 级别 finding。设为 `false` 时，匹配的 blocker finding 保持激活（`verdict` 仍为 `reject`），指令以 `status: "blocker_disallowed"` 记录为被拒绝。 |
+
+省略其中一个子字段会保留其默认值。`deltascope config init`（无论是否传入 `--preset`）与 `deltascope config show-default` 均会输出生效的 `inline_suppression:` 配置块。`inline_suppression:` 下的未知嵌套字段会在策略加载、`config lint` 与 `config status` 中 fail-closed 报错；合法的 `inline_suppression:` 配置不会产生任何 `config lint` 警告。指令语法与报告可见性详见 [内联 SQL 抑制](cli.zh-CN.md#内联-sql-抑制)。
 
 ### 级别（Level）含义
 

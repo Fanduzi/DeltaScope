@@ -386,7 +386,7 @@ func dialectSource(explicit bool) string {
 }
 
 func hasRenderableAuditResult(result report.Result) bool {
-	return len(result.Statements) > 0 || len(result.GlobalFindings) > 0 || len(result.Unsupported) > 0 || result.RuleSummary != nil || result.Explanation != nil || result.Verdict != "" || result.Summary != (report.Summary{}) || len(result.Diagnostics) > 0
+	return len(result.Statements) > 0 || len(result.GlobalFindings) > 0 || len(result.Unsupported) > 0 || len(result.RejectedSuppressions) > 0 || result.RuleSummary != nil || result.Explanation != nil || result.Verdict != "" || result.Summary != (report.Summary{}) || len(result.Diagnostics) > 0
 }
 
 func renderResult(format string, quiet bool, result report.Result, runContext *auditRunContext, sourcePath string, includeSkippedRules bool, failOn string) ([]byte, error) {

@@ -87,3 +87,21 @@ func TestDefaultPolicyDoesNotEnableImpactRules(t *testing.T) {
 		}
 	}
 }
+
+func TestDefaultAndPresetsInlineSuppressionPolicy(t *testing.T) {
+	t.Parallel()
+	want := InlineSuppressionPolicy{Enabled: true, AllowBlocker: false}
+
+	if got := Default().InlineSuppression; got != want {
+		t.Fatalf("Default().InlineSuppression = %+v, want %+v", got, want)
+	}
+	for _, preset := range []Preset{"", PresetSafety, PresetStandard, PresetStrict} {
+		cfg, err := ForPreset(preset)
+		if err != nil {
+			t.Fatalf("ForPreset(%q): %v", preset, err)
+		}
+		if cfg.InlineSuppression != want {
+			t.Fatalf("ForPreset(%q).InlineSuppression = %+v, want %+v", preset, cfg.InlineSuppression, want)
+		}
+	}
+}

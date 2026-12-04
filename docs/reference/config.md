@@ -12,6 +12,10 @@ DeltaScope supports two ways to customize rules in YAML:
 ```yaml
 preset: safety             # optional — safety | standard | strict (default: strict)
 
+inline_suppression:        # optional — controls -- deltascope:ignore SQL comments
+  enabled: true            # optional bool (default: true)
+  allow_blocker: false     # optional bool (default: false — blockers stay active unless opted in)
+
 overrides:                 # optional — safe field-level merge onto the resolved preset
   <rule-id>:
     enabled: true          # optional bool — omit to keep preset default
@@ -27,7 +31,7 @@ rules:                     # optional — legacy whole-rule replacement
       <key>: <value>       # rule-specific parameters (see per-rule docs below)
 ```
 
-Unknown top-level keys, unknown keys inside a rule/override block, invalid preset names, and any rule ID listed in both `rules:` and `overrides:` are rejected.
+Unknown top-level keys, unknown nested keys under `inline_suppression:`, unknown keys inside a rule/override block, invalid preset names, and any rule ID listed in both `rules:` and `overrides:` are rejected.
 
 ### Built-in Policy Presets
 
@@ -43,6 +47,17 @@ When both a caller preset (`--preset`, HTTP `preset`, MCP `preset`, or SDK `Requ
 - If only one is set, that preset is used.
 
 For default-disabled catalog-only opt-in rules (such as `dml.impact.rows.max_count`), an `overrides:` entry inherits the rule's catalog default `level` and `params` before applying your specified fields.
+
+### Inline Suppression Policy (`inline_suppression:`)
+
+All built-in presets (`safety`, `standard`, `strict`) inherit the default inline suppression policy:
+
+| Key | Type | Default | Behavior |
+|-----|------|---------|----------|
+| `enabled` | `bool` | `true` | Enables leading `-- deltascope:ignore` directives on top-level SQL statements. When `false`, no findings are suppressed and valid directives are reported as rejected with `status: "disabled"`. |
+| `allow_blocker` | `bool` | `false` | Controls whether inline directives may suppress `blocker`-level findings. When `false`, matching blocker findings stay active (keeping `verdict: "reject"`) and the directive is reported as rejected with `status: "blocker_disallowed"`. |
+
+Omitting either subfield preserves its default value. Both `deltascope config init` (with or without `--preset`) and `deltascope config show-default` render the effective `inline_suppression:` block. Unknown nested keys under `inline_suppression:` fail closed in policy loading, `config lint`, and `config status`; valid `inline_suppression:` settings emit zero `config lint` warnings. See [Inline SQL Suppression](cli.md#inline-sql-suppression) for directive syntax and output visibility.
 
 ### Level Meanings
 

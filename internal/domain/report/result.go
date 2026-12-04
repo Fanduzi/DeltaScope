@@ -81,17 +81,39 @@ type Impact struct {
 	Notes          []string         `json:"notes,omitempty"`
 }
 
+// SuppressedFinding records one statement-level finding suppressed by a valid
+// inline SQL comment directive (-- deltascope:ignore). Line is the 1-based
+// source line number of the authorizing directive.
+type SuppressedFinding struct {
+	RuleID  string     `json:"rule_id"`
+	Level   rule.Level `json:"level"`
+	Message string     `json:"message"`
+	Reason  string     `json:"reason"`
+	Line    int        `json:"line,omitempty"`
+}
+
+// RejectedSuppression records one inline suppression directive that was not applied.
+// Message always uses bounded fixed text and never echoes raw SQL or raw comments.
+type RejectedSuppression struct {
+	RuleID  string `json:"rule_id,omitempty"`
+	Status  string `json:"status"`
+	Message string `json:"message"`
+	Line    int    `json:"line,omitempty"`
+}
+
 // StatementResult stores findings for a single SQL statement.
 type StatementResult struct {
-	Index         int                `json:"index"`
-	Kind          string             `json:"kind"`
-	RawSQL        string             `json:"raw_sql,omitempty"`
-	NormalizedSQL string             `json:"normalized_sql,omitempty"`
-	Findings      []rule.Finding     `json:"findings,omitempty"`
-	EvidenceGaps  []rule.EvidenceGap `json:"evidence_gaps,omitempty"`
-	Impact        *Impact            `json:"impact,omitempty"`
-	Coverage      Coverage           `json:"coverage"`
-	Explanation   *Explanation       `json:"explanation,omitempty"`
+	Index                int                   `json:"index"`
+	Kind                 string                `json:"kind"`
+	RawSQL               string                `json:"raw_sql,omitempty"`
+	NormalizedSQL        string                `json:"normalized_sql,omitempty"`
+	Findings             []rule.Finding        `json:"findings,omitempty"`
+	SuppressedFindings   []SuppressedFinding   `json:"suppressed_findings,omitempty"`
+	RejectedSuppressions []RejectedSuppression `json:"rejected_suppressions,omitempty"`
+	EvidenceGaps         []rule.EvidenceGap    `json:"evidence_gaps,omitempty"`
+	Impact               *Impact               `json:"impact,omitempty"`
+	Coverage             Coverage              `json:"coverage"`
+	Explanation          *Explanation          `json:"explanation,omitempty"`
 }
 
 // RuleSummary captures rule applicability statistics across the full audit.
@@ -107,19 +129,21 @@ type Summary struct {
 	Blockers   int `json:"blockers"`
 	Warnings   int `json:"warnings"`
 	Notices    int `json:"notices"`
+	Suppressed int `json:"suppressed,omitempty"`
 }
 
 // Result is the aggregated audit output.
 type Result struct {
-	Verdict        Verdict                  `json:"verdict"`
-	Coverage       Coverage                 `json:"coverage"`
-	Summary        Summary                  `json:"summary"`
-	Statements     []StatementResult        `json:"statements,omitempty"`
-	GlobalFindings []rule.Finding           `json:"global_findings,omitempty"`
-	Unsupported    []spec.UnsupportedDetail `json:"unsupported,omitempty"`
-	Explanation    *Explanation             `json:"explanation,omitempty"`
-	RuleSummary    *RuleSummary             `json:"rule_summary,omitempty"`
-	Diagnostics    []spec.Diagnostic        `json:"diagnostics,omitempty"`
+	Verdict              Verdict                  `json:"verdict"`
+	Coverage             Coverage                 `json:"coverage"`
+	Summary              Summary                  `json:"summary"`
+	Statements           []StatementResult        `json:"statements,omitempty"`
+	GlobalFindings       []rule.Finding           `json:"global_findings,omitempty"`
+	Unsupported          []spec.UnsupportedDetail `json:"unsupported,omitempty"`
+	RejectedSuppressions []RejectedSuppression    `json:"rejected_suppressions,omitempty"`
+	Explanation          *Explanation             `json:"explanation,omitempty"`
+	RuleSummary          *RuleSummary             `json:"rule_summary,omitempty"`
+	Diagnostics          []spec.Diagnostic        `json:"diagnostics,omitempty"`
 	// Version records the resolved product/version identity (canonical
 	// MAJOR.MINOR.PATCH) when one was established by an explicit
 	// target_version or a live observed banner. It stays nil when no
@@ -152,6 +176,7 @@ func Aggregate(statements []StatementResult, findings []rule.Finding) Result {
 	allFindings := make([]rule.Finding, 0, len(findings))
 	for i := range result.Statements {
 		allFindings = append(allFindings, result.Statements[i].Findings...)
+		result.Summary.Suppressed += len(result.Statements[i].SuppressedFindings)
 		if result.Statements[i].Explanation == nil {
 			result.Statements[i].Explanation = buildStatementExplanation(result.Statements[i])
 		}

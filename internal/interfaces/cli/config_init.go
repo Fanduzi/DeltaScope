@@ -55,6 +55,10 @@ func renderPresetStarterConfig(preset policy.Preset) []byte {
 # Use "overrides:" for safe field-level changes without replacing the rest of the rule policy.
 preset: %s
 
+inline_suppression:
+  enabled: true
+  allow_blocker: false
+
 # overrides:
 #   dml.where.require:
 #     level: warning
@@ -98,6 +102,9 @@ func renderPolicyConfig(cfg policy.Policy) []byte {
 			builder.WriteString("\n")
 		}
 	}
+	builder.WriteString("\ninline_suppression:\n")
+	builder.WriteString(fmt.Sprintf("  enabled: %t\n", cfg.InlineSuppression.Enabled))
+	builder.WriteString(fmt.Sprintf("  allow_blocker: %t\n", cfg.InlineSuppression.AllowBlocker))
 
 	return []byte(builder.String())
 }

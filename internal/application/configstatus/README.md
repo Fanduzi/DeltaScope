@@ -8,7 +8,7 @@ optional YAML config file. This is the core data layer for the future
 
 | File | Responsibility |
 |------|---------------|
-| `status.go` | `Inspect` derives ON/OFF, Loaded, effective level, default vs current snapshots, config effect (distinguishing incremental `overrides:` from whole-rule `rules:` replacement), preset resolution, and FK-forbid suppression for one rule via rulepresence |
+| `status.go` | `Inspect` derives ON/OFF, Loaded, effective level, default vs current snapshots, config effect (distinguishing incremental `overrides:` from whole-rule `rules:` replacement), preset resolution, strict `inline_suppression:` raw YAML acceptance, and FK-forbid suppression for one rule via rulepresence |
 | `status_test.go` | Verifies default-only, preset-only, incremental `overrides:`, replacement-danger, conflict/validation, cloning, JSON, default-disabled catalog-only rules, and FK-forbid suppression |
 
 ## Exports

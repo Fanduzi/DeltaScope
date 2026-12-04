@@ -10,7 +10,15 @@ type RulePolicy struct {
 	Params  map[string]any `json:"params,omitempty" yaml:"params,omitempty"`
 }
 
-// AppPolicy stores top-level audit settings and rule policies.
+// InlineSuppressionPolicy controls whether inline SQL comment directives
+// (-- deltascope:ignore) may suppress statement-level findings.
+type InlineSuppressionPolicy struct {
+	Enabled      bool `json:"enabled" yaml:"enabled"`
+	AllowBlocker bool `json:"allow_blocker" yaml:"allow_blocker"`
+}
+
+// Policy stores top-level audit settings and rule policies.
 type Policy struct {
-	Rules map[string]RulePolicy `json:"rules,omitempty" yaml:"rules,omitempty"`
+	InlineSuppression InlineSuppressionPolicy `json:"inline_suppression,omitempty" yaml:"inline_suppression,omitempty"`
+	Rules             map[string]RulePolicy   `json:"rules,omitempty" yaml:"rules,omitempty"`
 }

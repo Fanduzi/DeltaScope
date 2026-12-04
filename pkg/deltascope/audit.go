@@ -201,6 +201,7 @@ type Summary struct {
 	Blockers   int `json:"blockers"`
 	Warnings   int `json:"warnings"`
 	Notices    int `json:"notices"`
+	Suppressed int `json:"suppressed,omitempty"`
 }
 
 // CoverageStatus identifies the public audit-completeness state.
@@ -301,29 +302,51 @@ type Finding struct {
 	Explanation    *FindingExplanation `json:"explanation,omitempty"`
 }
 
+// SuppressedFinding records one statement-level finding suppressed by a valid
+// inline SQL comment directive (-- deltascope:ignore). Line is the 1-based
+// source line number of the authorizing directive.
+type SuppressedFinding struct {
+	RuleID  string `json:"rule_id"`
+	Level   Level  `json:"level"`
+	Message string `json:"message"`
+	Reason  string `json:"reason"`
+	Line    int    `json:"line,omitempty"`
+}
+
+// RejectedSuppression records one inline suppression directive that was not applied.
+type RejectedSuppression struct {
+	RuleID  string `json:"rule_id,omitempty"`
+	Status  string `json:"status"`
+	Message string `json:"message"`
+	Line    int    `json:"line,omitempty"`
+}
+
 // StatementResult stores public findings for a single SQL statement.
 type StatementResult struct {
-	Index         int           `json:"index"`
-	Kind          string        `json:"kind"`
-	RawSQL        string        `json:"raw_sql,omitempty"`
-	NormalizedSQL string        `json:"normalized_sql,omitempty"`
-	Findings      []Finding     `json:"findings,omitempty"`
-	EvidenceGaps  []EvidenceGap `json:"evidence_gaps,omitempty"`
-	Impact        *Impact       `json:"impact,omitempty"`
-	Coverage      Coverage      `json:"coverage"`
-	Explanation   *Explanation  `json:"explanation,omitempty"`
+	Index                int                   `json:"index"`
+	Kind                 string                `json:"kind"`
+	RawSQL               string                `json:"raw_sql,omitempty"`
+	NormalizedSQL        string                `json:"normalized_sql,omitempty"`
+	Findings             []Finding             `json:"findings,omitempty"`
+	SuppressedFindings   []SuppressedFinding   `json:"suppressed_findings,omitempty"`
+	RejectedSuppressions []RejectedSuppression `json:"rejected_suppressions,omitempty"`
+	EvidenceGaps         []EvidenceGap         `json:"evidence_gaps,omitempty"`
+	Impact               *Impact               `json:"impact,omitempty"`
+	Coverage             Coverage              `json:"coverage"`
+	Explanation          *Explanation          `json:"explanation,omitempty"`
 }
 
 // Result is the stable public audit output.
 type Result struct {
-	Verdict        Verdict                  `json:"verdict"`
-	Coverage       Coverage                 `json:"coverage"`
-	Summary        Summary                  `json:"summary"`
-	Statements     []StatementResult        `json:"statements,omitempty"`
-	GlobalFindings []Finding                `json:"global_findings,omitempty"`
-	Unsupported    []spec.UnsupportedDetail `json:"unsupported,omitempty"`
-	Explanation    *Explanation             `json:"explanation,omitempty"`
-	Diagnostics    []spec.Diagnostic        `json:"diagnostics,omitempty"`
+	Verdict              Verdict                  `json:"verdict"`
+	Coverage             Coverage                 `json:"coverage"`
+	Summary              Summary                  `json:"summary"`
+	Statements           []StatementResult        `json:"statements,omitempty"`
+	GlobalFindings       []Finding                `json:"global_findings,omitempty"`
+	Unsupported          []spec.UnsupportedDetail `json:"unsupported,omitempty"`
+	RejectedSuppressions []RejectedSuppression    `json:"rejected_suppressions,omitempty"`
+	Explanation          *Explanation             `json:"explanation,omitempty"`
+	Diagnostics          []spec.Diagnostic        `json:"diagnostics,omitempty"`
 	// Version is the resolved canonical product/version identity when a
 	// verified target or observed version fact exists; nil otherwise.
 	Version *VersionIdentity `json:"version,omitempty"`
@@ -377,32 +400,68 @@ func toDomainDialect(dialect Dialect) spec.Dialect {
 
 func fromDomainResult(result report.Result) Result {
 	public := Result{
-		Verdict:        Verdict(result.Verdict),
-		Coverage:       Coverage{Status: CoverageStatus(result.Coverage.Status)},
-		Summary:        Summary(result.Summary),
-		Statements:     make([]StatementResult, 0, len(result.Statements)),
-		GlobalFindings: make([]Finding, 0, len(result.GlobalFindings)),
-		Unsupported:    append([]spec.UnsupportedDetail(nil), result.Unsupported...),
-		Explanation:    fromDomainExplanation(result.Explanation),
-		Diagnostics:    append([]spec.Diagnostic(nil), result.Diagnostics...),
-		Version:        cloneVersionIdentity(result.Version),
+		Verdict:              Verdict(result.Verdict),
+		Coverage:             Coverage{Status: CoverageStatus(result.Coverage.Status)},
+		Summary:              Summary(result.Summary),
+		Statements:           make([]StatementResult, 0, len(result.Statements)),
+		GlobalFindings:       make([]Finding, 0, len(result.GlobalFindings)),
+		Unsupported:          append([]spec.UnsupportedDetail(nil), result.Unsupported...),
+		RejectedSuppressions: fromDomainRejectedSuppressions(result.RejectedSuppressions),
+		Explanation:          fromDomainExplanation(result.Explanation),
+		Diagnostics:          append([]spec.Diagnostic(nil), result.Diagnostics...),
+		Version:              cloneVersionIdentity(result.Version),
 	}
 
 	for _, stmt := range result.Statements {
 		public.Statements = append(public.Statements, StatementResult{
-			Index:         stmt.Index,
-			Kind:          stmt.Kind,
-			RawSQL:        stmt.RawSQL,
-			NormalizedSQL: stmt.NormalizedSQL,
-			Findings:      fromDomainFindings(stmt.Findings),
-			EvidenceGaps:  fromDomainEvidenceGaps(stmt.EvidenceGaps),
-			Impact:        fromDomainImpact(stmt.Impact),
-			Coverage:      Coverage{Status: CoverageStatus(stmt.Coverage.Status)},
-			Explanation:   fromDomainExplanation(stmt.Explanation),
+			Index:                stmt.Index,
+			Kind:                 stmt.Kind,
+			RawSQL:               stmt.RawSQL,
+			NormalizedSQL:        stmt.NormalizedSQL,
+			Findings:             fromDomainFindings(stmt.Findings),
+			SuppressedFindings:   fromDomainSuppressedFindings(stmt.SuppressedFindings),
+			RejectedSuppressions: fromDomainRejectedSuppressions(stmt.RejectedSuppressions),
+			EvidenceGaps:         fromDomainEvidenceGaps(stmt.EvidenceGaps),
+			Impact:               fromDomainImpact(stmt.Impact),
+			Coverage:             Coverage{Status: CoverageStatus(stmt.Coverage.Status)},
+			Explanation:          fromDomainExplanation(stmt.Explanation),
 		})
 	}
 
 	public.GlobalFindings = fromDomainFindings(result.GlobalFindings)
+	return public
+}
+
+func fromDomainSuppressedFindings(suppressed []report.SuppressedFinding) []SuppressedFinding {
+	if len(suppressed) == 0 {
+		return nil
+	}
+	public := make([]SuppressedFinding, 0, len(suppressed))
+	for _, item := range suppressed {
+		public = append(public, SuppressedFinding{
+			RuleID:  item.RuleID,
+			Level:   Level(item.Level),
+			Message: item.Message,
+			Reason:  item.Reason,
+			Line:    item.Line,
+		})
+	}
+	return public
+}
+
+func fromDomainRejectedSuppressions(rejected []report.RejectedSuppression) []RejectedSuppression {
+	if len(rejected) == 0 {
+		return nil
+	}
+	public := make([]RejectedSuppression, 0, len(rejected))
+	for _, item := range rejected {
+		public = append(public, RejectedSuppression{
+			RuleID:  item.RuleID,
+			Status:  item.Status,
+			Message: item.Message,
+			Line:    item.Line,
+		})
+	}
 	return public
 }
 

@@ -680,6 +680,22 @@ func TestInspect_PresetErrorsAndConflict(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("inline_suppression accepted cleanly and unknown nested key rejected", func(t *testing.T) {
+		validPath := writeConfig(t, "preset: safety\ninline_suppression:\n  enabled: false\n  allow_blocker: false\n")
+		res, err := Inspect(t.Context(), Request{RuleID: "dml.where.require", ConfigPath: validPath})
+		if err != nil {
+			t.Fatalf("Inspect with valid inline_suppression: %v", err)
+		}
+		if !res.Status.Enabled {
+			t.Fatalf("expected dml.where.require enabled under safety preset, got %+v", res.Status)
+		}
+
+		badPath := writeConfig(t, "inline_suppression:\n  unknown_key: true\n")
+		if _, err := Inspect(t.Context(), Request{RuleID: "dml.where.require", ConfigPath: badPath}); err == nil {
+			t.Fatal("expected error for unknown key under inline_suppression")
+		}
+	})
 }
 
 // equalResult compares two results for the determinism check.

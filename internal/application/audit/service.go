@@ -172,6 +172,9 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 			}
 		}
 		result.Diagnostics = parserFailureDiagnostics(parsed.failures, request.Dialect)
+		if orphaned := resolveOrphanedSuppressions(parsed.orphanedChunks, policyCfg.InlineSuppression); len(orphaned) > 0 {
+			result.RejectedSuppressions = orphaned
+		}
 		return result, errParserUnsupported
 	}
 	if err := ctx.Err(); err != nil {
@@ -207,7 +210,7 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 		return report.Result{}, err
 	}
 
-	result, err := EvaluateStatements(ctx, registry, statements)
+	result, err := evaluateStatementsWithSuppressions(ctx, registry, statements, buildInlineSuppressionPlan(parsed, policyCfg.InlineSuppression))
 	if err != nil {
 		return report.Result{}, err
 	}
@@ -371,6 +374,7 @@ func addGlobalFinding(result report.Result, finding rule.Finding) report.Result 
 	findings = append(findings, finding)
 	reaggregated := report.Aggregate(result.Statements, findings)
 	reaggregated.Unsupported = append([]spec.UnsupportedDetail(nil), result.Unsupported...)
+	reaggregated.RejectedSuppressions = append([]report.RejectedSuppression(nil), result.RejectedSuppressions...)
 	reaggregated.RuleSummary = result.RuleSummary
 	reaggregated.Version = result.Version
 	return reaggregated

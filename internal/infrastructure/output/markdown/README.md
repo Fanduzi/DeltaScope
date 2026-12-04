@@ -6,8 +6,9 @@ Default human-readable renderer for internal audit results.
 
 | File | Responsibility |
 |------|---------------|
-| render.go | Formats audit results into deterministic Markdown, including Action Summary, skip reasons, unsupported statements, and diagnostics |
+| render.go | Formats audit results into deterministic Markdown, including Action Summary, inline suppressed findings (`- Suppressed: N`, `### Suppressed Findings`) and rejected inline suppressions (`### Rejected Inline Suppressions` / `## Rejected Inline Suppressions`), skip reasons, unsupported statements, and diagnostics |
 | render_test.go | Verifies summary, statement findings, global finding rendering, the Action Summary section, the rule summary aggregation, unsupported statements, and diagnostics |
+| inline_suppression_test.go | Verifies Markdown rendering of suppressed findings and rejected inline suppressions and byte-identical omission when absent |
 
 ## Exports
 

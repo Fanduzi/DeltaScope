@@ -442,9 +442,15 @@ func formatParamValue(v any) string {
 // rawConfigFile mirrors the on-disk YAML closely enough to detect which keys a user wrote
 // explicitly. Pointers distinguish "absent" from "empty/zero".
 type rawConfigFile struct {
-	Preset    string                   `yaml:"preset"`
-	Rules     map[string]rawRuleConfig `yaml:"rules"`
-	Overrides map[string]rawRuleConfig `yaml:"overrides"`
+	Preset            string                      `yaml:"preset"`
+	InlineSuppression *rawInlineSuppressionConfig `yaml:"inline_suppression"`
+	Rules             map[string]rawRuleConfig    `yaml:"rules"`
+	Overrides         map[string]rawRuleConfig    `yaml:"overrides"`
+}
+
+type rawInlineSuppressionConfig struct {
+	Enabled      *bool `yaml:"enabled"`
+	AllowBlocker *bool `yaml:"allow_blocker"`
 }
 
 type rawRuleConfig struct {

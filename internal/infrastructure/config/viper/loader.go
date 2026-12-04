@@ -17,9 +17,15 @@ import (
 )
 
 type fileConfig struct {
-	Preset    string                        `yaml:"preset"`
-	Rules     map[string]policy.RulePolicy  `yaml:"rules"`
-	Overrides map[string]overrideRuleConfig `yaml:"overrides"`
+	Preset            string                        `yaml:"preset"`
+	InlineSuppression *inlineSuppressionConfig      `yaml:"inline_suppression"`
+	Rules             map[string]policy.RulePolicy  `yaml:"rules"`
+	Overrides         map[string]overrideRuleConfig `yaml:"overrides"`
+}
+
+type inlineSuppressionConfig struct {
+	Enabled      *bool `yaml:"enabled"`
+	AllowBlocker *bool `yaml:"allow_blocker"`
 }
 
 type overrideRuleConfig struct {
@@ -94,6 +100,15 @@ func LoadPolicyBytesWithPreset(content []byte, preset string) (policy.Policy, er
 	cfg, err := policy.ForPreset(effectivePreset)
 	if err != nil {
 		return policy.Policy{}, err
+	}
+
+	if raw.InlineSuppression != nil {
+		if raw.InlineSuppression.Enabled != nil {
+			cfg.InlineSuppression.Enabled = *raw.InlineSuppression.Enabled
+		}
+		if raw.InlineSuppression.AllowBlocker != nil {
+			cfg.InlineSuppression.AllowBlocker = *raw.InlineSuppression.AllowBlocker
+		}
 	}
 
 	// Legacy `rules:` keeps exact whole-rule replacement semantics while failing
