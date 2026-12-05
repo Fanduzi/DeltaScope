@@ -96,11 +96,14 @@ func assertProspectiveSnapshot(t *testing.T, stmt spec.Statement, wantExists boo
 		t.Fatalf("TargetTable.Table = %+v, want {%q %q}", got.Table, wantSchema, wantTable)
 	}
 	if got.PGRelation != (spec.PGRelationState{}) || got.PGColumns != nil || got.PGConstraints != nil ||
-		got.Columns != nil || got.PrimaryKey != nil || got.Indexes != nil || got.Constraints != nil || got.Options != nil {
+		got.PrimaryKey != nil || got.Indexes != nil || got.Constraints != nil || got.Options != nil {
 		t.Fatalf("prospective snapshot must never carry live catalog/member/option proof, got %+v", got)
 	}
 	if wantExists && (!got.PrimaryKeyUnknown || !got.IndexesUnknown || !got.ConstraintsUnknown) {
 		t.Fatalf("prospective present snapshot must mark member collections unknown, got %+v", got)
+	}
+	if !wantExists && (got.Columns != nil || got.PGProspectiveColumnsKnown || got.PGProspectiveDropDepRisk) {
+		t.Fatalf("prospective absent snapshot must not carry column proof, got %+v", got)
 	}
 }
 
@@ -108,14 +111,17 @@ func TestPGProspectiveCloneAndJSONOmission(t *testing.T) {
 	t.Parallel()
 
 	snap := &spec.TableSnapshot{
-		Schema:      "public",
-		Exists:      true,
-		Table:       &spec.Table{Schema: "public", Name: "t"},
-		Prospective: true,
+		Schema:                    "public",
+		Exists:                    true,
+		Table:                     &spec.Table{Schema: "public", Name: "t"},
+		Prospective:               true,
+		Columns:                   []spec.Column{{Name: "t"}},
+		PGProspectiveColumnsKnown: true,
+		PGProspectiveDropDepRisk:  true,
 	}
 	cloned := cloneTableSnapshot(snap)
-	if !cloned.Prospective {
-		t.Fatalf("cloneTableSnapshot lost Prospective=true: %+v", cloned)
+	if !cloned.Prospective || !cloned.PGProspectiveColumnsKnown || !cloned.PGProspectiveDropDepRisk {
+		t.Fatalf("cloneTableSnapshot lost prospective column facts: %+v", cloned)
 	}
 	if !reflect.DeepEqual(snap, cloned) {
 		t.Fatalf("clone mismatch:\n got %+v\nwant %+v", cloned, snap)
@@ -125,8 +131,10 @@ func TestPGProspectiveCloneAndJSONOmission(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal TableSnapshot: %v", err)
 	}
-	if strings.Contains(string(rawSnap), "Prospective") || strings.Contains(string(rawSnap), "prospective") {
-		t.Fatalf("Prospective must not serialize into JSON: %s", rawSnap)
+	for _, forbidden := range []string{"Prospective", "prospective", "PGProspectiveColumnsKnown", "PGProspectiveDropDepRisk", "DropDepRisk"} {
+		if strings.Contains(string(rawSnap), forbidden) {
+			t.Fatalf("prospective fields must not serialize into JSON: %s", rawSnap)
+		}
 	}
 
 	ddl := &spec.DDL{

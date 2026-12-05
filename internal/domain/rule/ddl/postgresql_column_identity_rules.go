@@ -12,6 +12,92 @@ func pgColumnIdentityAction(s spec.Statement, action string) bool {
 	return s.Unsupported == nil && s.DDL != nil && s.DDL.Operation == spec.DDLOperationAlterTable && appliesToAlterActions(s, action)
 }
 
+// pgProspectiveColumnsBound is the exact prospective column-name premise. The
+// table guard, catalog qualification and temporary scope must all be absent;
+// the snapshot carries only the batch's own ordinary CREATE TABLE names.
+func pgProspectiveColumnsBound(s spec.Statement) (*spec.TableSnapshot, bool) {
+	snapshot, ok := targetTableSnapshot(s)
+	return snapshot, ok && snapshot != nil && snapshot.Exists && snapshot.Prospective &&
+		snapshot.PGProspectiveColumnsKnown && s.DDL != nil && len(s.DDL.Alter) == 1 &&
+		!s.DDL.PGTableCatalogQualified && !s.DDL.PGTableTemporary && !s.DDL.PGTableIfExists
+}
+
+// pgProspectiveHasColumn is exact and case-sensitive: PostgreSQL stores quoted
+// identifiers verbatim, so an equal-fold match would fabricate a different name.
+func pgProspectiveHasColumn(snapshot *spec.TableSnapshot, name string) bool {
+	if snapshot == nil || name == "" {
+		return false
+	}
+	for _, column := range snapshot.Columns {
+		if column.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
+func pgAlterColumnName(a spec.Alter) string {
+	if a.Name != "" {
+		return a.Name
+	}
+	if a.Column != nil && a.Column.Definition != nil {
+		return a.Column.Definition.Name
+	}
+	return ""
+}
+
+// pgProspectiveColumnIdentityTarget answers ADD/RENAME against the batch's own
+// exact column names without consulting or fabricating any live PG17 catalog.
+func pgProspectiveColumnIdentityTarget(snapshot *spec.TableSnapshot, a spec.Alter, ruleID string) (string, string) {
+	switch a.Action {
+	case "add_column":
+		name := pgAlterColumnName(a)
+		if name == "" {
+			return "", "target_table.pg_columns"
+		}
+		if spec.PGSystemColumnName(name) {
+			return "system_column_name_conflict", ""
+		}
+		if pgProspectiveHasColumn(snapshot, name) {
+			if a.PGAddColumnIfNotExists {
+				return "", ""
+			}
+			return "column_already_exists", ""
+		}
+		return "", ""
+	case "rename_column":
+		oldName := a.Name
+		if ruleID == ruleIDAlterRenameColumnExistsRequire {
+			if oldName == "" {
+				return "", "target_table.pg_columns"
+			}
+			switch {
+			case spec.PGSystemColumnName(oldName):
+				return "system_column_inapplicable", ""
+			case !pgProspectiveHasColumn(snapshot, oldName):
+				return "column_absent", ""
+			default:
+				return "", ""
+			}
+		}
+		if oldName == "" || spec.PGSystemColumnName(oldName) || !pgProspectiveHasColumn(snapshot, oldName) {
+			return "", "" // The source rule owns the refusal.
+		}
+		destination := spec.PGColumnRenameDestination(a)
+		switch {
+		case destination == "":
+			return "", "column.rename_destination"
+		case spec.PGSystemColumnName(destination):
+			return "system_column_name_conflict", ""
+		case pgProspectiveHasColumn(snapshot, destination):
+			return "column_already_exists", ""
+		default:
+			return "", ""
+		}
+	}
+	return "", ""
+}
+
 // pgAlterRelation answers only existence in the bound namespace. A schema hint
 // cannot turn an unqualified name's local miss into search-path-wide absence.
 func pgAlterRelation(s spec.Statement) (exists, known bool) {
@@ -47,6 +133,9 @@ func pgGuardedAlterTableMissingFact(s spec.Statement) string {
 }
 
 func pgColumnIdentityTarget(s spec.Statement, index int, ruleID string) (reason, missing string) {
+	if snapshot, ok := pgProspectiveColumnsBound(s); ok {
+		return pgProspectiveColumnIdentityTarget(snapshot, s.DDL.Alter[index], ruleID)
+	}
 	if !pgConstraintTargetVersionKnown(s) {
 		return "", "instance.version"
 	}
@@ -181,6 +270,11 @@ func boundPGAddColumnTraversal(s spec.Statement) *spec.PGColumnTraversal {
 }
 
 func pgAddColumnNoop(s spec.Statement, index int) bool {
+	if snapshot, ok := pgProspectiveColumnsBound(s); ok {
+		a := s.DDL.Alter[index]
+		name := pgAlterColumnName(a)
+		return a.PGAddColumnIfNotExists && name != "" && !spec.PGSystemColumnName(name) && pgProspectiveHasColumn(snapshot, name)
+	}
 	if s.DDL.PGTableCatalogQualified || !pgConstraintTargetVersionKnown(s) {
 		return false
 	}
@@ -225,7 +319,10 @@ func evaluatePGColumnIdentity(ctx context.Context, s spec.Statement, action, rul
 			}
 		}
 		if ruleID == ruleIDAlterRenameColumnTargetExistsForbid {
-			name = a.Column.Definition.Name
+			name = a.Name
+			if a.Column != nil && a.Column.Definition != nil {
+				name = a.Column.Definition.Name
+			}
 			metadata["source_column"], metadata["target_column"] = a.Name, name
 		} else {
 			metadata["name"] = name

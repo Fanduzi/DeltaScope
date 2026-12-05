@@ -460,9 +460,11 @@ type TableSnapshot struct {
 	// means unobserved/stale, never absence. It carries no expressions.
 	PGColumns  *PGColumnCatalog `json:"-"`
 	PGRelation PGRelationState  `json:"-"`
-	// Prospective marks a batch-derived PostgreSQL table-existence projection
-	// (never a live catalog observation). Internal audit marker; never serialized.
-	Prospective bool `json:"-"`
+	// Prospective marks a batch-derived PostgreSQL projection. The column flags
+	// vouch for the exact user names and record possible DROP COLUMN dependencies.
+	Prospective               bool `json:"-"`
+	PGProspectiveColumnsKnown bool `json:"-"`
+	PGProspectiveDropDepRisk  bool `json:"-"`
 
 	// TTL is the catalog/prospective TTL configuration when one is proven
 	// present. nil means either proven absence (TTLKnown=true) or an

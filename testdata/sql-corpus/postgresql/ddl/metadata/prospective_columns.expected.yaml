@@ -1,0 +1,21 @@
+name: prospective_columns
+dialect: postgresql
+category: ddl
+expect:
+  parse_ok: true
+  statements:
+    count: 6
+  unsupported:
+    count: 0
+  findings:
+    include:
+      - ddl.alter.add_column.exists.forbid
+      - ddl.create_index.columns.exists.require
+    exclude:
+      - ddl.alter.rename_column.exists.require
+      - ddl.table.primary_key.bigint.require
+metadata:
+  schema: public
+  tables:
+    users:
+      exists: false

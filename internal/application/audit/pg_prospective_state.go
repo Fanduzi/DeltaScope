@@ -29,12 +29,16 @@ func isPGTempSchema(schema string) bool {
 
 // pgProspectiveState maintains minimal, case-sensitive, fail-closed PostgreSQL
 // table-existence state across statements in one audit batch. It never models
-// column/index/constraint shapes or fabricates live PG17 catalog proof.
+// index/constraint shapes or fabricates live PG17 catalog proof; only exact
+// user column names of ordinary batch-created tables are tracked.
 type pgProspectiveState struct {
 	requestSchema          string
 	rawRequestSchema       string
 	snapshots              map[[2]string]*spec.TableSnapshot
 	entries                map[pgTableKey]pgProspectiveStatus
+	prospectiveColumns     map[pgTableKey][]string
+	columnDepRisk          map[pgTableKey]bool
+	allColumnDepRisk       bool
 	unknownSchemas         map[string]bool
 	unknownNames           map[string]bool
 	tempShadowed           map[string]bool
@@ -42,7 +46,7 @@ type pgProspectiveState struct {
 	searchPathUncertain    bool
 	partitionedRoots       map[pgTableKey]bool
 	batchCreatedRoots      map[pgTableKey]bool
-	partitionsOf           map[pgTableKey]map[pgTableKey]bool
+	partitionsOf           map[pgTableKey]map[pgTableKey]bool // Each child value records known leaf status.
 	rootHasUnknownChildren map[pgTableKey]bool
 	ordinaryTables         map[pgTableKey]bool
 	truncatedTables        map[pgTableKey]bool
@@ -55,6 +59,8 @@ func newPGProspectiveState(requestSchema string, snapshots map[[2]string]*spec.T
 		rawRequestSchema:       requestSchema,
 		snapshots:              snapshots,
 		entries:                make(map[pgTableKey]pgProspectiveStatus),
+		prospectiveColumns:     make(map[pgTableKey][]string),
+		columnDepRisk:          make(map[pgTableKey]bool),
 		unknownSchemas:         make(map[string]bool),
 		unknownNames:           make(map[string]bool),
 		tempShadowed:           make(map[string]bool),
@@ -81,7 +87,10 @@ func (s *pgProspectiveState) isUnqualifiedAmbiguous(rawSchema, tableName string)
 func (s *pgProspectiveState) contaminateAll() {
 	s.allUnknown = true
 	s.allTruncated = false
+	s.allColumnDepRisk = true
 	clear(s.entries)
+	clear(s.prospectiveColumns)
+	clear(s.columnDepRisk)
 	clear(s.partitionedRoots)
 	clear(s.batchCreatedRoots)
 	clear(s.partitionsOf)
@@ -96,6 +105,7 @@ func (s *pgProspectiveState) contaminateSearchPath() {
 }
 
 func (s *pgProspectiveState) clearTableMeta(key pgTableKey) {
+	s.invalidateColumnProof(key)
 	delete(s.partitionedRoots, key)
 	delete(s.batchCreatedRoots, key)
 	delete(s.partitionsOf, key)
@@ -121,13 +131,16 @@ func (s *pgProspectiveState) addPartitionChild(parent, child pgTableKey) {
 		children = make(map[pgTableKey]bool)
 		s.partitionsOf[parent] = children
 	}
-	children[child] = true
+	children[child] = children[child] || s.ordinaryTables[child]
 }
 
 func (s *pgProspectiveState) removePartitionChild(parent, child pgTableKey) {
 	children := s.partitionsOf[parent]
 	if children == nil {
 		return
+	}
+	if children[child] {
+		s.ordinaryTables[child] = true
 	}
 	delete(children, child)
 	if len(children) == 0 {
@@ -144,6 +157,16 @@ func (s *pgProspectiveState) invalidateSchema(schema string) {
 	for key := range s.entries {
 		if key.schema == schema {
 			delete(s.entries, key)
+		}
+	}
+	for key := range s.prospectiveColumns {
+		if key.schema == schema {
+			delete(s.prospectiveColumns, key)
+		}
+	}
+	for key := range s.columnDepRisk {
+		if key.schema == schema {
+			delete(s.columnDepRisk, key)
 		}
 	}
 	for key := range s.partitionedRoots {
@@ -203,6 +226,7 @@ func (s *pgProspectiveState) invalidateName(name string) {
 			delete(s.entries, key)
 		}
 	}
+	s.invalidateColumnProofByName(name)
 	for key := range s.partitionedRoots {
 		if key.table == name {
 			delete(s.partitionedRoots, key)
@@ -463,7 +487,7 @@ func (s *pgProspectiveState) overlayStatement(statement *spec.Statement, request
 	case pgProspectivePresent:
 		metadata := cloneOrNewPGMetadata(statement, request, key.schema)
 		metadata.PGTargetStale = false
-		metadata.TargetTable = &spec.TableSnapshot{
+		target := &spec.TableSnapshot{
 			Schema:             key.schema,
 			Exists:             true,
 			Table:              &spec.Table{Schema: key.schema, Name: key.table},
@@ -472,6 +496,15 @@ func (s *pgProspectiveState) overlayStatement(statement *spec.Statement, request
 			IndexesUnknown:     true,
 			ConstraintsUnknown: true,
 		}
+		if columns, ok := s.prospectiveColumns[key]; ok {
+			target.Columns = make([]spec.Column, len(columns))
+			for i, name := range columns {
+				target.Columns[i] = spec.Column{Name: name}
+			}
+			target.PGProspectiveColumnsKnown = true
+			target.PGProspectiveDropDepRisk = s.allColumnDepRisk || s.columnDepRisk[key]
+		}
+		metadata.TargetTable = target
 		statement.Metadata = metadata
 	case pgProspectiveAbsent:
 		metadata := cloneOrNewPGMetadata(statement, request, key.schema)
@@ -532,6 +565,16 @@ func (s *pgProspectiveState) advance(statement spec.Statement) {
 	}
 
 	switch ddl.Operation {
+	case spec.DDLOperationCreateView, spec.DDLOperationCreateMaterializedView,
+		spec.DDLOperationCreateRule, spec.DDLOperationCreateTrigger, spec.DDLOperationCreatePolicy,
+		spec.DDLOperationCreateStatistics, spec.DDLOperationCreatePublication,
+		spec.DDLOperationAlterPublication, spec.DDLOperationCreateFunction,
+		spec.DDLOperationCreateProcedure, spec.DDLOperationAlterPolicy:
+		// A new dependent object may block later DROP COLUMN RESTRICT.
+		s.allColumnDepRisk = true
+	}
+
+	switch ddl.Operation {
 	case spec.DDLOperationCreateTable,
 		spec.DDLOperationCreatePartitionedTable,
 		spec.DDLOperationCreateDefaultPartition:
@@ -572,25 +615,30 @@ func (s *pgProspectiveState) advance(statement spec.Statement) {
 }
 
 func (s *pgProspectiveState) advanceCreateTable(statement spec.Statement, ddl *spec.DDL) {
+	if ddl.PGCreateInheritance != nil {
+		s.invalidateInheritanceParents(ddl.PGCreateInheritance.Parents)
+	}
 	if ddl.Table == nil || ddl.Table.Name == "" {
 		s.contaminateAll()
 		return
 	}
 	if ddl.PGTableCatalogQualified {
+		s.recordCreateForeignKeyDepRisk(ddl)
 		return
 	}
 	if ddl.PGTableTemporary {
 		if ddl.Table.Schema == "" || isPGTempSchema(ddl.Table.Schema) {
 			s.tempShadowed[ddl.Table.Name] = true
 		}
+		s.recordCreateForeignKeyDepRisk(ddl)
 		return
 	}
 	schema := s.effectiveSchema(ddl.Table.Schema)
 	if isPGTempSchema(schema) {
 		s.tempShadowed[ddl.Table.Name] = true
-		return
 	}
-	if s.isUnqualifiedAmbiguous(ddl.Table.Schema, ddl.Table.Name) {
+	if isPGTempSchema(schema) || s.isUnqualifiedAmbiguous(ddl.Table.Schema, ddl.Table.Name) {
+		s.recordCreateForeignKeyDepRisk(ddl)
 		return
 	}
 
@@ -660,11 +708,13 @@ func (s *pgProspectiveState) advanceCreateTable(statement spec.Statement, ddl *s
 
 	s.clearTableMeta(key)
 	s.entries[key] = pgProspectivePresent
+	s.recordCreateForeignKeyDepRisk(ddl)
 	switch ddl.Operation {
 	case spec.DDLOperationCreateTable:
 		if !ifNotExists || preState == pgProspectiveAbsent {
 			s.ordinaryTables[key] = true
 		}
+		s.admitProspectiveColumns(ddl, key, preState)
 	case spec.DDLOperationCreatePartitionedTable:
 		s.partitionedRoots[key] = true
 		s.batchCreatedRoots[key] = true
@@ -680,6 +730,230 @@ func (s *pgProspectiveState) advanceCreateTable(statement spec.Statement, ddl *s
 			}
 		}
 	}
+}
+
+func pgProspectiveGeneratedColumn(column *spec.Column) bool {
+	return column != nil && ((column.GeneratedWhen != "" && !column.IsIdentity) || (column.PGGeneration != nil && column.PGGeneration.StoredCount > 0))
+}
+
+// admitProspectiveColumns records exact user column names only when the CREATE
+// TABLE provably builds a fresh ordinary table. Anything else keeps the names
+// unknown so member rules owe evidence instead of inventing a shape.
+func (s *pgProspectiveState) admitProspectiveColumns(ddl *spec.DDL, key pgTableKey, preState pgProspectiveStatus) {
+	if ddl.Operation != spec.DDLOperationCreateTable || ddl.PGCreateInheritance != nil ||
+		len(ddl.PGCreateLike) != 0 || ddl.PGCreateTyped != nil || ddl.PGCreateExpression != nil {
+		return
+	}
+	if ddl.Options["if_not_exists"] == "true" && preState != pgProspectiveAbsent {
+		return
+	}
+	columns := make([]string, 0, len(ddl.Columns))
+	seen := make(map[string]bool, len(ddl.Columns))
+	for _, column := range ddl.Columns {
+		if column.Name == "" || spec.PGSystemColumnName(column.Name) || seen[column.Name] {
+			return
+		}
+		seen[column.Name] = true
+		columns = append(columns, column.Name)
+	}
+	s.prospectiveColumns[key] = columns
+	for i := range ddl.Columns {
+		if pgProspectiveGeneratedColumn(&ddl.Columns[i]) {
+			s.columnDepRisk[key] = true
+		}
+	}
+}
+
+// Foreign keys can affect other tables even when CREATE leaves its own columns unknown.
+func (s *pgProspectiveState) recordCreateForeignKeyDepRisk(ddl *spec.DDL) {
+	if ddl.PGCreateExpression != nil {
+		return
+	}
+	for _, constraint := range ddl.Constraints {
+		if constraint.Type == "foreign_key" {
+			s.markReferencedColumnDepRisk(constraint.ReferencedSchema, constraint.ReferencedTable, false)
+		}
+	}
+	if ddl.PGCreateForeignKeys != nil {
+		for _, declaration := range ddl.PGCreateForeignKeys.Declarations {
+			s.markReferencedColumnDepRisk(declaration.Reference.Schema, declaration.Reference.Name, declaration.ReferenceCatalogQualified)
+		}
+	}
+}
+
+// Inherited table shapes can affect later DDL on the parent.
+func (s *pgProspectiveState) invalidateInheritanceParents(parents []spec.PGDestructiveTableTarget) {
+	for _, parent := range parents {
+		schema, name := parent.Table.Schema, parent.Table.Name
+		if name == "" || parent.CatalogQualified || (schema == "" && s.requestSchema == "") || s.isUnqualifiedAmbiguous(schema, name) {
+			s.invalidateColumnProofByName(name)
+			continue
+		}
+		s.invalidateColumnProof(pgTableKey{schema: s.effectiveSchema(schema), table: name})
+	}
+}
+
+func (s *pgProspectiveState) invalidateColumnProof(key pgTableKey) {
+	delete(s.prospectiveColumns, key)
+	delete(s.columnDepRisk, key)
+}
+
+func (s *pgProspectiveState) invalidateColumnProofByName(name string) {
+	if name == "" {
+		clear(s.prospectiveColumns)
+		clear(s.columnDepRisk)
+		return
+	}
+	for key := range s.prospectiveColumns {
+		if key.table == name {
+			delete(s.prospectiveColumns, key)
+		}
+	}
+	for key := range s.columnDepRisk {
+		if key.table == name {
+			delete(s.columnDepRisk, key)
+		}
+	}
+}
+
+// markReferencedColumnDepRisk records that a foreign key may occupy columns on
+// the referenced table. An unqualified or catalog-qualified reference cannot be
+// bound to one tracked key, so every later DROP COLUMN fails closed.
+func (s *pgProspectiveState) markReferencedColumnDepRisk(schema, table string, catalogQualified bool) {
+	if catalogQualified || table == "" || schema == "" || isPGTempSchema(schema) {
+		s.allColumnDepRisk = true
+		return
+	}
+	s.columnDepRisk[pgTableKey{schema: schema, table: table}] = true
+}
+
+// pgColumnSetPreservingActions are single ALTER TABLE actions that never add,
+// remove or rename a column; the tracked name set survives them.
+var pgColumnSetPreservingActions = map[string]bool{
+	"set_not_null": true, "drop_not_null": true,
+	"set_default": true, "drop_default": true,
+	"set_data_type": true, "alter_column_type": true,
+	"set_statistics": true, "alter_column_statistics": true,
+	"set_column_options": true, "reset_column_options": true,
+	"alter_column_options": true,
+	"set_storage":          true, "set_compression": true,
+	"alter_column_storage": true, "alter_column_compression": true,
+	"add_constraint": true, "drop_constraint": true, "validate_constraint": true,
+	"rename_constraint": true,
+	"set_reloptions":    true, "reset_reloptions": true,
+	"set_logged": true, "set_unlogged": true,
+	"set_tablespace": true, "set_access_method": true,
+	"owner": true, "change_owner": true, "replica_identity": true,
+	"enable_rls": true, "disable_rls": true, "force_rls": true, "no_force_rls": true,
+	"set_without_oids": true,
+}
+
+// advanceAlterColumns reports whether a single ADD COLUMN is a proven no-op or refusal.
+func (s *pgProspectiveState) advanceAlterColumns(ddl *spec.DDL) bool {
+	if ddl.Table == nil || ddl.Table.Name == "" || ddl.PGTableCatalogQualified || ddl.PGTableTemporary {
+		return false
+	}
+	schema := s.effectiveSchema(ddl.Table.Schema)
+	if isPGTempSchema(schema) || s.isUnqualifiedAmbiguous(ddl.Table.Schema, ddl.Table.Name) {
+		return false
+	}
+	key := pgTableKey{schema: schema, table: ddl.Table.Name}
+	columns, tracked := s.prospectiveColumns[key]
+	if !tracked {
+		return false
+	}
+	if len(ddl.Alter) != 1 {
+		s.invalidateColumnProof(key)
+		return false
+	}
+	alter := ddl.Alter[0]
+	columnName := func() string {
+		if alter.Name != "" {
+			return alter.Name
+		}
+		if alter.Column != nil && alter.Column.Definition != nil {
+			return alter.Column.Definition.Name
+		}
+		return ""
+	}
+	switch alter.Action {
+	case "add_column":
+		name := columnName()
+		if name == "" {
+			s.invalidateColumnProof(key)
+			return false
+		}
+		if spec.PGSystemColumnName(name) {
+			return true
+		}
+		for _, existing := range columns {
+			if existing == name {
+				return true
+			}
+		}
+		s.prospectiveColumns[key] = append(columns, name)
+		if alter.Column != nil && pgProspectiveGeneratedColumn(alter.Column.Definition) {
+			s.columnDepRisk[key] = true
+		}
+	case "drop_column":
+		name := columnName()
+		if name == "" {
+			s.invalidateColumnProof(key)
+			return false
+		}
+		if spec.PGSystemColumnName(name) {
+			return false
+		}
+		found := -1
+		for i, existing := range columns {
+			if existing == name {
+				found = i
+				break
+			}
+		}
+		if found < 0 {
+			return false
+		}
+		if s.allColumnDepRisk || s.columnDepRisk[key] {
+			s.invalidateColumnProof(key)
+			return false
+		}
+		s.prospectiveColumns[key] = append(append([]string{}, columns[:found]...), columns[found+1:]...)
+	case "rename_column":
+		oldName, newName := alter.Name, spec.PGColumnRenameDestination(alter)
+		if oldName == "" || newName == "" {
+			s.invalidateColumnProof(key)
+			return false
+		}
+		if spec.PGSystemColumnName(oldName) || spec.PGSystemColumnName(newName) {
+			return false
+		}
+		found := -1
+		for i, existing := range columns {
+			if existing == oldName {
+				found = i
+				break
+			}
+		}
+		if found < 0 || oldName == newName {
+			return false
+		}
+		for _, existing := range columns {
+			if existing == newName {
+				return false
+			}
+		}
+		renamed := append([]string{}, columns...)
+		renamed[found] = newName
+		s.prospectiveColumns[key] = renamed
+	case "rename_table", "set_schema":
+		// applyTableMove transfers or clears the tracked names.
+	default:
+		if !pgColumnSetPreservingActions[alter.Action] {
+			s.invalidateColumnProof(key)
+		}
+	}
+	return false
 }
 
 type pgDropTargetPlan struct {
@@ -1010,13 +1284,14 @@ func (s *pgProspectiveState) collectCompleteBatchPartitions(root pgTableKey) ([]
 	complete := true
 	var walk func(pgTableKey)
 	walk = func(parent pgTableKey) {
-		for child := range s.partitionsOf[parent] {
+		for child, knownLeaf := range s.partitionsOf[parent] {
 			if visited[child] {
 				continue
 			}
 			visited[child] = true
 			out = append(out, child)
-			if !s.isKnownOrdinaryTable(spec.Statement{}, -1, child) && (!s.batchCreatedRoots[child] || s.rootHasUnknownChildren[child]) {
+			if !knownLeaf && !s.isKnownOrdinaryTable(spec.Statement{}, -1, child) &&
+				(!s.batchCreatedRoots[child] || s.rootHasUnknownChildren[child]) {
 				complete = false
 				return
 			}
@@ -1048,14 +1323,26 @@ func (s *pgProspectiveState) advanceAlterTable(statement spec.Statement, ddl *sp
 	if len(ddl.Alter) == 0 {
 		return
 	}
+	addColumnSkipped := s.advanceAlterColumns(ddl)
 	hasRenameOrSetSchema := false
 	hasPartitionChange := false
 	for _, alter := range ddl.Alter {
 		switch alter.Action {
+		case "add_column", "add_constraint":
+			if addColumnSkipped {
+				continue
+			}
+			if fk := alter.PGForeignKey; fk != nil {
+				s.markReferencedColumnDepRisk(fk.Reference.Schema, fk.Reference.Name, fk.ReferenceCatalogQualified)
+			} else if alter.Action == "add_constraint" && alter.Options["constraint_type"] == "foreign_key" {
+				s.allColumnDepRisk = true
+			}
 		case "rename_table", "set_schema":
 			hasRenameOrSetSchema = true
 		case "attach_partition", "detach_partition":
 			hasPartitionChange = true
+		case "add_inherit":
+			s.invalidateColumnProofByName(alter.Name)
 		}
 	}
 	if !hasRenameOrSetSchema && !hasPartitionChange {
@@ -1114,8 +1401,11 @@ func (s *pgProspectiveState) advanceAlterTable(statement spec.Statement, ddl *sp
 				delete(s.ordinaryTables, source)
 				if childKey, ok := s.resolvePartitionChild(alter.PGPartitionTarget); ok {
 					s.addPartitionChild(source, childKey)
+					s.invalidateColumnProof(childKey)
+					delete(s.ordinaryTables, childKey)
 				} else {
 					s.rootHasUnknownChildren[source] = true
+					s.invalidateColumnProofByName(alter.Name)
 				}
 			case "detach_partition":
 				if childKey, ok := s.resolvePartitionChild(alter.PGPartitionTarget); ok {
@@ -1241,6 +1531,14 @@ func (s *pgProspectiveState) moveTableMeta(source, dest pgTableKey) {
 	}
 
 	s.clearTableMeta(dest)
+	if columns, ok := s.prospectiveColumns[source]; ok {
+		s.prospectiveColumns[dest] = columns
+		delete(s.prospectiveColumns, source)
+	}
+	if s.columnDepRisk[source] {
+		s.columnDepRisk[dest] = true
+		delete(s.columnDepRisk, source)
+	}
 	if s.partitionedRoots[source] || preBatchRoot {
 		s.partitionedRoots[dest] = true
 		delete(s.partitionedRoots, source)
@@ -1266,9 +1564,9 @@ func (s *pgProspectiveState) moveTableMeta(source, dest pgTableKey) {
 		delete(s.truncatedTables, source)
 	}
 	for _, children := range s.partitionsOf {
-		if children[source] {
+		if knownLeaf, ok := children[source]; ok {
 			delete(children, source)
-			children[dest] = true
+			children[dest] = knownLeaf
 		}
 	}
 }
@@ -1428,8 +1726,14 @@ func (s *pgProspectiveState) advanceRelationDDL(ddl *spec.DDL) {
 			s.invalidateMovedRelation(rawSchema, name, newSchema, hasSchema)
 		}
 
-	case spec.DDLOperationCreateMaterializedView, spec.DDLOperationCreateForeignTable:
+	case spec.DDLOperationCreateMaterializedView:
 		s.invalidateName(ddl.ObjectName)
+
+	case spec.DDLOperationCreateForeignTable:
+		s.invalidateName(ddl.ObjectName)
+		if ddl.PGCreateInheritance != nil {
+			s.invalidateInheritanceParents(ddl.PGCreateInheritance.Parents)
+		}
 
 	case spec.DDLOperationDropMaterializedView, spec.DDLOperationDropForeignTable, spec.DDLOperationDropSequence:
 		if ddl.Options["cascade"] == "true" {

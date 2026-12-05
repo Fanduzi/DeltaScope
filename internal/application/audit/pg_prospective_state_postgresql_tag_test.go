@@ -542,19 +542,25 @@ ALTER TABLE IF EXISTS public.t ADD COLUMN d INT;
 	if err != nil {
 		t.Fatalf("audit: %v", err)
 	}
-	// Statement 1: prospective presence satisfies ddl.table.exists.alter.require,
-	// while PG17 column-identity check STILL owes target_table.pg_columns (never fabricated!).
+	// Statement 1: prospective presence satisfies ddl.table.exists.alter.require and
+	// the batch's own exact column names settle the ADD identity check, while every
+	// live PG17 catalog field stays empty.
 	if pgHasFinding(res, 1, "ddl.table.exists.alter.require") {
 		t.Fatalf("prospective presence must avoid false alter blocker on stmt 1: %+v", res.Statements[1].Findings)
 	}
-	if !pgHasGapReason(res, 1, "unproven_column_identity") {
-		t.Fatalf("PG17 column-identity check must still owe live PGColumns proof on stmt 1, got gaps=%+v", res.Statements[1].EvidenceGaps)
+	if len(res.Statements[1].Findings) != 0 || pgHasGapReason(res, 1, "unproven_column_identity") {
+		t.Fatalf("plain batch-created ordinary table must resolve ADD from its own columns, got findings=%+v gaps=%+v", res.Statements[1].Findings, res.Statements[1].EvidenceGaps)
 	}
 	// Statement 2: ALTER TABLE IF EXISTS requires live pg_class PGRelation proof;
 	// prospective presence must NEVER satisfy pgAlterRelation!
-	if !pgHasGapReason(res, 2, "unproven_alter_table_relation") {
-		t.Fatalf("ALTER TABLE IF EXISTS must still owe live PGRelation proof on stmt 2, got gaps=%+v", res.Statements[2].EvidenceGaps)
+	if !pgHasGapReason(res, 2, "unproven_alter_table_relation") || !pgHasGapReason(res, 2, "unproven_column_identity") {
+		t.Fatalf("ALTER TABLE IF EXISTS must still owe live relation and column proof on stmt 2, got gaps=%+v", res.Statements[2].EvidenceGaps)
 	}
+	enriched := pgProspectiveEnriched(t, `
+CREATE TABLE public.t (id INT);
+ALTER TABLE public.t ADD COLUMN c INT;
+`, &MetadataRequest{Schema: "public", Provider: pg17Provider})
+	assertPGProspectiveTarget(t, enriched[1], []string{"id"}, true, false)
 	// Never emit MySQL/TiDB unknown_table_state gaps on PostgreSQL.
 	for i := range res.Statements {
 		if pgHasGapReason(res, i, "unknown_table_state") {
@@ -603,6 +609,37 @@ ALTER TABLE IF EXISTS public.t ADD COLUMN d INT;
 	}
 	if !foundBlocker {
 		t.Fatalf("expected blocker ddl.table.exists.create.forbid on offline duplicate create, got %+v", dupOffline.Statements[1].Findings)
+	}
+
+	// Non-ordinary, guarded and multi-action shapes still owe unproven column
+	// evidence: only a plain ordinary in-batch CREATE TABLE admits exact names.
+	for name, sql := range map[string]string{
+		"like":                    "CREATE TABLE t (LIKE src INCLUDING ALL); ALTER TABLE t ADD COLUMN c INT;",
+		"inherits":                "CREATE TABLE t (id INT) INHERITS (parent); ALTER TABLE t ADD COLUMN c INT;",
+		"of type":                 "CREATE TABLE t OF app.composite_type; ALTER TABLE t ADD COLUMN c INT;",
+		"partitioned":             "CREATE TABLE t (id INT) PARTITION BY RANGE (id); ALTER TABLE t ADD COLUMN c INT;",
+		"multi-action":            "CREATE TABLE t (id INT); ALTER TABLE t ADD COLUMN c INT, ADD COLUMN d INT;",
+		"if exists":               "CREATE TABLE t (id INT); ALTER TABLE IF EXISTS t ADD COLUMN c INT;",
+		"if not exists untracked": "CREATE TABLE IF NOT EXISTS t (id INT); ALTER TABLE t ADD COLUMN c INT;",
+	} {
+		t.Run(name, func(t *testing.T) {
+			nonOrdinary, err := AuditSQL(context.Background(), Request{
+				SQL:        sql,
+				Dialect:    spec.DialectPostgreSQL,
+				Schema:     "public",
+				ConfigPath: policy,
+			})
+			if err != nil && !errors.Is(err, ErrUnsupportedStatement) {
+				t.Fatalf("audit: %v", err)
+			}
+			if !pgHasGapReason(nonOrdinary, 1, "unproven_column_identity") &&
+				!pgHasGapReason(nonOrdinary, 1, "unproven_alter_table_relation") {
+				t.Fatalf("%s must still owe unproven column/relation evidence, got gaps=%+v", name, nonOrdinary.Statements[1].EvidenceGaps)
+			}
+			if pgHasGapReason(nonOrdinary, 1, "unknown_table_state") {
+				t.Fatalf("%s must never emit unknown_table_state on PostgreSQL: %+v", name, nonOrdinary.Statements[1].EvidenceGaps)
+			}
+		})
 	}
 }
 

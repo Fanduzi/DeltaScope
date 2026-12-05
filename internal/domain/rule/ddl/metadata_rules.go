@@ -912,6 +912,12 @@ func (r createIndexColumnsExistRule) AppliesTo(statement spec.Statement) bool {
 	if !r.required {
 		return false
 	}
+	if statement.Dialect == spec.DialectPostgreSQL {
+		return statement.Kind == spec.KindDDL && statement.DDL != nil &&
+			statement.DDL.Operation == spec.DDLOperationCreateIndex && statement.DDL.Table != nil &&
+			!statement.DDL.PGTableCatalogQualified && !statement.DDL.PGTableTemporary && len(statement.DDL.Indexes) > 0 &&
+			createIndexProspectiveColumnsBound(statement)
+	}
 	if statement.Dialect != spec.DialectMySQL && statement.Dialect != spec.DialectTiDB {
 		return false
 	}
@@ -922,9 +928,20 @@ func (r createIndexColumnsExistRule) AppliesTo(statement spec.Statement) bool {
 	return len(standaloneCreateIndexActions(statement)) > 0
 }
 
+// createIndexProspectiveColumnsBound admits only a batch-derived PostgreSQL
+// target: present with proven exact names, or proven absent (table_not_found).
+func createIndexProspectiveColumnsBound(statement spec.Statement) bool {
+	snapshot, ok := targetTableSnapshot(statement)
+	return ok && snapshot != nil && snapshot.Prospective &&
+		(!snapshot.Exists || snapshot.PGProspectiveColumnsKnown)
+}
+
 func (r createIndexColumnsExistRule) Evaluate(ctx context.Context, statement spec.Statement) ([]rule.Finding, error) {
 	if !r.AppliesTo(statement) {
 		return nil, nil
+	}
+	if statement.Dialect == spec.DialectPostgreSQL {
+		return r.evaluateProspectivePostgreSQL(ctx, statement)
 	}
 	snapshot, ok := targetTableSnapshot(statement)
 	if !ok || snapshot == nil {
@@ -1000,13 +1017,67 @@ func (r createIndexColumnsExistRule) Evaluate(ctx context.Context, statement spe
 
 // EvidenceGaps reports the target-table facts this rule could not establish.
 // A definite absent table is a settled answer (the parent-level finding above
-// fires), so only unknown state and incomplete structure are gaps.
+// fires), so only unknown state and incomplete structure are gaps. PostgreSQL
+// prospective CREATE INDEX emits its own target evidence and never the
+// MySQL/TiDB unknown_table_state gap.
 func (r createIndexColumnsExistRule) EvidenceGaps(statement spec.Statement) []rule.EvidenceGap {
-	if !r.AppliesTo(statement) {
+	if !orderedGapDialect(statement.Dialect) || !r.AppliesTo(statement) {
 		return nil
 	}
 	snapshot, ok := targetTableSnapshot(statement)
 	return memberExistenceGaps(snapshot, ok, "column")
+}
+
+// evaluateProspectivePostgreSQL checks every plain key and INCLUDE column
+// against the batch's exact case-sensitive names, never an equal-fold match.
+func (r createIndexColumnsExistRule) evaluateProspectivePostgreSQL(ctx context.Context, statement spec.Statement) ([]rule.Finding, error) {
+	snapshot, ok := targetTableSnapshot(statement)
+	if !ok || snapshot == nil || len(statement.DDL.Indexes) == 0 {
+		return nil, nil
+	}
+	tableName := metadataTargetTableName(statement, snapshot)
+	schema := strings.TrimSpace(snapshot.Schema)
+	if schema == "" {
+		schema = strings.TrimSpace(statement.Metadata.Schema)
+	}
+	definition := statement.DDL.Indexes[0]
+	if !snapshot.Exists {
+		return []rule.Finding{{
+			Level:      r.level,
+			Message:    fmt.Sprintf("table %q does not exist in the target schema", tableName),
+			Suggestion: "create the table before creating indexes on it, or audit without metadata mode",
+			Metadata: map[string]any{
+				"schema": schema,
+				"table":  tableName,
+				"index":  definition.Name,
+				"reason": "table_not_found",
+			},
+		}}, nil
+	}
+	reported := make(map[string]struct{})
+	var findings []rule.Finding
+	for _, column := range append(append([]string{}, definition.Columns...), definition.IncludedColumns...) {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if _, seen := reported[column]; seen || pgProspectiveHasColumn(snapshot, column) {
+			continue
+		}
+		reported[column] = struct{}{}
+		findings = append(findings, rule.Finding{
+			Level:      r.level,
+			Message:    fmt.Sprintf("column %q referenced by index %q does not exist on table %q", column, definition.Name, tableName),
+			Suggestion: "fix the index column list or create the missing column before adding the index",
+			Metadata: map[string]any{
+				"schema": schema,
+				"table":  tableName,
+				"index":  definition.Name,
+				"column": column,
+				"exists": false,
+			},
+		})
+	}
+	return findings, nil
 }
 
 func standaloneCreateIndexActions(statement spec.Statement) []spec.Alter {

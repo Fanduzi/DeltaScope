@@ -103,19 +103,7 @@ func extractCreateStmt(statement spec.Statement, stmt *pg_query.CreateStmt) spec
 				Method:           stmt.GetAccessMethod(), Tablespace: stmt.GetTablespacename(), Options: pgTableReloptions(stmt.GetOptions(), false, false),
 			}
 		}
-		if parents := stmt.GetInhRelations(); len(parents) > 0 {
-			decl := &spec.PGCreateInheritance{
-				Target:      spec.PGDestructiveTableTarget{Table: *ddl.Table, CatalogQualified: stmt.GetRelation().GetCatalogname() != ""},
-				IfNotExists: stmt.GetIfNotExists(), Unbound: persistence == "t" || ddl.PGCreateTyped != nil,
-				Parents: make([]spec.PGDestructiveTableTarget, len(parents)),
-			}
-			for i, parent := range parents {
-				if relation := parent.GetRangeVar(); relation != nil {
-					decl.Parents[i] = spec.PGDestructiveTableTarget{Table: spec.Table{Schema: relation.GetSchemaname(), Name: relation.GetRelname()}, CatalogQualified: relation.GetCatalogname() != ""}
-				}
-			}
-			ddl.PGCreateInheritance = decl
-		}
+		ddl.PGCreateInheritance = pgCreateInheritanceDeclaration(stmt, *ddl.Table)
 		var action string
 		switch stmt.GetOncommit() {
 		case pg_query.OnCommitAction_ONCOMMIT_PRESERVE_ROWS:
@@ -178,6 +166,28 @@ func pgCreateDefaultPartition(stmt *pg_query.CreateStmt) *spec.PGCreateDefaultPa
 	if !decl.Target.Qualified() || !decl.Parent.Qualified() ||
 		decl.Target.Table.Schema == "pg_toast_temp" || decl.Parent.Table.Schema == "pg_toast_temp" {
 		return nil
+	}
+	return decl
+}
+
+func pgCreateInheritanceDeclaration(stmt *pg_query.CreateStmt, table spec.Table) *spec.PGCreateInheritance {
+	parents := stmt.GetInhRelations()
+	if len(parents) == 0 {
+		return nil
+	}
+	relation := stmt.GetRelation()
+	decl := &spec.PGCreateInheritance{
+		Target:      spec.PGDestructiveTableTarget{Table: table, CatalogQualified: relation.GetCatalogname() != ""},
+		IfNotExists: stmt.GetIfNotExists(),
+		Unbound:     relation.GetRelpersistence() == "t" || stmt.GetOfTypename() != nil,
+		Parents:     make([]spec.PGDestructiveTableTarget, len(parents)),
+	}
+	for i, parent := range parents {
+		if source := parent.GetRangeVar(); source != nil {
+			decl.Parents[i] = spec.PGDestructiveTableTarget{
+				Table: spec.Table{Schema: source.GetSchemaname(), Name: source.GetRelname()}, CatalogQualified: source.GetCatalogname() != "",
+			}
+		}
 	}
 	return decl
 }

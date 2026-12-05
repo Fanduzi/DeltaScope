@@ -18,6 +18,29 @@ func pgViewNamespaceSource(relation *pg_query.RangeVar, guard bool) *spec.PGView
 		CatalogQualified: relation.GetCatalogname() != ""}
 }
 
+// pgColumnForeignKey keeps an ADD COLUMN inline reference for prospective
+// column-dependency tracking; the column-level contract has no other reader.
+func pgColumnForeignKey(column *pg_query.ColumnDef) *spec.PGForeignKeySelection {
+	var selection *spec.PGForeignKeySelection
+	for _, item := range column.GetConstraints() {
+		constraint := item.GetConstraint()
+		if constraint == nil || constraint.GetContype() != pg_query.ConstrType_CONSTR_FOREIGN {
+			continue
+		}
+		if selection != nil {
+			// An empty reference raises dependency risk for the entire batch.
+			return &spec.PGForeignKeySelection{}
+		}
+		reference := constraint.GetPktable()
+		selection = &spec.PGForeignKeySelection{
+			Reference:                 spec.Table{Schema: reference.GetSchemaname(), Name: reference.GetRelname()},
+			ReferenceCatalogQualified: reference.GetCatalogname() != "",
+			Columns:                   []string{column.GetColname()}, ReferencedColumns: stringValuesFromNodes(constraint.GetPkAttrs()),
+		}
+	}
+	return selection
+}
+
 // extractAlterTypeCompositeFromAlterTableStmt handles ALTER TYPE ...
 // ADD/DROP/ALTER ATTRIBUTE which pg_query maps to AlterTableStmt with
 // objtype=OBJECT_TYPE.

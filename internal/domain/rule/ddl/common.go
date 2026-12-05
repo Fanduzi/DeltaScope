@@ -1151,8 +1151,8 @@ func statementColumnDecls(statement spec.Statement) map[string]declaredColumnOut
 // declaration touching the member refuses the statement natively (1072
 // for an unknown member, 8200 for an operated same column), so a touched
 // member is undecidable rather than wrong; an untouched member answers
-// from the pre-state set as before. PostgreSQL keeps the ordered
-// pre-state contract unchanged.
+// from the pre-state set as before. PostgreSQL requires a catalog snapshot
+// because its prospective columns carry names only.
 func orderedColumnFact(statement spec.Statement, name string) (spec.Column, orderedColumnVerdict) {
 	snapshot, snapOK := targetTableSnapshot(statement)
 	switch statement.Dialect {
@@ -1184,7 +1184,7 @@ func orderedColumnFact(statement spec.Statement, name string) (spec.Column, orde
 			return spec.Column{}, orderedColumnUndecidable
 		}
 	}
-	if !snapOK || snapshot == nil || !snapshot.Exists || snapshot.Columns == nil {
+	if !snapOK || snapshot == nil || !snapshot.Exists || snapshot.Columns == nil || snapshot.Prospective {
 		return spec.Column{}, orderedColumnUndecidable
 	}
 	if column := snapshot.FindColumn(name); column != nil {

@@ -160,6 +160,7 @@ func alterFromCmd(cmd *pg_query.AlterTableCmd) (spec.Alter, bool, *spec.Unsuppor
 			Name:                   column.GetColname(),
 			Column:                 &spec.AlterColumn{Definition: columnPtr(columnFromDef(column))},
 			PGAddColumnIfNotExists: cmd.GetMissingOk(),
+			PGForeignKey:           pgColumnForeignKey(column),
 		}, true, nil
 	case pg_query.AlterTableType_AT_DropColumn:
 		return spec.Alter{Action: "drop_column", Name: cmd.GetName(), Column: &spec.AlterColumn{OldName: cmd.GetName()}, Options: map[string]string{

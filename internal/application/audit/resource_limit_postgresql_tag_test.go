@@ -198,8 +198,8 @@ func TestT05A7PostgreSQLEnrichmentIgnoresQuota(t *testing.T) {
 				}
 				if enriched[1].Metadata == nil || enriched[1].Metadata.TargetTable == nil ||
 					!enriched[1].Metadata.TargetTable.Prospective || !enriched[1].Metadata.TargetTable.Exists ||
-					enriched[1].Metadata.TargetTable.Columns != nil {
-					t.Fatalf("statement 1 on bare request must carry minimal prospective presence without columns, got %+v", enriched[1].Metadata)
+					!reflect.DeepEqual(pgColumnNames(enriched[1].Metadata.TargetTable), []string{"id"}) {
+					t.Fatalf("statement 1 on bare request must carry only the batch CREATE TABLE column id, got %+v", enriched[1].Metadata.TargetTable)
 				}
 				return
 			}
@@ -230,8 +230,11 @@ func TestT05A7PostgreSQLEnrichmentIgnoresQuota(t *testing.T) {
 			if target == nil || !target.Prospective || !target.Exists {
 				t.Fatalf("statement 1 must carry prospective presence, got %+v", target)
 			}
-			if target.Columns != nil || target.PGRelation != (spec.PGRelationState{}) || target.PGColumns != nil || target.PGConstraints != nil {
-				t.Fatalf("PostgreSQL prospective enrichment must not derive column c or fabricate live PG17 catalog proof, got %+v", target)
+			if !reflect.DeepEqual(pgColumnNames(target), []string{"id"}) {
+				t.Fatalf("PostgreSQL prospective enrichment must not derive column c, got %v", pgColumnNames(target))
+			}
+			if !target.PGProspectiveColumnsKnown || target.PGRelation != (spec.PGRelationState{}) || target.PGColumns != nil || target.PGConstraints != nil {
+				t.Fatalf("PostgreSQL prospective enrichment must not fabricate live PG17 catalog proof, got %+v", target)
 			}
 		})
 	}

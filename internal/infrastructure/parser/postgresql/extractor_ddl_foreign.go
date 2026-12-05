@@ -20,15 +20,14 @@ func extractCreateForeignTableStmt(statement spec.Statement, stmt *pg_query.Crea
 	if len(stmt.GetOptions()) > 0 {
 		options["has_options"] = "true"
 	}
-	tableName := ""
-	if base := stmt.GetBaseStmt(); base != nil && base.GetRelation() != nil {
-		tableName = base.GetRelation().GetRelname()
-	}
+	base := stmt.GetBaseStmt()
+	table := spec.Table{Schema: base.GetRelation().GetSchemaname(), Name: base.GetRelation().GetRelname()}
 	statement.DDL = &spec.DDL{
-		Operation:  spec.DDLOperationCreateForeignTable,
-		ObjectName: tableName,
-		ObjectType: "foreign_table",
-		Options:    options,
+		Operation:           spec.DDLOperationCreateForeignTable,
+		ObjectName:          table.Name,
+		ObjectType:          "foreign_table",
+		Options:             options,
+		PGCreateInheritance: pgCreateInheritanceDeclaration(base, table),
 	}
 	return statement
 }

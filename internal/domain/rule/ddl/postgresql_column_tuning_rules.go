@@ -202,8 +202,32 @@ func (r pgColumnTuningRule) Evaluate(ctx context.Context, s spec.Statement) ([]r
 }
 
 // pgDropColumnTarget shares guard/target proof between the existing-ID blocker
-// and advisory. Legacy case-folded columns cannot prove a PostgreSQL no-op.
+// and advisory. Legacy case-folded columns cannot prove a PostgreSQL no-op, and
+// a prospective ordinary batch table answers only from its exact tracked names.
 func pgDropColumnTarget(s spec.Statement, index int) (bool, string, string) {
+	a := s.DDL.Alter[index]
+	if a.Name == "" {
+		return false, "", "target_table.pg_columns"
+	}
+	if snapshot, ok := pgProspectiveColumnsBound(s); ok {
+		if spec.PGSystemColumnName(a.Name) {
+			return false, "system_column_inapplicable", ""
+		}
+		guard := a.Options["if_exists"]
+		if guard != "true" && guard != "false" {
+			return false, "", "column.if_exists"
+		}
+		if pgProspectiveHasColumn(snapshot, a.Name) {
+			if a.Options["cascade"] != "true" && snapshot.PGProspectiveDropDepRisk {
+				return false, "", "column.pg_dependencies"
+			}
+			return false, "", ""
+		}
+		if guard == "true" {
+			return true, "", ""
+		}
+		return false, "column_absent", ""
+	}
 	if !pgConstraintTargetVersionKnown(s) {
 		return false, "", "instance.version"
 	}
@@ -217,7 +241,7 @@ func pgDropColumnTarget(s spec.Statement, index int) (bool, string, string) {
 	if member != nil && member.System {
 		return false, "system_column_inapplicable", ""
 	}
-	guard := s.DDL.Alter[index].Options["if_exists"]
+	guard := a.Options["if_exists"]
 	if guard != "true" && guard != "false" {
 		return false, "", "column.if_exists"
 	}

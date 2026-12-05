@@ -47,8 +47,11 @@ func TestBatchStatePostgreSQLSchemaWithoutProviderStaysOnLegacyPath(t *testing.T
 		t.Fatalf("statement 1 must carry minimal prospective table presence, got %+v", target)
 	}
 	if target.PGRelation != (spec.PGRelationState{}) || target.PGColumns != nil || target.PGConstraints != nil ||
-		target.Columns != nil || target.Indexes != nil || target.Constraints != nil || target.Options != nil {
+		target.Indexes != nil || target.Constraints != nil || target.Options != nil {
 		t.Fatalf("prospective snapshot must never fabricate live PG17 catalog or member fields, got %+v", target)
+	}
+	if !target.PGProspectiveColumnsKnown || len(target.Columns) != 1 || target.Columns[0].Name != "id" || target.PGProspectiveDropDepRisk {
+		t.Fatalf("statement 1 must carry only the batch CREATE TABLE column id, got %+v", target.Columns)
 	}
 }
 
