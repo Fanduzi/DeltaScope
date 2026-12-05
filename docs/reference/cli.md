@@ -59,6 +59,11 @@ Audit Evidence Gaps. Each file starts with fresh parser state and 1-based
 source positions in both modes. Metadata-aware audit reuses a single client for
 all files.
 
+For Goose files that contain both `-- +goose Up` and `-- +goose Down`, audit
+only the Up section. If your migrations use separate forward-only `.up.sql`
+files, select them with `--glob './migrations/**/*.up.sql'` to keep rollback
+`DROP` statements out of forward migration checks.
+
 Missing or unreadable inputs, a mismatched file or directory kind, malformed
 patterns, empty directory or glob expansions, and empty or whitespace-only SQL
 files exit 2. Comment-only SQL files can have zero statements. A parse error
@@ -111,6 +116,14 @@ These flags belong to `audit` only. Their canonical placement is after `audit`; 
 | `--preset` | string | (none) | Built-in policy preset: `safety`, `standard`, or `strict`. Empty uses the config file's `preset:` if set, otherwise `strict` (Default Policy). Conflicting with a config file's `preset:` exits 2. |
 | `--include-skipped-rules` | bool | false | JSON only: add the complete per-rule skipped list as `rule_summary.skipped_rules`; the aggregate `rule_summary.skipped` field remains unchanged. Other formats are unchanged. |
 | `--fail-on` | string | `blocker` | Fail Threshold for process exit: `blocker`, `warning`, `notice`, or `none`. Controls exit code only; it does not change Verdict. |
+
+### Target Version and Deployment Evidence
+
+| Flag | Description |
+|------|-------------|
+| `--target-version <version>` | Target Database Version in `[v]MAJOR.MINOR.PATCH` form. Supplies the offline version fact or constrains the observed server version in metadata-aware mode. |
+| `--deployment-evidence-file <path>` | Read-only local JSON file for MySQL resource-group facts such as `host_vcpus`, `priority_capable`, and `feature_supported`. All four binding fields are required: `source`, `product`, `version`, and `target`. |
+| `--target-identity <identity>` | Non-secret identity that must match the evidence file's `target` when no server UUID is observed. An observed `@@server_uuid` takes precedence. |
 
 ### Connection Flags (Metadata-Aware Mode)
 
@@ -307,37 +320,28 @@ CLI JSON always includes a top-level `context` object. In offline mode it report
 ```json
 {
   "verdict": "reject",
+  "coverage": {"status": "complete"},
   "summary": {
     "statements": 1,
     "blockers": 1,
     "warnings": 0,
     "notices": 0
   },
-  "explanation": {
-    "summary": "Audit produced 1 finding(s) across 1 statement(s)",
-    "reasons": [
-      "UPDATE and DELETE statements must include a WHERE clause"
-    ]
-  },
   "statements": [
     {
       "index": 0,
       "kind": "dml",
-      "raw_sql": "delete from users",
-      "normalized_sql": "delete from users",
-      "explanation": {
-        "summary": "Statement 1 has 1 finding(s)",
-        "reasons": [
-          "UPDATE and DELETE statements must include a WHERE clause"
-        ]
-      },
+      "raw_sql": "DELETE FROM users",
+      "normalized_sql": "DELETE FROM users",
       "findings": [
         {
           "rule_id": "dml.where.require",
           "level": "blocker",
           "message": "UPDATE and DELETE statements must include a WHERE clause",
           "statement_kind": "dml",
+          "location": {"line": 1, "column": 1},
           "suggestion": "add a WHERE clause that narrows the affected rows",
+          "metadata": {"operation": "delete"},
           "explanation": {
             "summary": "Require DML where",
             "why": "The statement is missing a clause, option, or object that the shipped policy requires.",
@@ -345,10 +349,24 @@ CLI JSON always includes a top-level `context` object. In offline mode it report
             "suggestion": "add a WHERE clause that narrows the affected rows"
           }
         }
-      ]
+      ],
+      "impact": {
+        "estimated_ratio": 1,
+        "risk_level": "high",
+        "confidence": "high",
+        "source": "shape",
+        "reason_codes": ["missing_where"],
+        "notes": ["statement can affect the full target set without a WHERE predicate"]
+      },
+      "coverage": {"status": "complete"}
     }
   ],
   "fail_on_triggered": true,
+  "rule_summary": {
+    "loaded": 604,
+    "applicable": 7,
+    "skipped": [{"reason": "dialect_mismatch", "count": 268}]
+  },
   "context": {
     "mode": "offline",
     "dialect": "mysql",
@@ -622,12 +640,12 @@ Feasibility bucket facts:
 | Bucket | MySQL | TiDB | PostgreSQL | Total |
 |---|---:|---:|---:|---:|
 | `parser_upgrade_candidate` | 5 | 0 | 5 | 10 |
-
-> Graduation note: the MySQL `ALTER TABLESPACE ... ENGINE` form graduated to finding-covered behavior in T57 (see the DDL coverage catalog); the bucket counts above describe the v0.250.0 evidence pack.
 | `bounded_fallback_candidate` | 1 | 3 | 0 | 4 |
 | `product_unsupported_or_inapplicable` | 0 | 6 | 0 | 6 |
 | `unsafe_fallback_defer` | 9 | 0 | 0 | 9 |
 | `needs_research` | 0 | 0 | 0 | 0 |
+
+> The MySQL `ALTER TABLESPACE ... ENGINE` form graduated to finding-covered behavior in T57. These bucket counts describe the v0.250.0 evidence pack. [DDL coverage catalog](ddl-coverage.md)
 
 Key points:
 
@@ -976,16 +994,6 @@ This does not add new rule IDs, parser features, public API contracts, live sche
 
 Starting with `v0.44.0`, `make release-contract-gates VERSION=vX.Y.Z` combines version surface verification, binary version smoke, default policy dialect isolation smoke, and archive verification into a single pre-publish gate. See the release notes for the full gate inventory.
 
-#### Quiet Mode
-
-`--quiet` changes markdown output only. With markdown output, DeltaScope suppresses the normal report body and prints each finding as a single line. With `--format json`, the JSON contract is unchanged.
-
-```
-[blocker] dml.where.require: UPDATE and DELETE statements must include a WHERE clause
-```
-
-This is useful for scripted processing or minimalist CI log output.
-
 ---
 
 ## deltascope rules
@@ -1177,7 +1185,6 @@ These commands do not:
 - Add new audit rules or change rule behavior
 - Change the finding JSON shape
 - Introduce a `severity` field
-- Provide SDK, HTTP, or MCP rule discovery surfaces
 
 ---
 
@@ -1661,8 +1668,8 @@ exit as an audit Fail Threshold result. `deltascope audit --help` and
 
 | Exit Code | Meaning |
 |:---------:|---------|
-| `0` | Audit completed and findings are below the `--fail-on` threshold; or a non-audit, non-Query-Access command completed successfully. |
-| `1` | Audit completed and at least one finding met or exceeded the `--fail-on` threshold. |
+| `0` | Audit completed without unsupported statements or a triggered Fail Threshold. |
+| `1` | Audit includes unsupported statements or triggers the Fail Threshold. Unresolved Audit Evidence Gaps carry warning-equivalent weight for `--fail-on`. |
 | `2` | User error: invalid flags, malformed SQL, empty `--sql`, unreadable or invalid config file, conflicting `--dialect`, or ambiguous schema resolution. |
 | `3` | Runtime or internal failure (unexpected error, connection failure in metadata-aware mode, etc.). |
 

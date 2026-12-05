@@ -11,7 +11,7 @@ The HTTP adapter sets `X-Request-ID` on every response. If a request already inc
 ```
 -listen string   HTTP listen address (default "127.0.0.1:8083")
 -config string   path to YAML policy config file (optional)
--auth-allow-paths comma-separated paths that bypass auth (default "/healthz,/readyz,/version,/metrics")
+-runtime-config string path to runtime config YAML (optional)
 -rate-limit-enabled enable rate limiting middleware
 -rate-limit-rps  rate limit requests per second (default 5)
 -rate-limit-burst rate limit burst size (default 10)
@@ -19,8 +19,19 @@ The HTTP adapter sets `X-Request-ID` on every response. If a request already inc
 -rate-limit-allow-paths comma-separated paths that bypass rate limiting (default "/healthz,/readyz,/version,/metrics")
 -metrics-enabled enable Prometheus metrics endpoint at /metrics (default true)
 -trusted-proxies comma-separated trusted proxy CIDRs for client IP extraction; empty means trust no proxies
+-log-level       debug, info, warn, or error (default "info")
+-log-format      json or text (default "json")
+-log-output      stderr, stdout, or file (default "stderr")
+-log-file        log file path (required with -log-output=file)
+-log-rotate      enable rotation (requires -log-output=file, default false)
+-log-max-size-mb maximum file size in MB before rotation (default 100)
+-log-max-backups maximum number of rotated log files to retain (default 3)
+-log-max-age-days maximum days to retain rotated log files (default 30)
+-log-compress    compress rotated log files (default true)
 -version         print the server build version and exit
 ```
+
+The runtime config defines authentication and named connections. Explicit logging flags override runtime logging settings.
 
 ### Start Commands
 
@@ -148,39 +159,49 @@ curl http://127.0.0.1:8083/v1/capabilities
   ],
   "audit_modes": ["offline", "metadata-aware"],
   "dialects": ["mysql", "tidb", "postgresql"],
-  "top_level_inputs": ["sql", "dialect", "schema", "preset", "connection_id"],
+  "top_level_inputs": ["sql", "dialect", "schema", "preset", "target_version", "connection_id"],
   "input_rules": [
     "connection_id references a named connection in the server runtime config",
     "top-level schema overrides the named connection schema when both are set",
     "top-level dialect overrides the named connection dialect when both are set",
     "connection_id supports mysql, tidb, and postgresql metadata-aware audit"
   ],
-  "result_fields": ["verdict", "summary", "statements", "global_findings", "explanation", "context"],
+  "result_fields": ["verdict", "coverage", "summary", "statements", "global_findings", "unsupported", "rejected_suppressions", "explanation", "diagnostics", "version", "context"],
   "context_fields": ["mode", "dialect", "dialect_source", "schema", "schema_source", "metadata_source", "note", "unproven"],
   "structured_errors": [
     "invalid_json",
     "bad_request",
+    "invalid_request",
+    "invalid_mode",
+    "invalid_profile",
+    "profile_dialect_mismatch",
+    "dialect_mismatch",
     "connection_invalid",
+    "connection_not_found",
     "connection_failed",
     "authentication_failed",
     "identity_error",
+    "purpose_not_allowed",
+    "not_authorized",
     "config_invalid",
     "auth_required",
     "auth_invalid",
     "rate_limited",
+    "timeout",
+    "canceled",
     "request_timeout",
     "request_canceled",
     "internal_error",
     "not_found"
   ],
-  "metadata_features": ["schema context", "instance facts", "target table snapshots"],
+  "metadata_features": ["schema context", "instance facts", "target table snapshots", "placement policies"],
   "query_parameters": ["GET /v1/rules?query=<text>"],
   "rule_catalog_routes": ["GET /v1/rules", "GET /v1/rules/{rule_id}"],
   "capability_version": "http-v1"
 }
 ```
 
-`connection_id` references a named connection defined in the server's runtime config. HTTP requests cannot submit credentials directly. `result_fields` lists the always-relevant result keys; an audit response may also carry additive `unsupported` and `diagnostics` arrays, documented under [Response Field Reference](#response-field-reference).
+`connection_id` references a named connection defined in the server's runtime config. HTTP requests cannot submit credentials directly. See the [Response Field Reference](#response-field-reference) for the audit result fields.
 
 ---
 
@@ -250,6 +271,7 @@ Audits one or more SQL statements. The request body must be a single JSON object
 | `dialect` | string | No | `mysql`, `tidb`, or `postgresql`. Defaults to `mysql` when omitted. PostgreSQL requires a PG-capable server binary. |
 | `schema` | string | No | Optional schema name used by offline and metadata-aware audits. When both top-level `schema` and the named connection's `schema` are supplied, the top-level value takes precedence. |
 | `preset` | string | No | Optional built-in policy preset: `safety`, `standard`, or `strict`. Invalid preset values or conflicts with the server config file's `preset:` return `400 bad_request`. |
+| `target_version` | string | No | Target Database Version in `[v]MAJOR.MINOR.PATCH` form. Supplies the offline version fact or constrains the observed server version for a named connection. |
 | `connection_id` | string | No | References a named connection defined in the server's runtime config. The named connection provides host, port, user, schema, dialect, and credential configuration. HTTP requests cannot submit credentials directly. |
 
 > **Note:** The server uses `DisallowUnknownFields`. Sending extra fields that are not listed above returns a `400 invalid_json` error. The removed `connection` object and MCP's `connection_ref` are named exceptions: they return `400 invalid_request`. HTTP uses `connection_id` and does not accept `connection_ref` as an alias.
@@ -286,11 +308,13 @@ Response fragment:
     "dialect": "mysql",
     "dialect_source": "detected",
     "schema": "app",
-    "schema_source": "connection",
-    "metadata_source": "direct"
+    "schema_source": "registry",
+    "metadata_source": "registry"
   }
 }
 ```
+
+For metadata-aware audits, `schema_source` is `registry` for an explicit schema (including a top-level override), `inferred` for a resolved schema, or `none` when no schema was resolved. For offline audits, `metadata_source` is `none` and `schema_source` is `request` when `schema` is provided. Otherwise the offline `schema_source` field is omitted.
 
 #### Successful Response (200)
 
@@ -407,16 +431,23 @@ When no rule fires, `verdict` is `pass`. Empty `findings` and `global_findings` 
 |-------------|------------|---------|
 | 400 | `invalid_json` | Request body is not valid JSON, contains unknown fields (other than the named `connection` / `connection_ref` exceptions), contains more than one JSON object, or exceeds the 1 MiB request-body limit |
 | 400 | `invalid_request` | Request includes the removed `connection` object, or MCP's `connection_ref`. HTTP uses `connection_id` and does not accept `connection_ref` as an alias |
-| 400 | `bad_request` | `sql` field is empty, `dialect` value is unrecognized, or request `preset` is invalid or conflicts with the server config file's `preset:` |
-| 400 | `connection_invalid` | `connection_id` references a named connection that does not exist in the server's runtime config, or the named connection is malformed, or schema-hint-required / ambiguous schema inference was triggered during metadata-aware execution |
-| 502 | `connection_failed` | DeltaScope could not open the metadata connection, detect dialect, or resolve schema information from the live database |
+| 400 | `bad_request` | Empty `sql` (`sql must not be empty`), an unrecognized dialect, an invalid or conflicting preset, a malformed `target_version`, or a request version or dialect that conflicts with the observed Version Identity. |
+| 400 | `dialect_mismatch` | The named connection's dialect disagrees with the server (`dialect disagrees with server`). |
+| 400 | `schema_required` | Schema inference requires an explicit schema (`schema is required`). |
+| 400 | `invalid_sql` | SQL could not be parsed during metadata preparation (`invalid SQL`). |
 | 401 | `auth_required` | Request is missing `X-API-Key` when auth is enabled and the path is protected |
 | 403 | `auth_invalid` | `X-API-Key` was provided but does not match configured keys |
+| 403 | `purpose_not_allowed` | The named connection disallows audits (`purpose not allowed`). |
+| 403 | `not_authorized` | The principal lacks access to the named connection (`not authorized for this connection`). |
+| 404 | `connection_not_found` | `connection_id` is unknown (`connection not found`). |
 | 429 | `rate_limited` | Request exceeded configured rate limit |
-| 408 | `request_canceled` | Request context was canceled before audit completed |
+| 499 | `canceled` | Request context was canceled (`request canceled`). |
 | 500 | `internal_error` | A panic was recovered by HTTP middleware |
 | 500 | `config_invalid` | Server config file failed to load |
-| 504 | `request_timeout` | Audit did not complete before request timeout |
+| 502 | `connection_failed` | The metadata connection could not be opened or the dialect could not be detected (`connection failed`). |
+| 502 | `authentication_failed` | Authentication to the named connection failed (`authentication failed`). |
+| 502 | `schema_lookup_failed` | DeltaScope could not look up schema information (`schema lookup failed`). |
+| 504 | `timeout` | The audit or connection timed out (`operation timed out`). |
 
 **Error response format:**
 
@@ -424,7 +455,7 @@ When no rule fires, `verdict` is `pass`. Empty `findings` and `global_findings` 
 {
   "error": {
     "code": "bad_request",
-    "message": "audit SQL must not be empty"
+    "message": "sql must not be empty"
   }
 }
 ```
@@ -447,7 +478,7 @@ curl -s -X POST http://127.0.0.1:8083/v1/audit \
 curl -s -X POST http://127.0.0.1:8083/v1/audit \
   -H 'Content-Type: application/json' \
   -d '{"sql": ""}'
-# Returns: {"error":{"code":"bad_request","message":"audit SQL must not be empty"}}
+# Returns: {"error":{"code":"bad_request","message":"sql must not be empty"}}
 
 # Trigger error: invalid JSON
 curl -s -X POST http://127.0.0.1:8083/v1/audit \

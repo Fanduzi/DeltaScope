@@ -24,11 +24,16 @@ func Audit(ctx context.Context, request Request) (Result, error)
 
 ```go
 type Request struct {
-    SQL              string            // SQL text to audit (required)
-    Dialect          Dialect           // "mysql", "tidb", or "postgresql" (default: "mysql")
-    ConfigPath       string            // path to YAML policy config (optional)
-    Schema           string            // default schema for table resolution (optional)
-    MetadataProvider MetadataProvider  // live metadata source (optional)
+    SQL                string
+    Dialect            Dialect
+    ConfigPath         string
+    Preset             string
+    Schema             string
+    MetadataProvider   MetadataProvider
+    TargetVersion      string
+    DeploymentEvidence *DeploymentEvidence
+    TargetIdentity     string
+    PrivilegeAuditMode PrivilegeAuditMode
 }
 ```
 
@@ -36,9 +41,14 @@ type Request struct {
 |-------|----------|-------------|
 | `SQL` | Yes | One or more SQL statements to audit. |
 | `Dialect` | No | `DialectMySQL`, `DialectTiDB`, or `DialectPostgreSQL`. Defaults to `DialectMySQL` when the zero value (`""`) is provided. PostgreSQL requests require a PG-capable build. Starting with the `v0.17.0` public release line, the supported macOS and Linux main archives are PG-capable, so PostgreSQL offline API usage follows the same main product path as MySQL and TiDB. |
-| `ConfigPath` | No | Path to a YAML policy config file. When empty, the built-in default policy is used. |
+| `ConfigPath` | No | Path to a YAML policy config file. The selected preset supplies the baseline policy. |
+| `Preset` | No | `safety`, `standard`, or `strict`. Empty uses the config file's preset when set, otherwise `strict` (Default Policy). |
 | `Schema` | No | Default schema name used to resolve unqualified table references during metadata enrichment. |
 | `MetadataProvider` | No | Supplies live instance facts and table snapshots. When `nil`, the audit runs in offline mode. |
+| `TargetVersion` | No | Target Database Version in `[v]MAJOR.MINOR.PATCH` form. Supplies the offline version fact or constrains the observed version when a metadata provider is attached. |
+| `DeploymentEvidence` | No | Caller-supplied MySQL resource-group facts with source, product, version, and target anchors. Facts apply only when those anchors bind to the audit target. |
+| `TargetIdentity` | No | Non-secret target identity used to bind deployment evidence when the provider has no observed `@@server_uuid`. |
+| `PrivilegeAuditMode` | No | `PrivilegeAuditModeObservedAccountNewSession` conditionally audits MySQL `DROP SERVER` against the provider's observed account and direct grant for a prospective new session. The zero value uses the default path, which leaves the privilege premise unresolved. |
 
 ---
 
@@ -48,17 +58,22 @@ type Request struct {
 
 ```go
 type Result struct {
-    Verdict        Verdict                  // "pass", "review", or "reject"
-    Summary        Summary                  // aggregate counts by level
-    Statements     []StatementResult        // per-statement findings
-    GlobalFindings []Finding                // cross-statement findings from global rules
-    Unsupported    []spec.UnsupportedDetail // structured details for statements DeltaScope could not fully audit
-    Explanation    *Explanation             // optional shared result-level explanation emitted when the audit produces findings
-    Diagnostics    []spec.Diagnostic        // structured diagnostics for parser-error and unsupported-statement outcomes
+    Verdict              Verdict               `json:"verdict"`
+    Coverage             Coverage              `json:"coverage"`
+    Summary              Summary               `json:"summary"`
+    Statements           []StatementResult     `json:"statements,omitempty"`
+    GlobalFindings       []Finding             `json:"global_findings,omitempty"`
+    Unsupported          []UnsupportedDetail   `json:"unsupported,omitempty"`
+    RejectedSuppressions []RejectedSuppression `json:"rejected_suppressions,omitempty"`
+    Explanation          *Explanation          `json:"explanation,omitempty"`
+    Diagnostics          []Diagnostic          `json:"diagnostics,omitempty"`
+    Version              *VersionIdentity      `json:"version,omitempty"`
 }
 ```
 
-`Summary` describes only statements that reached normal rule evaluation. When another bounded statement fails parsing, `Audit` still returns this `Result` together with a non-nil error and retains the audited sibling statements. If that mixed result would otherwise be `pass`, `Verdict` is floored to `review`; existing `review` and `reject` verdicts do not downgrade. Each `spec.Diagnostic` may include optional 1-based `line` and `column` for a parser-failed statement. Diagnostics never contain raw SQL or parser internals.
+`Coverage.Status` is `complete`, `unverified` when enabled checks have unresolved Audit Evidence Gaps, or `incomplete` when statements or features fall outside audited semantics or fail to parse. `RejectedSuppressions` records rejected Inline Suppression directives at the result scope. `Version` carries the resolved Version Identity when available.
+
+`Summary` describes only statements that reached normal rule evaluation. `Summary.Suppressed` counts findings removed by valid Inline Suppression directives. When another bounded statement fails parsing, `Audit` returns the partial `Result` with a non-nil error and retains the audited sibling statements. Verdict is floored to `review` in that case. Each `Diagnostic` may include optional 1-based `line` and `column` for a parser-failed statement. Diagnostics exclude raw SQL and parser internals.
 
 ### Summary
 
@@ -68,6 +83,7 @@ type Summary struct {
     Blockers   int `json:"blockers"`
     Warnings   int `json:"warnings"`
     Notices    int `json:"notices"`
+    Suppressed int `json:"suppressed,omitempty"`
 }
 ```
 
@@ -75,13 +91,17 @@ type Summary struct {
 
 ```go
 type StatementResult struct {
-    Index         int          `json:"index"`
-    Kind          string       `json:"kind"`
-    RawSQL        string       `json:"raw_sql,omitempty"`
-    NormalizedSQL string       `json:"normalized_sql,omitempty"`
-    Findings      []Finding    `json:"findings,omitempty"`
-    Explanation   *Explanation `json:"explanation,omitempty"` // emitted when this statement produces findings
-    Impact        *Impact      `json:"impact,omitempty"`      // emitted for UPDATE/DELETE when DeltaScope can derive a conservative estimate
+    Index                int                   `json:"index"`
+    Kind                 string                `json:"kind"`
+    RawSQL               string                `json:"raw_sql,omitempty"`
+    NormalizedSQL        string                `json:"normalized_sql,omitempty"`
+    Findings             []Finding             `json:"findings,omitempty"`
+    SuppressedFindings   []SuppressedFinding   `json:"suppressed_findings,omitempty"`
+    RejectedSuppressions []RejectedSuppression `json:"rejected_suppressions,omitempty"`
+    EvidenceGaps         []EvidenceGap         `json:"evidence_gaps,omitempty"`
+    Impact               *Impact               `json:"impact,omitempty"`
+    Coverage             Coverage              `json:"coverage"`
+    Explanation          *Explanation          `json:"explanation,omitempty"`
 }
 ```
 
@@ -92,6 +112,10 @@ type StatementResult struct {
 | `RawSQL` | Original SQL text of this statement. |
 | `NormalizedSQL` | Whitespace-normalized form of the SQL; may be empty. |
 | `Findings` | Rule findings for this statement. May be omitted from JSON when empty. |
+| `SuppressedFindings` | Findings removed by valid Inline Suppression directives, with the audited reason and source line when available. |
+| `RejectedSuppressions` | Inline Suppression directives rejected for this statement, with status and message. |
+| `EvidenceGaps` | Audit Evidence Gaps for enabled, applicable rules, with reason codes and required facts when available. |
+| `Coverage` | Coverage status for this statement. |
 | `Explanation` | Optional shared explanation for the statement-level result. The built-in audit flow populates it whenever the statement produces one or more findings. |
 | `Impact` | Optional conservative DML impact estimate for `UPDATE` and `DELETE` statements. |
 
@@ -376,13 +400,33 @@ Implement `MetadataProvider` to supply live schema and instance facts from a dat
 - `LoadInstanceFacts` is called once per audit request and returns server-level configuration values such as the default charset, InnoDB row format, and adaptive hash index setting (MySQL/TiDB). For PostgreSQL, instance facts are populated from `pg_catalog` and InnoDB-specific fields are not applicable.
 - `LoadTableSnapshot` is called for each table referenced in the SQL and returns a normalized snapshot of the current table definition, including columns, indexes, and table options. For PostgreSQL, snapshots are built from `pg_catalog`, `pg_constraint`, and `pg_indexes`.
 
-When `MetadataProvider` is `nil`, all metadata-aware rules are skipped and the audit runs in offline mode. Offline audits are always safe to run without a database connection.
+When `MetadataProvider` is `nil`, the audit runs offline using SQL-derived facts. Missing facts needed by enabled, applicable checks can produce Audit Evidence Gaps.
+
+A provider can implement these optional interfaces to supply additional facts.
+
+```go
+type PlanEstimateProvider interface {
+    LoadPlanEstimate(ctx context.Context, statement Statement) (*ImpactEstimate, error)
+}
+
+type PlacementPolicyProvider interface {
+    LoadPlacementPolicies(ctx context.Context, dialect Dialect) (map[string]*PlacementPolicyFact, error)
+}
+
+type MySQLResourceGroupFactsProvider interface {
+    LoadMySQLResourceGroupFacts(ctx context.Context, dialect Dialect) (*InstanceFacts, error)
+}
+```
+
+- `PlanEstimateProvider` supplies planner-backed DML impact estimates.
+- `PlacementPolicyProvider` supplies the TiDB placement-policy catalog.
+- `MySQLResourceGroupFactsProvider` supplies MySQL resource-group facts observable on the provider connection, including configuration, grants, bound-group occupancy, and feature availability.
 
 ---
 
 ## Error Handling
 
-`Audit` returns a non-nil error when the request cannot be processed due to an input or configuration problem. These are not audit findings — they represent failures that prevent the audit from running at all.
+`Audit` returns an error for input, configuration, or runtime failures. Parser errors and unsupported statements may also return a partial `Result`.
 
 ```go
 result, err := deltascope.Audit(ctx, req)
@@ -412,6 +456,18 @@ case deltascope.VerdictPass:
 
 These error conditions correspond to CLI exit code `2`. Runtime or internal failures correspond to exit code `3`.
 
+Use `errors.Is` to identify the exported audit errors.
+
+| Sentinel | Meaning |
+|----------|---------|
+| `ErrUnsupportedStatement` | The audit includes unsupported statements and returns a partial result. |
+| `ErrInvalidPreset` | `Preset` is outside the built-in preset set. |
+| `ErrPresetConflict` | `Preset` differs from the preset declared in the YAML policy config. |
+| `ErrInvalidTargetVersion` | `TargetVersion` is outside the accepted `[v]MAJOR.MINOR.PATCH` syntax. |
+| `ErrTargetVersionMismatch` | `TargetVersion` conflicts with the observed server version. |
+| `ErrDialectProductMismatch` | The requested dialect conflicts with the observed server product. |
+| `ErrInvalidPrivilegeMode` | `PrivilegeAuditMode` is outside the accepted mode set. |
+
 ### Unsupported Statements and Partial Results
 
 `Audit` can return a populated `Result` together with a non-nil error when the input contains statements DeltaScope cannot fully audit. The exported sentinel is:
@@ -434,14 +490,37 @@ if err != nil {
         // Partial result: result.Unsupported and result.Diagnostics describe
         // what was not audited; result.Statements still holds audited findings.
     } else {
-        // Input/config error — no meaningful Result to inspect.
+        // Check result.Diagnostics for parser errors and any audited siblings.
         return err
     }
 }
 // use result as usual
 ```
 
-`Result.Unsupported` carries one `spec.UnsupportedDetail` per statement DeltaScope could not fully audit, and `Result.Diagnostics` carries structured parser-error and unsupported-statement diagnostics. A parser-error diagnostic may include optional 1-based `line` and `column`. Both are returned by value on the `Result`. This is partial-result behavior, not a fallback parser and not new audit rules. A non-nil parser error still retains audited sibling statements in `Result.Statements`.
+`Result.Unsupported` carries an `UnsupportedDetail` for each reported unsupported statement or feature. `Result.Diagnostics` carries structured `Diagnostic` entries for parser errors and unsupported statements. A non-nil parser error still retains audited sibling statements in `Result.Statements`.
+
+---
+
+## Query Access
+
+```go
+func AnalyzeQueryAccess(ctx context.Context, req QueryAccessRequest) (*QueryAccessResult, error)
+func NewOnlineQueryAccessSessionFromConn(ctx context.Context, conn *sql.Conn) (*OnlineQueryAccessSession, error)
+func AnalyzeOnlineQueryAccessWithSession(ctx context.Context, session *OnlineQueryAccessSession, req QueryAccessRequest) (*QueryAccessResult, error)
+```
+
+`AnalyzeQueryAccess` statically analyzes query dependencies and access requirements with an optional caller-supplied schema resolver. For online analysis, `NewOnlineQueryAccessSessionFromConn` pings and identifies the server through a caller-owned pinned `*sql.Conn`. The opaque `OnlineQueryAccessSession` derives its Online Capability from that Observed Server Identity. The caller manages the connection's lifecycle.
+
+Pass the session to `AnalyzeOnlineQueryAccessWithSession`. An empty `Dialect` uses the observed dialect. A supplied dialect must match it. Leave `AnalysisProfile` empty and `SchemaResolver` nil. [Query Access analysis](query-access-analysis.md)
+
+| Sentinel | Meaning |
+|----------|---------|
+| `ErrOnlineQueryAccessSessionUnavailable` | The context, session, connection, or reliable server identity is unavailable. |
+| `ErrOnlineQueryAccessDialectMismatch` | The request dialect differs from the observed dialect. |
+| `ErrOnlineQueryAccessProfileNotAllowed` | The request supplies an analysis profile. |
+| `ErrOnlineQueryAccessSchemaResolverNotAllowed` | The request supplies an external schema resolver. |
+| `ErrOnlineQueryAccessCapabilityUnsupported` | The observed target has no supported capability linked into this build. |
+| `ErrOnlineQueryAccessPostgreSQLVersionUnsupported` | The observed PostgreSQL version is outside the PostgreSQL 17 series. This also matches `ErrOnlineQueryAccessCapabilityUnsupported` via `errors.Is`. |
 
 ---
 
@@ -453,4 +532,4 @@ The library, CLI, and HTTP service all run the same audit engine. Given the same
 - `deltascope audit --format json ...` (CLI)
 - `POST /v1/audit` (HTTP)
 
-produce the same audit findings and core `Result` fields. The library's `Result` type serializes to the same JSON shape as the HTTP response body. The CLI `--format json` output uses the same `Result` payload and adds a top-level `context` object describing the CLI audit run plus `fail_on_triggered` for the CLI Fail Threshold overlay. SDK, HTTP, and MCP Result do not include `fail_on_triggered`. Fail Threshold does not change Verdict.
+produce the same audit findings and core `Result` fields. The library's `Result` type serializes to the same core JSON fields as the HTTP response body. The CLI `--format json` output adds `context`, `rule_summary`, and `fail_on_triggered` and omits the aggregate `explanation` fields at the result and statement scopes. Fail Threshold controls process exit independently of Verdict.
