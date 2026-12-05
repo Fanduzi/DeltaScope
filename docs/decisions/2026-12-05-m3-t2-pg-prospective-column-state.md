@@ -2,9 +2,8 @@
 
 Date: 2026-12-05
 Status: Accepted
-Related milestone/version: Milestone 3 Task 2 (`#160`), branch
-`milestone/m3-pg-prospective-state`, base `fdc5d372`
-Related commits: task commit pending (working-tree change; no commit made)
+Related milestone/version: Milestone 3 Task 2 (`#160`), merged to `main` (base `fdc5d372`)
+Related commits: `bea0991ea5fb3666a3deba81fac0ad6a98b88106` (Milestone 3 merge `26229c169582e2b98071c408db871d22e2a9f526`)
 Related tests: `internal/application/audit/pg_prospective_columns_test.go`,
 `internal/application/audit/pg_prospective_columns_postgresql_tag_test.go`,
 `internal/domain/rule/ddl/postgresql_prospective_column_rules_test.go`,
@@ -256,13 +255,12 @@ changes.
   `testdata/sql-corpus/postgresql/ddl/metadata/prospective_columns` pins a
   batch-created table, duplicate ADD, quoted `"Email"` rename, valid index and
   missing-index-column blocker.
-- Final working-tree gates: `make test`, `make pg-unit-test-gates`,
+- Full verification gates passed: `make test`, `make pg-unit-test-gates`,
   `make sql-corpus-gates`, `make ddl-inventory-gate`,
   `make ddl-coverage-catalog-test`, `make query-access-corpus-gates`,
-  fresh-cache `golangci-lint run`, fresh-cache
+  `make verification-hygiene-gate`, fresh-cache `golangci-lint run`, fresh-cache
   `CGO_ENABLED=1 golangci-lint run --build-tags=postgresql`,
-  `gofmt -l internal/ pkg/ cmd/` and `git diff --check`. Results are recorded
-  in the task closeout.
+  `gofmt -l internal/ pkg/ cmd/`, and `git diff --check`.
 
 ## Consequences
 
@@ -278,7 +276,7 @@ continuing to require empty `PGRelation`/`PGColumns`/`PGConstraints`.
 ## Links
 
 - Issue `#160` (M3-T2)
-- Base: `fdc5d372` on `milestone/m3-pg-prospective-state`
+- Commit: `bea0991ea5fb3666a3deba81fac0ad6a98b88106` (base `fdc5d372`)
 - Implementation: `internal/domain/spec/metadata.go`,
   `internal/application/audit/pg_prospective_state.go`,
   `internal/domain/rule/ddl/common.go`,
