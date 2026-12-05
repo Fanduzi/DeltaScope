@@ -1,1 +1,0 @@
-/Users/fan/GolangProjects/DeltaScope/bin/deltascope audit --config on.yaml --file S_SMALL.sql --dialect mysql --format json --fail-on blocker

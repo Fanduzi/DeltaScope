@@ -1,1 +1,0 @@
-cat /tmp/t06a5-golden-run.log

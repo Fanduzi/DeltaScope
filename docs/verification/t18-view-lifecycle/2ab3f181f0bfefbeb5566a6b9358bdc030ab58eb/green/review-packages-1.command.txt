@@ -1,1 +1,0 @@
-go test ./internal/infrastructure/parser/tidb ./internal/domain/spec ./internal/infrastructure/metadata/mysql ./internal/domain/rule/ddl ./pkg/deltascope -count=1 -json

@@ -1,1 +1,0 @@
-git branch --show-current; git rev-parse HEAD; git status --porcelain=v1 --untracked-files=normal; git diff --quiet; git diff --cached --quiet

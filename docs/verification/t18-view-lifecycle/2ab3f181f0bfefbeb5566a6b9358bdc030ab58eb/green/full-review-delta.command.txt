@@ -1,1 +1,0 @@
-python3 /tmp/t18-evidence/review-full-1-delta.py

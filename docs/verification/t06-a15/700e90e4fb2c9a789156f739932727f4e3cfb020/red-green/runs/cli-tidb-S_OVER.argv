@@ -1,1 +1,0 @@
-/Users/fan/GolangProjects/DeltaScope/bin/deltascope audit --config on.yaml --file S_OVER.sql --dialect tidb --format json --fail-on blocker

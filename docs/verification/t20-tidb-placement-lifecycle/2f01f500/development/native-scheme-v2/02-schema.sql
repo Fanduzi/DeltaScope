@@ -1,1 +1,0 @@
-CREATE DATABASE t20r4_scheme_6ac1e918;

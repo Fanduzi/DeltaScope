@@ -1,3 +1,0 @@
-image=mysql:8.0.46
-name=ds-t18r1tail2-native
-schema=ds_t18_tail2

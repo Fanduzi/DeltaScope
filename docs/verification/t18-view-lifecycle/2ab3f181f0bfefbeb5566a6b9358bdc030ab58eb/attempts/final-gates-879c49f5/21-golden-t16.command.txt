@@ -1,1 +1,0 @@
-make ddl-golden TASK=T16 ARTIFACT_DIR=/tmp/ddl-golden-t18-final-T16-879c49f5

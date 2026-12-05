@@ -1,1 +1,0 @@
-DROP PLACEMENT POLICY r4scheme_old_6ac1e918;

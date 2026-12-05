@@ -1,1 +1,0 @@
-git ls-remote origin refs/heads/workfree refs/heads/milestone/mysql-tidb-ddl-completion

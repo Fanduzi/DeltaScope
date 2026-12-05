@@ -1,8 +1,0 @@
---------------
-ALTER ALGORITHM=UNDEFINED VIEW v AS SELECT id FROM t
---------------
-
---------------
-SHOW WARNINGS
---------------
-

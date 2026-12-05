@@ -1,2 +1,0 @@
-argv: go test -count=1 ./internal/application/audit -run T05A7 -v
-cwd: /Users/fan/GolangProjects/DeltaScope

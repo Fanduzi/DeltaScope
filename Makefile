@@ -361,6 +361,12 @@ pg-confidence-gates:
 	$(MAKE) pg-unit-test-gates
 	$(MAKE) pg-e2e-gates
 
+# verification-hygiene-gate: enforce lightweight verification evidence under docs/verification/.
+.PHONY: verification-hygiene-gate
+verification-hygiene-gate:
+	python3 ./scripts/verify_verification_hygiene.py
+	python3 ./scripts/test_verify_verification_hygiene.py
+
 # docs-example-gates: static drift check for current public docs and CI examples.
 # VERSION is forwarded to the checker; when unset the version-pin check is skipped.
 docs-example-gates:

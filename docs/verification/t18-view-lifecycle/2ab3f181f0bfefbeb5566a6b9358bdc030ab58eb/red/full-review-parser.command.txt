@@ -1,1 +1,0 @@
-go test ./internal/infrastructure/parser/tidb -run '^TestT18FullReviewDefinerKeyword$' -count=1 -v

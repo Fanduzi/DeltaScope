@@ -1,1 +1,0 @@
-go test ./internal/application/audit/ ./internal/domain/rule/ddl/ -count=1

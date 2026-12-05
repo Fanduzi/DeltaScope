@@ -1,8 +1,0 @@
---------------
-CREATE DEFINER='t18_missing_account'@'%' SQL SECURITY DEFINER VIEW new_v AS SELECT id FROM t
---------------
-
---------------
-SHOW WARNINGS
---------------
-

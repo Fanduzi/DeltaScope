@@ -1,1 +1,0 @@
-bash -c gofmt -l ./internal ./pkg ./cmd; exit 0

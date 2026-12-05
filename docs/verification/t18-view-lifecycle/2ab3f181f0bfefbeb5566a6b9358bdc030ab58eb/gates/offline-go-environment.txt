@@ -1,3 +1,0 @@
-GOPROXY=off
-GOSUMDB=off
-GOTOOLCHAIN=local

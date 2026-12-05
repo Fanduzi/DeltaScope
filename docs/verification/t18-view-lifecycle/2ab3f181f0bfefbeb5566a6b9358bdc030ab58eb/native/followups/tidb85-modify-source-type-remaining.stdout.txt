@@ -1,6 +1,0 @@
---------------
-SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME='t18f2_6'
---------------
-
-COUNT(*)
-0

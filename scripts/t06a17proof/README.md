@@ -78,9 +78,10 @@ and three distinct binary identities: work CLI, Golden-built CLI, and this
 probe. Each binary needs its own path, SHA-256, actual `go version -m`, and build
 command. A `+dirty` marker is an observation, not proof of which file caused it.
 If an archive build has no VCS fields, report their absence; do not synthesize
-them. Final evidence belongs under `docs/verification/t06-a17/<R1-code-sha>/`
-in a separate evidence-only commit. Historical A17 originals remain at their
-original path; see that directory's `PROVENANCE-CORRECTION.md` for attribution.
+them. Store raw evidence outside the repository and commit a concise summary
+under `docs/verification/t06-a17/<R1-code-sha>/` that identifies the stored
+files. Use the historical `PROVENANCE-CORRECTION.md` for attribution.
+[Verification evidence archive index](../../docs/verification/ARCHIVE_INDEX.md)
 
 ## Dependencies
 

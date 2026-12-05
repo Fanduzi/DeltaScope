@@ -1,8 +1,0 @@
---------------
-CREATE TEMPORARY TABLE v(id INT)
---------------
-
---------------
-ALTER VIEW v AS SELECT id FROM t
---------------
-

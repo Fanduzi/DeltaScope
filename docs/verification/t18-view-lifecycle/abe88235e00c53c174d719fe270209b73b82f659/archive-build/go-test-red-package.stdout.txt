@@ -1,2 +1,0 @@
-FAIL	github.com/Fanduzi/DeltaScope/docs/verification/t18-view-lifecycle/19286f7ff73b79f6fca1cc76d11074f3aee751f2/red [build failed]
-FAIL

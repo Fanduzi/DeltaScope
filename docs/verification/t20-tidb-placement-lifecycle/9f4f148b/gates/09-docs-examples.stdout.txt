@@ -1,2 +1,0 @@
-make docs-example-gates
-docs-examples: PASS

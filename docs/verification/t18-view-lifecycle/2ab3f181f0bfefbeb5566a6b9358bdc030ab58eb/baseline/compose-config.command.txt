@@ -1,1 +1,0 @@
-python3 /tmp/t18-evidence/baseline/compose-inspect.py

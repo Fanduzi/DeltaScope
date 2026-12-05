@@ -1,1 +1,0 @@
-go test ./internal/application/audit -run '^TestT20R4(PublicMissingBindings|RefusedMemberState|PublicBindingControls)$' -count=1 -v

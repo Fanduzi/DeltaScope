@@ -1,1 +1,0 @@
-CREATE TABLE t (c INT) COMMENT='中文注';

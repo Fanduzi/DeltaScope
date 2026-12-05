@@ -1,1 +1,0 @@
-deltascope audit --dialect tidb --sql "CREATE TABLE t (c CHAR(9));" --config policy-char-limit8.yaml --format json --fail-on blocker

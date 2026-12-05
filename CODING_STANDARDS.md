@@ -21,6 +21,10 @@ Every task's final report must state whether an ADR was required and explain why
   its exports, responsibilities, or dependencies.
 - Synchronize `README.md`, `README_ZH.md`, and relevant release docs when installation or release documentation changes.
 - Rule behavior changes require fixtures in `testdata/sql-corpus/`.
+- Keep `docs/verification/` to concise Markdown contracts, closeout summaries, and case matrices, with
+  optional compact `.sha256` manifests. Store raw logs, dumps, patches, and copied policies elsewhere.
+  Run `make verification-hygiene-gate` to enforce the file types, 256 KiB per file, 1,000 files, and
+  10 MiB total. See the [verification evidence policy](docs/verification/README.md).
 - Run focused Go tests during development; finish with `make test`.
 - PostgreSQL: use canonical `make pg-unit-test-gates` for tagged unit tests without Docker, or `make pg-confidence-gates` for those tests plus Docker-backed CLI/HTTP/MCP E2E. Their recipes own the required `postgresql` build tag and other flags.
 - Metadata CLI/HTTP/MCP E2E: select relevant `test-e2e-*` targets in [Makefile](Makefile); Docker is required, plus Python 3 for CLI suites.

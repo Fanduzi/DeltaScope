@@ -1,1 +1,0 @@
-argv: python3 -m py_compile proof.py

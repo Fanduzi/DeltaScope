@@ -1,3 +1,0 @@
-[ddl-golden] task=T05 head=a986eabaa037 cases=247 passed=247 assertions=5109
-[ddl-golden] artifact=/private/tmp/ddl-golden-r1-T05/T05/artifact.json
-[ddl-golden] PASS

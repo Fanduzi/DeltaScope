@@ -1,1 +1,0 @@
-decision-record-gate: docs/decisions/*.md present in diff, PASS

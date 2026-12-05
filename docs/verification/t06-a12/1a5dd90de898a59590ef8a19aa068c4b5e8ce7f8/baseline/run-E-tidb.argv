@@ -1,1 +1,0 @@
-/tmp/ds-t06-a12-baseline/deltascope audit --dialect tidb --config policy-strict.yaml --format json --fail-on blocker --file sql-E-text-exempt.sql

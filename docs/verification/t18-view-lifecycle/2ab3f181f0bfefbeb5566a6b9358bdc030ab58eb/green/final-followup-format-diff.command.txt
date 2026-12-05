@@ -1,1 +1,0 @@
-gofmt -l touched tests; git diff --check

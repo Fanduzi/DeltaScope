@@ -1,1 +1,0 @@
-go test ./internal/application/audit -run '^TestT18FullDerivedColumnsDoNotCloneBaseAttributes$' -count=1 -v

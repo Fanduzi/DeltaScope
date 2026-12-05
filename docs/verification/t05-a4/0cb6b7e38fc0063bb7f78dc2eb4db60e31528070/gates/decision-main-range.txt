@@ -1,3 +1,0 @@
-decision-record-gate: trigger paths hit but no trigger keywords in diff, PASS
-range: main...HEAD
-HEAD: 0cb6b7e38fc0063bb7f78dc2eb4db60e31528070

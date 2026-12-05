@@ -1,1 +1,0 @@
-python3 /tmp/t18_full_golden_author.py

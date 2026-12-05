@@ -1,1 +1,0 @@
-python3 scripts/test_ddl_golden_privacy.py PublicJSONPrivacyTests.test_escaped_private_value_fails -v

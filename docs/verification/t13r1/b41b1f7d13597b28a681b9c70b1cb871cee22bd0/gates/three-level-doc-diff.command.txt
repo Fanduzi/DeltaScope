@@ -1,1 +1,0 @@
-bash /tmp/t13r1_docdiff.sh

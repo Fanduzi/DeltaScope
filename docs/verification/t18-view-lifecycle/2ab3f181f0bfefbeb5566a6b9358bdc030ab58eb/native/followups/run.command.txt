@@ -1,1 +1,0 @@
-python3 /tmp/t18_native_followups.py
