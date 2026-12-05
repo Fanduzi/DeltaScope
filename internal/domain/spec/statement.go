@@ -37,15 +37,15 @@ type StatementExtractor interface {
 
 // Statement is the normalized domain input for rule evaluation.
 type Statement struct {
-	Kind          Kind                `json:"kind"`
-	Dialect       Dialect             `json:"dialect"`
-	RawSQL        string              `json:"raw_sql"`
-	NormalizedSQL string              `json:"normalized_sql,omitempty"`
-	Warnings      []string            `json:"warnings,omitempty"`
-	File          string              `json:"file,omitempty"`
-	Line          int                 `json:"line,omitempty"`
-	Column        int                 `json:"column,omitempty"`
-	Metadata      *Metadata           `json:"metadata,omitempty"`
+	Kind             Kind                `json:"kind"`
+	Dialect          Dialect             `json:"dialect"`
+	RawSQL           string              `json:"raw_sql"`
+	NormalizedSQL    string              `json:"normalized_sql,omitempty"`
+	Warnings         []string            `json:"warnings,omitempty"`
+	File             string              `json:"file,omitempty"`
+	Line             int                 `json:"line,omitempty"`
+	Column           int                 `json:"column,omitempty"`
+	Metadata         *Metadata           `json:"metadata,omitempty"`
 	DDL              *DDL                `json:"ddl,omitempty"`
 	DML              *DML                `json:"dml,omitempty"`
 	Unsupported      *UnsupportedDetail  `json:"unsupported,omitempty"`
