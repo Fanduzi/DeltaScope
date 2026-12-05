@@ -218,6 +218,67 @@ func TestIdentifierKeywordRuleFindsSharedReservedKeywordsForPostgreSQL(t *testin
 	}
 }
 
+func TestIdentifierKeywordRuleSeparatesPostgreSQLFromMySQLKeywords(t *testing.T) {
+	t.Parallel()
+	tableRule, err := newIdentifierKeywordRule(ruleIDTableNameKeywordForbid, "table", rule.LevelBlocker, policy.RulePolicy{
+		Enabled: true,
+		Level:   rule.LevelBlocker,
+		Params:  map[string]any{"forbid": true},
+	}, selectTableName)
+	if err != nil {
+		t.Fatalf("new table rule: %v", err)
+	}
+	colRule, err := newIdentifierKeywordRule(ruleIDColumnNameKeywordForbid, "column", rule.LevelBlocker, policy.RulePolicy{
+		Enabled: true,
+		Level:   rule.LevelBlocker,
+		Params:  map[string]any{"forbid": true},
+	}, selectColumnNames)
+	if err != nil {
+		t.Fatalf("new col rule: %v", err)
+	}
+
+	// Unreserved in PostgreSQL 17, reserved in MySQL.
+	pgAllowedMySQLReserved := []string{"key", "database", "release", "trigger", "show", "range"}
+	for _, word := range pgAllowedMySQLReserved {
+		pgStmt := spec.Statement{
+			Kind:    spec.KindDDL,
+			Dialect: spec.DialectPostgreSQL,
+			DDL: &spec.DDL{
+				Operation: spec.DDLOperationCreateTable,
+				Table:     &spec.Table{Name: word},
+				Columns:   []spec.Column{{Name: word, Type: "text"}},
+			},
+		}
+		if findings, err := tableRule.Evaluate(context.Background(), pgStmt); err != nil || len(findings) != 0 {
+			t.Fatalf("PG table %q should not be reserved, got findings=%v err=%v", word, findings, err)
+		}
+		if findings, err := colRule.Evaluate(context.Background(), pgStmt); err != nil || len(findings) != 0 {
+			t.Fatalf("PG column %q should not be reserved, got findings=%v err=%v", word, findings, err)
+		}
+
+		mysqlStmt := pgStmt
+		mysqlStmt.Dialect = spec.DialectMySQL
+		if findings, err := tableRule.Evaluate(context.Background(), mysqlStmt); err != nil || len(findings) != 1 {
+			t.Fatalf("MySQL table %q must remain reserved, got findings=%v err=%v", word, findings, err)
+		}
+	}
+
+	// Genuine PG17 reserved keywords must still block.
+	for _, word := range []string{"user", "select", "order", "desc", "window", "table", "constraint"} {
+		pgStmt := spec.Statement{
+			Kind:    spec.KindDDL,
+			Dialect: spec.DialectPostgreSQL,
+			DDL: &spec.DDL{
+				Operation: spec.DDLOperationCreateTable,
+				Table:     &spec.Table{Name: word},
+			},
+		}
+		if findings, err := tableRule.Evaluate(context.Background(), pgStmt); err != nil || len(findings) != 1 {
+			t.Fatalf("PG table %q must be reserved, got findings=%v err=%v", word, findings, err)
+		}
+	}
+}
+
 func TestIdentifierKeywordRuleFindsPostgreSQLIndexReservedKeywords(t *testing.T) {
 	t.Parallel()
 	statementRule, err := newIdentifierKeywordRule(ruleIDIndexNameKeywordForbid, "index", rule.LevelBlocker, policy.RulePolicy{

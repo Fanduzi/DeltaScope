@@ -267,4 +267,41 @@ func TestPresetRuleSetInvariants(t *testing.T) {
 			t.Errorf("safety should disable %s", id)
 		}
 	}
+
+	// Column charset/collation allowlist and pair-coherence checks match table-level charset policy
+	// (disabled in standard and safety, kept in strict with modern MySQL 8 collations included).
+	for _, id := range []string{
+		"ddl.column.charset.allowlist",
+		"ddl.column.collation.allowlist",
+		"ddl.column.charset_collation.match.require",
+	} {
+		if standard.Rules[id].Enabled {
+			t.Errorf("standard should disable %s", id)
+		}
+		if safety.Rules[id].Enabled {
+			t.Errorf("safety should disable %s", id)
+		}
+		if !def.Rules[id].Enabled {
+			t.Errorf("strict/default should keep %s enabled", id)
+		}
+	}
+	collations, ok := def.Rules["ddl.column.collation.allowlist"].Params["values"].([]string)
+	if !ok {
+		t.Fatalf("expected string slice values on ddl.column.collation.allowlist, got %T", def.Rules["ddl.column.collation.allowlist"].Params["values"])
+	}
+	wantCollations := map[string]bool{
+		"utf8mb4_unicode_ci": false,
+		"utf8mb4_0900_ai_ci": false,
+		"utf8mb4_0900_bin":   false,
+	}
+	for _, v := range collations {
+		if _, tracked := wantCollations[v]; tracked {
+			wantCollations[v] = true
+		}
+	}
+	for col, found := range wantCollations {
+		if !found {
+			t.Errorf("default ddl.column.collation.allowlist must include MySQL 8 standard collation %q", col)
+		}
+	}
 }

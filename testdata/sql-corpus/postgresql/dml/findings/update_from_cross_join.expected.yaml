@@ -1,0 +1,14 @@
+name: pg_update_from_cross_join
+dialect: postgresql
+category: dml
+expect:
+  parse_ok: true
+  statement_kind: dml
+  operation: update
+  unsupported:
+    count: 0
+  findings:
+    include:
+      - dml.join.on.require
+    exclude:
+      - dml.where.require

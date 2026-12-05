@@ -79,7 +79,17 @@ func invalidateStalePGTargetCatalogs(statements []spec.Statement, failures []par
 			}
 		}
 
-		if statement.Unsupported != nil || statement.Kind == spec.KindUnknown || statement.ResourceLimit != nil {
+		if statement.Unsupported != nil || statement.ResourceLimit != nil {
+			allStale = true
+			continue
+		}
+		if statement.PGSessionControl != nil {
+			if statement.PGSessionControl.ContaminatesSearchPath || !statement.PGSessionControl.PreservesProspectiveState {
+				allStale = true
+			}
+			continue
+		}
+		if statement.Kind == spec.KindUnknown {
 			allStale = true
 			continue
 		}

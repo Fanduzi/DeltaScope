@@ -258,7 +258,14 @@ func ddlCoreRules() map[string]RulePolicy {
 			Enabled: true,
 			Level:   rule.LevelBlocker,
 			Params: map[string]any{
-				"values": []string{"utf8_general_ci", "utf8mb4_general_ci", "utf8mb4_bin"},
+				"values": []string{
+					"utf8_general_ci",
+					"utf8mb4_general_ci",
+					"utf8mb4_unicode_ci",
+					"utf8mb4_bin",
+					"utf8mb4_0900_ai_ci",
+					"utf8mb4_0900_bin",
+				},
 			},
 		},
 		"ddl.column.charset_collation.match.require": {

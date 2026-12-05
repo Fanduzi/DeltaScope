@@ -1,0 +1,6 @@
+CREATE TABLE release (
+  id BIGINT PRIMARY KEY,
+  database TEXT NOT NULL DEFAULT '',
+  key TEXT NOT NULL DEFAULT '',
+  trigger TEXT NOT NULL DEFAULT ''
+);

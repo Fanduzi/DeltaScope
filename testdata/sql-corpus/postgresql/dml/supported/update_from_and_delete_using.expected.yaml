@@ -1,0 +1,14 @@
+name: pg_update_from_and_delete_using
+dialect: postgresql
+category: dml
+expect:
+  parse_ok: true
+  statements:
+    count: 2
+  unsupported:
+    count: 0
+  findings:
+    include: []
+    exclude:
+      - dml.join.on.require
+      - dml.where.require

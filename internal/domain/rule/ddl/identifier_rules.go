@@ -513,16 +513,14 @@ func isReservedKeyword(ruleID string, dialect spec.Dialect, name string) bool {
 	if normalized == "" {
 		return false
 	}
-	if _, ok := reservedKeywords[normalized]; ok {
-		return true
+	if dialect == spec.DialectPostgreSQL {
+		if ruleID != ruleIDTableNameKeywordForbid && ruleID != ruleIDColumnNameKeywordForbid && ruleID != ruleIDIndexNameKeywordForbid {
+			return false
+		}
+		_, ok := postgreSQLReservedKeywords[normalized]
+		return ok
 	}
-	if dialect != spec.DialectPostgreSQL {
-		return false
-	}
-	if ruleID != ruleIDTableNameKeywordForbid && ruleID != ruleIDColumnNameKeywordForbid && ruleID != ruleIDIndexNameKeywordForbid {
-		return false
-	}
-	_, ok := postgreSQLReservedKeywords[normalized]
+	_, ok := reservedKeywords[normalized]
 	return ok
 }
 

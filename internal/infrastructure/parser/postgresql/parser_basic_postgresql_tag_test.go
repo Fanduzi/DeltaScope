@@ -511,3 +511,74 @@ func TestParserPostgreSQLMultiTargetDropView(t *testing.T) {
 		t.Fatalf("expected both exact targets in authored order, got %#v", targets)
 	}
 }
+
+func TestParserHandlesPGTransactionAndSessionStatements(t *testing.T) {
+	t.Parallel()
+	parser := New()
+
+	cases := []struct {
+		name               string
+		sql                string
+		wantUnsupported    string
+		wantSessionControl bool
+		wantPreserveState  bool
+		wantContamSearch   bool
+	}{
+		{name: "begin", sql: "BEGIN;", wantSessionControl: true, wantPreserveState: true},
+		{name: "start transaction", sql: "START TRANSACTION ISOLATION LEVEL READ COMMITTED;", wantSessionControl: true, wantPreserveState: true},
+		{name: "commit", sql: "COMMIT;", wantSessionControl: true, wantPreserveState: true},
+		{name: "savepoint", sql: "SAVEPOINT sp1;", wantSessionControl: true, wantPreserveState: true},
+		{name: "release savepoint", sql: "RELEASE SAVEPOINT sp1;", wantSessionControl: true, wantPreserveState: true},
+		{name: "rollback", sql: "ROLLBACK;", wantSessionControl: true, wantPreserveState: false},
+		{name: "rollback to savepoint", sql: "ROLLBACK TO SAVEPOINT sp1;", wantSessionControl: true, wantPreserveState: false},
+		{name: "set lock_timeout", sql: "SET lock_timeout = '2s';", wantSessionControl: true, wantPreserveState: true},
+		{name: "set local statement_timeout", sql: "SET LOCAL statement_timeout = '5s';", wantSessionControl: true, wantPreserveState: true},
+		{name: "set transaction", sql: "SET TRANSACTION READ WRITE;", wantSessionControl: true, wantPreserveState: true},
+		{name: "reset lock_timeout", sql: "RESET lock_timeout;", wantSessionControl: true, wantPreserveState: true},
+		{name: "set search_path", sql: "SET search_path TO app, public;", wantSessionControl: true, wantPreserveState: false, wantContamSearch: true},
+		{name: "reset search_path", sql: "RESET search_path;", wantSessionControl: true, wantPreserveState: false, wantContamSearch: true},
+		{name: "reset all", sql: "RESET ALL;", wantSessionControl: true, wantPreserveState: false, wantContamSearch: true},
+		{name: "set role unsupported", sql: "SET ROLE admin;", wantUnsupported: "set_role"},
+		{name: "set session authorization unsupported", sql: "SET SESSION AUTHORIZATION admin;", wantUnsupported: "set_session_authorization"},
+		{name: "set session_replication_role unsupported", sql: "SET session_replication_role = 'replica';", wantUnsupported: "set_session_replication_role"},
+		{name: "prepare transaction unsupported", sql: "PREPARE TRANSACTION 'tx1';", wantUnsupported: "transaction_prepared"},
+		{name: "do block named feature", sql: "DO $$ BEGIN PERFORM 1; END $$;", wantUnsupported: "do_block"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			parsed, err := parser.Parse(context.Background(), tc.sql)
+			if err != nil {
+				t.Fatalf("parse %q: %v", tc.sql, err)
+			}
+			if len(parsed.Statements) != 1 {
+				t.Fatalf("expected 1 statement, got %d", len(parsed.Statements))
+			}
+			stmt, err := parsed.Statements[0].Extractor.Extract(spec.DialectPostgreSQL, parsed.Statements[0].RawSQL)
+			if err != nil {
+				t.Fatalf("extract %q: %v", tc.sql, err)
+			}
+			if tc.wantUnsupported != "" {
+				if stmt.Unsupported == nil || stmt.Unsupported.Feature != tc.wantUnsupported {
+					t.Fatalf("expected unsupported feature %q, got %#v", tc.wantUnsupported, stmt.Unsupported)
+				}
+				return
+			}
+			if stmt.Unsupported != nil {
+				t.Fatalf("expected exempt statement, got unsupported %#v", stmt.Unsupported)
+			}
+			if tc.wantSessionControl {
+				if stmt.PGSessionControl == nil {
+					t.Fatalf("expected PGSessionControl metadata, got nil")
+				}
+				if stmt.PGSessionControl.PreservesProspectiveState != tc.wantPreserveState {
+					t.Fatalf("PreservesProspectiveState = %v, want %v", stmt.PGSessionControl.PreservesProspectiveState, tc.wantPreserveState)
+				}
+				if stmt.PGSessionControl.ContaminatesSearchPath != tc.wantContamSearch {
+					t.Fatalf("ContaminatesSearchPath = %v, want %v", stmt.PGSessionControl.ContaminatesSearchPath, tc.wantContamSearch)
+				}
+			}
+		})
+	}
+}

@@ -376,7 +376,7 @@ func extractDropStmt(statement spec.Statement, stmt *pg_query.DropStmt) spec.Sta
 		}
 		return statement
 	default:
-		return unsupportedStatement(statement, "drop", "postgresql drop target is not in the approved v1 subset")
+		return unsupportedStatement(statement, "drop", "postgresql drop target is not covered by audited semantics")
 	}
 	return statement
 }

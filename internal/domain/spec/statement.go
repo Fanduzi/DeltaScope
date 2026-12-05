@@ -46,10 +46,20 @@ type Statement struct {
 	Line          int                 `json:"line,omitempty"`
 	Column        int                 `json:"column,omitempty"`
 	Metadata      *Metadata           `json:"metadata,omitempty"`
-	DDL           *DDL                `json:"ddl,omitempty"`
-	DML           *DML                `json:"dml,omitempty"`
-	Unsupported   *UnsupportedDetail  `json:"unsupported,omitempty"`
-	ResourceLimit *AuditResourceLimit `json:"-"`
+	DDL              *DDL                `json:"ddl,omitempty"`
+	DML              *DML                `json:"dml,omitempty"`
+	Unsupported      *UnsupportedDetail  `json:"unsupported,omitempty"`
+	ResourceLimit    *AuditResourceLimit `json:"-"`
+	PGSessionControl *PGSessionControl   `json:"-"`
+}
+
+// PGSessionControl classifies a recognized PostgreSQL transaction-control or
+// session-parameter statement (BEGIN/COMMIT/ROLLBACK/SAVEPOINT/SET/RESET) so
+// ordered prospective-state and constraint-metadata passes know whether prior
+// table/column facts stay valid without emitting any public JSON fields.
+type PGSessionControl struct {
+	PreservesProspectiveState bool
+	ContaminatesSearchPath    bool
 }
 
 type AuditResourceLimit struct {

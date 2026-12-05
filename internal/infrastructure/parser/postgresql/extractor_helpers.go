@@ -329,6 +329,8 @@ func featureNameForNode(node *pg_query.Node) string {
 		return "alter_event_trigger"
 	case *pg_query.Node_RuleStmt:
 		return "create_rule"
+	case *pg_query.Node_DoStmt:
+		return "do_block"
 	default:
 		return "unknown"
 	}

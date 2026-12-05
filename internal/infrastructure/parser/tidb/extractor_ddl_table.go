@@ -86,17 +86,29 @@ func extractCreateTable(stmt *ast.CreateTableStmt, rawSQL string) *spec.DDL {
 	constraintExplicit, columnExplicit, explicitAttributed := createCheckExplicitFlags(stmt, rawSQL)
 
 	for _, col := range stmt.Cols {
-		column := extractColumn(col)
+		column := extractColumnForCreate(col)
 		ddl.Columns = append(ddl.Columns, column)
 		for _, option := range col.Options {
-			if option != nil && option.Tp == ast.ColumnOptionPrimaryKey {
+			if option == nil {
+				continue
+			}
+			switch option.Tp {
+			case ast.ColumnOptionPrimaryKey:
 				pk := &spec.Index{Name: "primary", Kind: spec.IndexKindPrimary, Columns: []string{column.Name}}
 				if option.PrimaryKeyTp != ast.PrimaryKeyTypeDefault {
 					pk.PrimaryKeyType = strings.ToLower(option.PrimaryKeyTp.String())
 				}
 				pk.SetKeyParts([]spec.IndexKeyPart{{Ordinal: 1, Kind: spec.IndexKeyPartColumn, Column: column.Name}})
 				ddl.PrimaryKey = pk
-				break
+			case ast.ColumnOptionUniqKey:
+				// Model plain column-level UNIQUE as an unnamed unique index on
+				// ddl.Indexes (matching table-level UNIQUE (col)). The TiDB-only
+				// GLOBAL qualifier stays an unextracted option on the column.
+				if option.StrValue != "Global" {
+					index := spec.Index{Name: "", Kind: spec.IndexKindUnique, Columns: []string{column.Name}}
+					index.SetKeyParts([]spec.IndexKeyPart{{Ordinal: 1, Kind: spec.IndexKeyPartColumn, Column: column.Name}})
+					ddl.Indexes = append(ddl.Indexes, index)
+				}
 			}
 		}
 	}
@@ -486,6 +498,14 @@ func declaredColumnType(tp *tidbtypes.FieldType) string {
 }
 
 func extractColumn(col *ast.ColumnDef) spec.Column {
+	return extractColumnWithInlineUnique(col, false)
+}
+
+func extractColumnForCreate(col *ast.ColumnDef) spec.Column {
+	return extractColumnWithInlineUnique(col, true)
+}
+
+func extractColumnWithInlineUnique(col *ast.ColumnDef, modelInlineUnique bool) spec.Column {
 	column := spec.Column{Name: col.Name.Name.L, Type: declaredColumnType(col.Tp), Length: col.Tp.GetFlen(), Unsigned: mysql.HasUnsignedFlag(col.Tp.GetFlag())}
 	// A complete column declaration that omits VISIBLE/INVISIBLE is
 	// effective-visible; an explicit attribute only arrives through the
@@ -544,13 +564,16 @@ func extractColumn(col *ast.ColumnDef) spec.Column {
 				column.AutoRandomRangeBits = &rangeBits
 			}
 		case ast.ColumnOptionUniqKey:
-			// The TiDB-only GLOBAL qualifier (StrValue=="Global") changes the
-			// index class, so it gets its own bounded option name.
-			name := "unique"
+			// In CREATE TABLE (modelInlineUnique=true), plain column-level
+			// UNIQUE is promoted to an unnamed unique index on ddl.Indexes.
+			// In ALTER TABLE column paths (modelInlineUnique=false), keep it as
+			// an unextracted option so coverage remains fail-closed until
+			// modeled there too. TiDB UNIQUE GLOBAL always stays unextracted.
 			if option.StrValue == "Global" {
-				name = "unique_global"
+				column.UnextractedOptions = append(column.UnextractedOptions, "unique_global")
+			} else if !modelInlineUnique {
+				column.UnextractedOptions = append(column.UnextractedOptions, "unique")
 			}
-			column.UnextractedOptions = append(column.UnextractedOptions, name)
 		case ast.ColumnOptionNull:
 			// NULL is the default nullability — a no-op marker, not a gap.
 		case ast.ColumnOptionCheck:

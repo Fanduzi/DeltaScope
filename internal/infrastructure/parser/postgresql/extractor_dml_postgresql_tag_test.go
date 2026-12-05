@@ -109,3 +109,97 @@ func equalStrings(got, want []string) bool {
 	}
 	return true
 }
+
+func TestExtractDMLJoinCondition(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name          string
+		sql           string
+		wantHasJoin   bool
+		wantHasJoinOn bool
+	}{
+		{
+			name:          "single table update",
+			sql:           "update users set name = 'x' where id = 1",
+			wantHasJoin:   false,
+			wantHasJoinOn: false,
+		},
+		{
+			name:          "update from bare relation joined in where",
+			sql:           "update website_event w set hostname = s.hostname from session s where s.session_id = w.session_id",
+			wantHasJoin:   true,
+			wantHasJoinOn: true,
+		},
+		{
+			name:          "update from subquery joined in where",
+			sql:           "update website_event w set visit_id = a.id from (select id from sessions) a where w.session_id = a.id",
+			wantHasJoin:   true,
+			wantHasJoinOn: true,
+		},
+		{
+			name:          "delete using bare relation joined in where",
+			sql:           "delete from session_data using ranked_session_data where session_data.id = ranked_session_data.id",
+			wantHasJoin:   true,
+			wantHasJoinOn: true,
+		},
+		{
+			name:          "update from explicit join with on",
+			sql:           "update a set x = b.x from b join c on b.id = c.id where a.id = b.id",
+			wantHasJoin:   true,
+			wantHasJoinOn: true,
+		},
+		{
+			name:          "update from explicit join with using",
+			sql:           "update a set x = b.x from b join c using (id) where a.id = b.id",
+			wantHasJoin:   true,
+			wantHasJoinOn: true,
+		},
+		{
+			name:          "update from explicit cross join without on",
+			sql:           "update a set x = b.x from b cross join c where a.id = b.id",
+			wantHasJoin:   true,
+			wantHasJoinOn: false,
+		},
+		{
+			name:          "delete using explicit cross join without on",
+			sql:           "delete from a using b cross join c where a.id = b.id",
+			wantHasJoin:   true,
+			wantHasJoinOn: false,
+		},
+		{
+			name:          "delete using source-only filter without target link",
+			sql:           "delete from accounts a using purge_flags f where f.enabled",
+			wantHasJoin:   true,
+			wantHasJoinOn: false,
+		},
+		{
+			name:          "update from source-only filter without target link",
+			sql:           "update accounts a set active = false from purge_flags f where f.enabled = true",
+			wantHasJoin:   true,
+			wantHasJoinOn: false,
+		},
+		{
+			name:          "update from missing where",
+			sql:           "update accounts a set active = false from purge_flags f",
+			wantHasJoin:   true,
+			wantHasJoinOn: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			statement := extractPostgreSQLStatement(t, tt.sql)
+			if statement.DML == nil {
+				t.Fatalf("expected DML payload, got %#v", statement)
+			}
+			if statement.DML.HasJoin != tt.wantHasJoin {
+				t.Fatalf("HasJoin = %v, want %v", statement.DML.HasJoin, tt.wantHasJoin)
+			}
+			if statement.DML.HasJoinOn != tt.wantHasJoinOn {
+				t.Fatalf("HasJoinOn = %v, want %v", statement.DML.HasJoinOn, tt.wantHasJoinOn)
+			}
+		})
+	}
+}

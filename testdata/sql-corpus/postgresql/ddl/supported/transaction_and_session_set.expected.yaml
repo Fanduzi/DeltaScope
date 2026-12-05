@@ -1,0 +1,13 @@
+name: pg_transaction_and_session_set
+dialect: postgresql
+category: ddl
+expect:
+  parse_ok: true
+  statements:
+    count: 5
+  unsupported:
+    count: 0
+  findings:
+    include: []
+    exclude:
+      - ddl.table.primary_key.require

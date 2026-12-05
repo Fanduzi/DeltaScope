@@ -236,7 +236,7 @@ func alterFromCmd(cmd *pg_query.AlterTableCmd) (spec.Alter, bool, *spec.Unsuppor
 		}
 		constraintType, ok := supportedConstraintType(constraint.GetContype())
 		if !ok {
-			return spec.Alter{}, false, &spec.UnsupportedDetail{Feature: "add_constraint", Reason: "postgresql constraint type is not in the approved v1 subset"}
+			return spec.Alter{}, false, &spec.UnsupportedDetail{Feature: "add_constraint", Reason: "postgresql constraint type is not covered by audited semantics"}
 		}
 		options := map[string]string{
 			"constraint_type": constraintType,

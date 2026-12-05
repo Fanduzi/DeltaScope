@@ -45,7 +45,7 @@ func (e pgExtractor) Extract(dialect spec.Dialect, rawSQL string) (spec.Statemen
 		if node.AlterObjectDependsStmt.GetObjectType() == pg_query.ObjectType_OBJECT_MATVIEW {
 			return extractAlterMaterializedViewExtension(statement, node.AlterObjectDependsStmt), nil
 		}
-		return unsupportedStatement(statement, featureNameForNode(e.node), "postgresql statement type is not in the approved v1 subset"), nil
+		return unsupportedStatement(statement, featureNameForNode(e.node), "postgresql statement type is not covered by audited semantics"), nil
 	case *pg_query.Node_AlterObjectSchemaStmt:
 		return extractAlterObjectSchemaStmt(statement, node.AlterObjectSchemaStmt), nil
 	case *pg_query.Node_RenameStmt:
@@ -182,7 +182,73 @@ func (e pgExtractor) Extract(dialect spec.Dialect, rawSQL string) (spec.Statemen
 	case *pg_query.Node_DeleteStmt:
 		statement.DML = extractDelete(node.DeleteStmt)
 		return statement, nil
+	case *pg_query.Node_TransactionStmt:
+		return extractTransactionStmt(statement, node.TransactionStmt), nil
+	case *pg_query.Node_VariableSetStmt:
+		return extractVariableSetStmt(statement, node.VariableSetStmt), nil
 	default:
-		return unsupportedStatement(statement, featureNameForNode(e.node), "postgresql statement type is not in the approved v1 subset"), nil
+		return unsupportedStatement(statement, featureNameForNode(e.node), "postgresql statement type is not covered by audited semantics"), nil
+	}
+}
+
+func extractTransactionStmt(statement spec.Statement, stmt *pg_query.TransactionStmt) spec.Statement {
+	if stmt == nil {
+		return unsupportedStatement(statement, "transaction", "postgresql statement type is not covered by audited semantics")
+	}
+	switch stmt.GetKind() {
+	case pg_query.TransactionStmtKind_TRANS_STMT_BEGIN,
+		pg_query.TransactionStmtKind_TRANS_STMT_START,
+		pg_query.TransactionStmtKind_TRANS_STMT_COMMIT,
+		pg_query.TransactionStmtKind_TRANS_STMT_SAVEPOINT,
+		pg_query.TransactionStmtKind_TRANS_STMT_RELEASE:
+		statement.PGSessionControl = &spec.PGSessionControl{PreservesProspectiveState: true}
+		return statement
+	case pg_query.TransactionStmtKind_TRANS_STMT_ROLLBACK,
+		pg_query.TransactionStmtKind_TRANS_STMT_ROLLBACK_TO:
+		// ROLLBACK / ROLLBACK TO SAVEPOINT can undo prior DDL in the batch, so
+		// prospective state must fail closed while keeping the statement exempt.
+		statement.PGSessionControl = &spec.PGSessionControl{PreservesProspectiveState: false}
+		return statement
+	default:
+		return unsupportedStatement(statement, "transaction_prepared", "postgresql prepared transaction statement is not covered by audited semantics")
+	}
+}
+
+func extractVariableSetStmt(statement spec.Statement, stmt *pg_query.VariableSetStmt) spec.Statement {
+	if stmt == nil {
+		return unsupportedStatement(statement, "set", "postgresql statement type is not covered by audited semantics")
+	}
+	name := strings.ToLower(strings.TrimSpace(stmt.GetName()))
+	switch name {
+	case "role":
+		return unsupportedStatement(statement, "set_role", "postgresql role change statement is not covered by audited semantics")
+	case "session_authorization":
+		return unsupportedStatement(statement, "set_session_authorization", "postgresql session authorization statement is not covered by audited semantics")
+	case "session_replication_role":
+		return unsupportedStatement(statement, "set_session_replication_role", "postgresql replication role change statement is not covered by audited semantics")
+	}
+	switch stmt.GetKind() {
+	case pg_query.VariableSetKind_VAR_RESET_ALL:
+		statement.PGSessionControl = &spec.PGSessionControl{
+			PreservesProspectiveState: false,
+			ContaminatesSearchPath:    true,
+		}
+		return statement
+	case pg_query.VariableSetKind_VAR_SET_VALUE,
+		pg_query.VariableSetKind_VAR_SET_DEFAULT,
+		pg_query.VariableSetKind_VAR_SET_CURRENT,
+		pg_query.VariableSetKind_VAR_SET_MULTI,
+		pg_query.VariableSetKind_VAR_RESET:
+		if name == "search_path" {
+			statement.PGSessionControl = &spec.PGSessionControl{
+				PreservesProspectiveState: false,
+				ContaminatesSearchPath:    true,
+			}
+			return statement
+		}
+		statement.PGSessionControl = &spec.PGSessionControl{PreservesProspectiveState: true}
+		return statement
+	default:
+		return unsupportedStatement(statement, "set", "postgresql statement type is not covered by audited semantics")
 	}
 }

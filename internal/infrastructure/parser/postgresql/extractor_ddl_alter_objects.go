@@ -297,7 +297,7 @@ func extractRenameStmt(statement spec.Statement, stmt *pg_query.RenameStmt) spec
 		}
 		return statement
 	default:
-		return unsupportedStatement(statement, "rename", "postgresql rename target is not in the approved v1 subset")
+		return unsupportedStatement(statement, "rename", "postgresql rename target is not covered by audited semantics")
 	}
 }
 

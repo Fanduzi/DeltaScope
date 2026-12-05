@@ -100,11 +100,14 @@ var standardDisabledRuleIDs = []string{
 	"ddl.column.comment.require",
 	"ddl.table.audit_columns.require",
 
-	// Explicit MySQL table defaults.
+	// Explicit MySQL table and column charset/collation defaults.
 	"ddl.table.engine.allowlist",
 	"ddl.table.charset.allowlist",
 	"ddl.table.row_format.allowlist",
 	"ddl.table.auto_increment.init_value.require",
+	"ddl.column.charset.allowlist",
+	"ddl.column.collation.allowlist",
+	"ddl.column.charset_collation.match.require",
 
 	// Opinionated primary-key, column type, and default style checks.
 	"ddl.table.primary_key.bigint.require",

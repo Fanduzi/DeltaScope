@@ -5,10 +5,6 @@ expect:
   parse_ok: true
   statement_kind: ddl
   operation: create_table
-  unsupported:
-    count: 1
-    include:
-      - create_table.column.unique
   findings:
     include:
       - ddl.table.primary_key.require

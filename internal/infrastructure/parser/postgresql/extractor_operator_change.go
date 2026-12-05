@@ -43,13 +43,13 @@ func extractOperatorEstimators(statement spec.Statement, stmt *pg_query.AlterOpe
 		option := node.GetDefElem()
 		kind := option.GetDefname()
 		if kind != "restrict" && kind != "join" {
-			return unsupportedStatement(statement, "unknown", "postgresql statement type is not in the approved v1 subset")
+			return unsupportedStatement(statement, "unknown", "postgresql statement type is not covered by audited semantics")
 		}
 		var function spec.Table
 		if arg := option.GetArg(); arg != nil {
 			names := arg.GetTypeName().GetNames()
 			if len(names) == 0 {
-				return unsupportedStatement(statement, "unknown", "postgresql statement type is not in the approved v1 subset")
+				return unsupportedStatement(statement, "unknown", "postgresql statement type is not covered by audited semantics")
 			}
 			function.Name = lastStringFromNodes(names)
 			if len(names) == 2 {

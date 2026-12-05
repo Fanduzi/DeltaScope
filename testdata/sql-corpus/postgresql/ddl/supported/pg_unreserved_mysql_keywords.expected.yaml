@@ -1,0 +1,15 @@
+name: pg_unreserved_mysql_keywords
+dialect: postgresql
+category: ddl
+expect:
+  parse_ok: true
+  statement_kind: ddl
+  operation: create_table
+  unsupported:
+    count: 0
+  findings:
+    include: []
+    exclude:
+      - ddl.table.name.keyword.forbid
+      - ddl.column.name.keyword.forbid
+      - ddl.index.name.keyword.forbid

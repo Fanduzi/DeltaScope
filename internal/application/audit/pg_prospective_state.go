@@ -551,7 +551,19 @@ func cloneOrNewPGMetadata(statement *spec.Statement, request *MetadataRequest, e
 }
 
 func (s *pgProspectiveState) advance(statement spec.Statement) {
-	if statement.Unsupported != nil || statement.Kind == spec.KindUnknown || statement.ResourceLimit != nil {
+	if statement.Unsupported != nil || statement.ResourceLimit != nil {
+		s.contaminateSearchPath()
+		return
+	}
+	if statement.PGSessionControl != nil {
+		if statement.PGSessionControl.ContaminatesSearchPath {
+			s.contaminateSearchPath()
+		} else if !statement.PGSessionControl.PreservesProspectiveState {
+			s.contaminateAll()
+		}
+		return
+	}
+	if statement.Kind == spec.KindUnknown {
 		s.contaminateSearchPath()
 		return
 	}

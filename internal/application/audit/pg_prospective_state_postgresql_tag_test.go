@@ -1480,4 +1480,38 @@ TRUNCATE TABLE app.grandchild;
 			t.Fatalf("refused SET SCHEMA pg_temp_9 must preserve app.src so duplicate CREATE still blocks, got %+v", res.Statements[1].Findings)
 		}
 	})
+
+	t.Run("v1.0.0 transaction and session SET control preserve or contaminate prospectively", func(t *testing.T) {
+		t.Parallel()
+		// 1. BEGIN + SET lock_timeout + COMMIT preserve prospective table/column state without unsupported findings.
+		res1, err := AuditSQL(context.Background(), Request{
+			SQL:        "BEGIN; SET lock_timeout = '2s'; CREATE TABLE app.t (id INT); SET statement_timeout = '5s'; ALTER TABLE app.t ADD COLUMN c TEXT; INSERT INTO app.t VALUES (1, 'ok'); COMMIT;",
+			Dialect:    spec.DialectPostgreSQL,
+			Schema:     "app",
+			ConfigPath: policy,
+		})
+		if err != nil {
+			t.Fatalf("transaction-wrapped PG migration failed: %v", err)
+		}
+		if res1.Coverage.Status != report.CoverageComplete || len(res1.Unsupported) != 0 {
+			t.Fatalf("expected complete coverage with zero unsupported, got coverage=%s unsupported=%+v", res1.Coverage.Status, res1.Unsupported)
+		}
+		if pgHasFinding(res1, 4, "ddl.alter.add_column.exists.forbid") || pgHasFinding(res1, 5, "dml.table.exists.require") {
+			t.Fatalf("unexpected finding across BEGIN/SET/COMMIT: %+v", res1.Statements)
+		}
+
+		// 2. ROLLBACK fails closed: a post-ROLLBACK CREATE TABLE must not be falsely rejected as duplicate.
+		res2, err := AuditSQL(context.Background(), Request{
+			SQL:        "BEGIN; CREATE TABLE app.t (id INT); ROLLBACK; CREATE TABLE app.t (id INT);",
+			Dialect:    spec.DialectPostgreSQL,
+			Schema:     "app",
+			ConfigPath: policy,
+		})
+		if err != nil {
+			t.Fatalf("rollback PG audit failed: %v", err)
+		}
+		if pgHasFinding(res2, 3, "ddl.table.exists.create.forbid") {
+			t.Fatalf("ROLLBACK must invalidate prospective presence so re-create does not falsely block, got %+v", res2.Statements[3].Findings)
+		}
+	})
 }

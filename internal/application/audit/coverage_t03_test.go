@@ -431,7 +431,9 @@ func TestAuditSQLT03RecognizedUnauditedAspectsIncomplete(t *testing.T) {
 		{name: "mysql create table generated column unknown function", sql: "CREATE TABLE t (a INT, b INT GENERATED ALWAYS AS (T07_UNKNOWN_FN(a)) STORED);", dialect: spec.DialectMySQL, wantFeature: "create_table.column.expression_dependencies", wantReason: spec.UnsupportedUnauditedReason, wantKind: "ddl"},
 		{name: "mysql create table inline reference", sql: "CREATE TABLE t (id INT, pid INT REFERENCES parent(id));", dialect: spec.DialectMySQL, wantFeature: "create_table.column.reference", wantReason: spec.UnsupportedUnauditedReason, wantKind: "ddl"},
 		// Column-level CHECK graduated to audited constraint facts in T12.
-		{name: "mysql create table inline unique", sql: "CREATE TABLE t (id INT UNIQUE);", dialect: spec.DialectMySQL, wantFeature: "create_table.column.unique", wantReason: spec.UnsupportedUnauditedReason, wantKind: "ddl"},
+		// Column-level inline UNIQUE (non-GLOBAL) graduated to unnamed unique
+		// index facts in v1.0.0 readiness (TiDB UNIQUE GLOBAL remains a vendor
+		// boundary / unaudited feature above).
 		// Statement-level boundaries: executable forms outside the audited
 		// surface stay retained with bounded evidence.
 		{name: "mysql do statement", sql: "DO 1;", dialect: spec.DialectMySQL, wantFeature: "do", wantReason: spec.UnsupportedUnauditedReason, wantKind: "unknown"},
@@ -550,7 +552,8 @@ func TestAuditSQLT03UnsupportedFeatureReasonPairs(t *testing.T) {
 		want      [][2]string
 	}{
 		{name: "mysql mixed column uniqueness", sql: "CREATE TABLE t (id INT UNIQUE GLOBAL, c INT UNIQUE);", dialect: spec.DialectMySQL, want: [][2]string{
-			{"create_table.column.unique", spec.UnsupportedUnauditedReason},
+			// Plain column-level UNIQUE graduated to audited unique index facts;
+			// only TiDB's UNIQUE GLOBAL remains a vendor boundary on MySQL.
 			{"create_table.column.unique_global", spec.UnsupportedVendorBoundaryReason},
 		}},
 		{name: "mysql alter add list index global and check", sql: "ALTER TABLE t ADD (c INT, UNIQUE KEY uk (c) GLOBAL, CHECK (c > 0));", dialect: spec.DialectMySQL, want: [][2]string{
@@ -737,5 +740,56 @@ func TestAuditSQLT03UnsupportedAndParserErrorCoexist(t *testing.T) {
 	}
 	if result.Coverage.Status != report.CoverageIncomplete {
 		t.Fatalf("expected incomplete aggregate coverage, got %q", result.Coverage.Status)
+	}
+}
+
+func TestAuditSQLMySQLInlineUniqueGraduated(t *testing.T) {
+	t.Parallel()
+	configPath := writeAllRulesDisabledPolicy(t)
+
+	for _, dialect := range []spec.Dialect{spec.DialectMySQL, spec.DialectTiDB} {
+		result, err := AuditSQL(context.Background(), Request{
+			SQL:        "CREATE TABLE roles (id BIGINT UNSIGNED PRIMARY KEY, name VARCHAR(255) NOT NULL UNIQUE) ENGINE=InnoDB;",
+			Dialect:    dialect,
+			ConfigPath: configPath,
+		})
+		if err != nil {
+			t.Fatalf("%s inline unique audit failed: %v", dialect, err)
+		}
+		if result.Coverage.Status != report.CoverageComplete || len(result.Unsupported) != 0 {
+			t.Fatalf("%s inline unique expected complete coverage and zero unsupported, got coverage=%s unsupported=%+v", dialect, result.Coverage.Status, result.Unsupported)
+		}
+	}
+
+	// Duplicate index check sees the inline UNIQUE index alongside an explicit duplicate UNIQUE KEY.
+	dupResult, err := AuditSQL(context.Background(), Request{
+		SQL:     "CREATE TABLE roles (id BIGINT UNSIGNED PRIMARY KEY, name VARCHAR(255) NOT NULL UNIQUE, UNIQUE KEY uq_roles_name (name)) ENGINE=InnoDB;",
+		Dialect: spec.DialectMySQL,
+		Preset:  "safety",
+	})
+	if err != nil {
+		t.Fatalf("duplicate inline unique audit failed: %v", err)
+	}
+	var sawDup bool
+	for _, f := range dupResult.Statements[0].Findings {
+		if f.RuleID == "ddl.index.duplicate.forbid" {
+			sawDup = true
+		}
+	}
+	if !sawDup {
+		t.Fatalf("expected ddl.index.duplicate.forbid on inline UNIQUE + duplicate UNIQUE KEY, got %+v", dupResult.Statements[0].Findings)
+	}
+
+	// ALTER TABLE ADD COLUMN ... UNIQUE is NOT graduated yet and must stay fail-closed unsupported.
+	alterRes, alterErr := AuditSQL(context.Background(), Request{
+		SQL:        "ALTER TABLE roles ADD COLUMN email VARCHAR(255) UNIQUE;",
+		Dialect:    spec.DialectMySQL,
+		ConfigPath: configPath,
+	})
+	if !errors.Is(alterErr, ErrUnsupportedStatement) {
+		t.Fatalf("ALTER TABLE ADD COLUMN UNIQUE must remain ErrUnsupportedStatement, got err=%v result=%+v", alterErr, alterRes)
+	}
+	if len(alterRes.Unsupported) != 1 || alterRes.Unsupported[0].Feature != "alter_table.add_columns.column.unique" {
+		t.Fatalf("expected alter_table.add_columns.column.unique unsupported detail, got %+v", alterRes.Unsupported)
 	}
 }

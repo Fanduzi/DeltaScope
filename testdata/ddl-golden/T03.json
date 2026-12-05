@@ -846,29 +846,21 @@
     "none"
    ],
    "expect": {
-    "exit": 1,
-    "verdict": "review",
+    "exit": 0,
+    "verdict": "pass",
     "statements": 1,
     "findings": 0,
-    "diagnostics": 1,
-    "unsupported": 1,
-    "coverage": "incomplete",
+    "diagnostics": 0,
+    "unsupported": 0,
+    "coverage": "complete",
     "statement_coverage": [
-     "incomplete"
-    ],
-    "unsupported_features": [
-     "create_table.column.unique"
+     "complete"
     ],
     "statement_sql": [
      "CREATE TABLE t (id INT UNIQUE);"
-    ],
-    "unsupported_entries": [
-     {
-      "feature": "create_table.column.unique",
-      "reason": "parsed by the shared parser but not covered by audited semantics"
-     }
     ]
-   }
+   },
+   "graduated": "governed by v1.0.0 inline unique graduation (see ADR 2026-12-05-v1-engine-dogfooding-fixes); previously expected unaudited aspects"
   },
   {
    "id": "mysql-create-procedure-compound-body",
@@ -1429,8 +1421,8 @@
     "verdict": "review",
     "statements": 1,
     "findings": 0,
-    "diagnostics": 2,
-    "unsupported": 2,
+    "diagnostics": 1,
+    "unsupported": 1,
     "coverage": "incomplete",
     "statement_coverage": [
      "incomplete"
@@ -1439,14 +1431,9 @@
      "CREATE TABLE t (id INT UNIQUE GLOBAL, c INT UNIQUE);"
     ],
     "unsupported_features": [
-     "create_table.column.unique",
      "create_table.column.unique_global"
     ],
     "unsupported_entries": [
-     {
-      "feature": "create_table.column.unique",
-      "reason": "parsed by the shared parser but not covered by audited semantics"
-     },
      {
       "feature": "create_table.column.unique_global",
       "reason": "parsed by the shared parser but outside the supported statement surface for this dialect"
