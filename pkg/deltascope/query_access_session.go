@@ -1,6 +1,5 @@
 //go:build postgresql
 
-// Package deltascope exposes the public library surface for consumers.
 package deltascope
 
 import (
@@ -9,85 +8,16 @@ import (
 	"errors"
 	"fmt"
 
-	online "github.com/Fanduzi/DeltaScope/internal/application/online"
 	appqa "github.com/Fanduzi/DeltaScope/internal/application/queryaccess"
 	pgmeta "github.com/Fanduzi/DeltaScope/internal/infrastructure/metadata/postgresql"
 )
 
-var (
-	errNilConnection            = errors.New("postgresql session: connection must not be nil")
-	errConnectionNotAlive       = errors.New("postgresql session: connection is not alive")
-	errTrustedDialectRequired   = errors.New("trusted analysis requires PostgreSQL dialect")
-	errSchemaResolverNotAllowed = errors.New("trusted analysis does not accept an external schema resolver")
-	errIdentityNotPostgreSQL    = errors.New("server identity is not PostgreSQL 17")
-)
-
-// NewPostgreSQLQueryAccessSessionFromConn creates an opaque session from a
-// caller-owned *sql.Conn. The connection must be non-nil and alive.
-// Server identity is validated at construction time.
-//
-// Deprecated: Use NewOnlineQueryAccessSessionFromConn.
-func NewPostgreSQLQueryAccessSessionFromConn(ctx context.Context, conn *sql.Conn) (*PostgreSQLQueryAccessSession, error) {
-	if conn == nil {
-		return nil, errNilConnection
-	}
-	if ctx == nil {
-		return nil, errNilConnection
-	}
-	if err := conn.PingContext(ctx); err != nil {
-		return nil, errConnectionNotAlive
-	}
-
-	identity, err := online.IdentifyFromConn(ctx, conn, "postgresql")
-	if err != nil {
-		return nil, errIdentityNotPostgreSQL
-	}
-
-	target := online.DeriveCapabilityTarget(identity)
-	if target != online.TargetPG17 {
-		return nil, errIdentityNotPostgreSQL
-	}
-
-	return &PostgreSQLQueryAccessSession{conn: conn, target: target}, nil
-}
-
-// AnalyzePostgreSQLQueryAccessWithSession performs trusted PostgreSQL query
-// access analysis using a caller-owned connection session.
-// Rejects a non-empty caller AnalysisProfile; PostgreSQL always uses PG17 manifest.
-//
-// Deprecated: Use AnalyzeOnlineQueryAccessWithSession.
-func AnalyzePostgreSQLQueryAccessWithSession(
-	ctx context.Context,
-	session *PostgreSQLQueryAccessSession,
-	req QueryAccessRequest,
-) (*QueryAccessResult, error) {
-	if ctx == nil {
-		return nil, errNilConnection
-	}
-	if session == nil {
-		return nil, errNilConnection
-	}
-	if req.Dialect != DialectPostgreSQL {
-		return nil, errTrustedDialectRequired
-	}
-	if req.AnalysisProfile != QueryAccessAnalysisProfileEmpty {
-		return nil, ErrPostgreSQLQueryAccessProfileNotAllowed
-	}
-	if req.SchemaResolver != nil {
-		return nil, errSchemaResolverNotAllowed
-	}
-
-	return analyzePostgreSQLOnline(ctx, session.conn, req)
-}
-
-// analyzePostgreSQLOnline is the shared private execution core for trusted
-// PostgreSQL 17 proof. It binds the same-connection pinned session, effect
-// identity adapter, and schema resolver, runs the exact PG17 manifest and
-// trust policy with the COUNT(1) envelope, and never executes user SQL. Both
-// the existing PostgreSQL session API and the unified online session entry
-// route through this core; public validation policy stays in each public
-// function. The connection remains caller-owned: it is never closed, pooled,
-// or retried here.
+// analyzePostgreSQLOnline is the private execution core for trusted
+// PostgreSQL 17 proof invoked by AnalyzeOnlineQueryAccessWithSession. It binds
+// the same-connection pinned session, effect identity adapter, and schema
+// resolver, runs the exact PG17 manifest and trust policy, and never executes
+// user SQL. The connection remains caller-owned: it is never closed, pooled, or
+// retried here.
 func analyzePostgreSQLOnline(
 	ctx context.Context,
 	conn *sql.Conn,
@@ -120,23 +50,13 @@ func analyzePostgreSQLOnline(
 	return &result, nil
 }
 
-// newTrustedServiceFromSession creates a trusted application Service from
-// the session's connection. All resolvers use the same *sql.Conn, ensuring
-// same-backend catalog access.
-func newTrustedServiceFromSession(session *PostgreSQLQueryAccessSession) (*appqa.Service, error) {
-	if session == nil || session.conn == nil {
-		return nil, errNilConnection
-	}
-	return newTrustedServiceFromConn(session.conn)
-}
-
 // newTrustedServiceFromConn creates a trusted application Service from a
 // caller-owned *sql.Conn. All resolvers use the same connection, ensuring
 // same-backend catalog access for identity, relation, column, and function
 // proof.
 func newTrustedServiceFromConn(conn *sql.Conn) (*appqa.Service, error) {
 	if conn == nil {
-		return nil, errNilConnection
+		return nil, ErrOnlineQueryAccessSessionUnavailable
 	}
 
 	pinned, err := pgmeta.NewPinnedSessionFromConn(conn)

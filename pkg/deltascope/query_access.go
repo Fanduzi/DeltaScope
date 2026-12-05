@@ -1,8 +1,3 @@
-// Package deltascope exposes the public library surface for consumers.
-//
-// Defense in Depth: Query access analysis is one layer in a defense-in-depth authorization strategy.
-// It supplements, but does not replace, database authorization, grant evaluation, row-level security,
-// and audit logging. Always pair this analysis with proper authentication and authorization checks.
 package deltascope
 
 import (
@@ -199,9 +194,6 @@ func AnalyzeQueryAccess(ctx context.Context, req QueryAccessRequest) (*QueryAcce
 	result := fromDomainQAResult(appResult.DomainResult)
 	return &result, nil
 }
-
-// ErrQueryAccessUnsupportedDialect is returned when the dialect is not supported for query access analysis.
-var ErrQueryAccessUnsupportedDialect = errors.New("unsupported dialect for query access analysis")
 
 // ErrInvalidQueryAccessMode is returned when the mode is not a recognized value.
 var ErrInvalidQueryAccessMode = errors.New("invalid query access mode: must be strict or projection_only")

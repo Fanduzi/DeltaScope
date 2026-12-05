@@ -157,7 +157,7 @@ func renderRulesListJSON(result rulecatalog.Result, q rulecatalog.Query) string 
 	}
 
 	out := rulesListJSONOutput{
-		Version: Version,
+		Version: resolvedVersion(),
 		Summary: rulesListJSONSummary{
 			Total:    result.Total,
 			Returned: len(rules),
@@ -355,7 +355,7 @@ func renderRulesExplainJSON(entry rulecatalog.Entry) string {
 	}
 
 	out := rulesExplainJSONOutput{
-		Version: Version,
+		Version: resolvedVersion(),
 		Rule:    rule,
 	}
 

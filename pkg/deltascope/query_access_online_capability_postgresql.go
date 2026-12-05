@@ -1,8 +1,5 @@
 //go:build postgresql
 
-// Package deltascope reports PostgreSQL capability as linked when built with
-// the postgresql tag; the unified online entry routes PG17 through the shared
-// trusted proof core.
 package deltascope
 
 // queryAccessPostgreSQLCapabilityLinked reports that PostgreSQL 17 proof is

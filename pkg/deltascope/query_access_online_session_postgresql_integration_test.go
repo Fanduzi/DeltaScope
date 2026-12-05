@@ -281,9 +281,9 @@ func TestUnifiedSession_SameConnectionPG17(t *testing.T) {
 		callerPIDBefore, callerPIDAfter)
 }
 
-// TestUnifiedSession_MatchesLegacyPG17 proves one real PG17 routing case keeps
-// the unified entry equivalent to the existing PostgreSQL session API.
-func TestUnifiedSession_MatchesLegacyPG17(t *testing.T) {
+// TestUnifiedSession_AdmitsCountOnePG17 proves a real PG17 routing case works
+// through the unified online session entry.
+func TestUnifiedSession_AdmitsCountOnePG17(t *testing.T) {
 	db := openTestDB(t)
 	defer db.Close()
 
@@ -298,37 +298,15 @@ func TestUnifiedSession_MatchesLegacyPG17(t *testing.T) {
 	if err != nil {
 		t.Fatalf("unified new session: %v", err)
 	}
-	legacySession, err := NewPostgreSQLQueryAccessSessionFromConn(ctx, conn)
-	if err != nil {
-		t.Fatalf("legacy new session: %v", err)
-	}
 
-	queries := []string{"SELECT COUNT(1) FROM app.orders"}
-	for _, sqlText := range queries {
-		sqlText := sqlText
-		t.Run(sqlText, func(t *testing.T) {
-			unifiedResult, unifiedErr := AnalyzeOnlineQueryAccessWithSession(ctx, unifiedSession, QueryAccessRequest{
-				SQL:           sqlText,
-				DefaultSchema: "app",
-			})
-			legacyResult, legacyErr := AnalyzePostgreSQLQueryAccessWithSession(ctx, legacySession, QueryAccessRequest{
-				SQL:           sqlText,
-				Dialect:       DialectPostgreSQL,
-				Mode:          QueryAccessModeStrict,
-				DefaultSchema: "app",
-			})
-			if (unifiedErr == nil) != (legacyErr == nil) {
-				t.Fatalf("error mismatch: unified=%v legacy=%v", unifiedErr, legacyErr)
-			}
-			if unifiedErr != nil {
-				if unifiedErr.Error() != legacyErr.Error() {
-					t.Fatalf("error text mismatch: unified=%q legacy=%q", unifiedErr.Error(), legacyErr.Error())
-				}
-				return
-			}
-			if !reflect.DeepEqual(unifiedResult, legacyResult) {
-				t.Fatalf("results differ:\nunified=%+v\nlegacy =%+v", unifiedResult, legacyResult)
-			}
-		})
+	result, err := AnalyzeOnlineQueryAccessWithSession(ctx, unifiedSession, QueryAccessRequest{
+		SQL:           "SELECT COUNT(1) FROM app.orders",
+		DefaultSchema: "app",
+	})
+	if err != nil {
+		t.Fatalf("analyze: %v", err)
+	}
+	if result.ReadClassification != QueryAccessReadOnly || result.Admission != QueryAccessAdmissible {
+		t.Fatalf("unexpected result: %+v", result)
 	}
 }

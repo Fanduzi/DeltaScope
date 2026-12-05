@@ -14,14 +14,22 @@ type OnlineSessionFromConn func(context.Context, *sql.Conn) (*deltascope.OnlineQ
 
 // AttachOnlineQueryAccessSession wraps an opened online session for unified Query Access.
 // A nil session or a session without identity uses fromConn. A session that already
-// observed server identity uses NewOnlineQueryAccessSessionFromIdentifiedConn so
-// transports do not probe VERSION again.
+// observed server identity uses the internal online.NewIdentifiedQueryAccessSession
+// bridge so transports do not probe VERSION again.
 func AttachOnlineQueryAccessSession(ctx context.Context, session *online.Session, fromConn OnlineSessionFromConn) (*deltascope.OnlineQueryAccessSession, error) {
 	if session == nil {
 		return fromConn(ctx, nil)
 	}
 	if session.Identity != nil {
-		return deltascope.NewOnlineQueryAccessSessionFromIdentifiedConn(session.Conn, session.Identity)
+		raw, err := online.NewIdentifiedQueryAccessSession(session.Conn, session.Identity)
+		if err != nil {
+			return nil, err
+		}
+		attached, ok := raw.(*deltascope.OnlineQueryAccessSession)
+		if !ok || attached == nil {
+			return nil, deltascope.ErrOnlineQueryAccessSessionUnavailable
+		}
+		return attached, nil
 	}
 	return fromConn(ctx, session.Conn)
 }

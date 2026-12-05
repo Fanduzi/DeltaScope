@@ -84,7 +84,7 @@ type configStatusJSONOutput struct {
 // emits a severity field.
 func renderConfigStatusJSON(result configstatus.Result) (string, error) {
 	out := configStatusJSONOutput{
-		Version:            Version,
+		Version:            resolvedVersion(),
 		RuleID:             result.RuleID,
 		Status:             result.Status,
 		Default:            result.Default,

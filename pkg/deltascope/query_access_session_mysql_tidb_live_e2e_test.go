@@ -840,28 +840,19 @@ func TestLiveUnifiedSession_MatchesDialectSpecificForAllProfiles(t *testing.T) {
 					if err != nil {
 						t.Fatalf("%s %s unified new session: %v", tc.name, probe.name, err)
 					}
-					legacySession, err := NewMySQLTiDBQueryAccessSessionFromConn(ctx, conn)
-					if err != nil {
-						t.Fatalf("%s %s legacy new session: %v", tc.name, probe.name, err)
-					}
-					if legacySession.target != tc.target {
-						t.Fatalf("%s legacy target=%q, want %q", tc.name, legacySession.target, tc.target)
+					if unifiedSession.target != tc.target {
+						t.Fatalf("%s unified target=%q, want %q", tc.name, unifiedSession.target, tc.target)
 					}
 
 					unifiedResult, unifiedErr := AnalyzeOnlineQueryAccessWithSession(ctx, unifiedSession, QueryAccessRequest{
 						SQL:           probe.sql,
 						DefaultSchema: "app",
 					})
-					legacyResult, legacyErr := AnalyzeMySQLTiDBQueryAccessWithSession(ctx, legacySession, QueryAccessRequest{
-						SQL:           probe.sql,
-						Dialect:       tc.dialect,
-						DefaultSchema: "app",
-					})
-					if unifiedErr != nil || legacyErr != nil {
-						t.Fatalf("%s %s analyze errors: unified=%v legacy=%v", tc.name, probe.name, unifiedErr, legacyErr)
+					if unifiedErr != nil {
+						t.Fatalf("%s %s analyze error: %v", tc.name, probe.name, unifiedErr)
 					}
-					if !reflect.DeepEqual(unifiedResult, legacyResult) {
-						t.Fatalf("%s %s results differ:\nunified=%+v\nlegacy =%+v", tc.name, probe.name, unifiedResult, legacyResult)
+					if unifiedResult.ReadClassification != QueryAccessReadOnly || unifiedResult.Admission != QueryAccessAdmissible {
+						t.Fatalf("%s %s unexpected unified result: %+v", tc.name, probe.name, unifiedResult)
 					}
 					// No-leak: marker literals must never surface in unified results.
 					data, err := json.Marshal(unifiedResult)

@@ -10,7 +10,7 @@ import (
 )
 
 func TestNewSessionFromConn_NilConn(t *testing.T) {
-	session, err := NewPostgreSQLQueryAccessSessionFromConn(context.Background(), nil)
+	session, err := NewOnlineQueryAccessSessionFromConn(context.Background(), nil)
 	if err == nil {
 		t.Fatal("expected error for nil connection")
 	}
@@ -28,7 +28,7 @@ func TestNewSessionFromConn_NilConn(t *testing.T) {
 
 func TestSession_NoJSONLeak(t *testing.T) {
 	// Zero-value session (not usable, but tests JSON shape).
-	session := &PostgreSQLQueryAccessSession{}
+	session := &OnlineQueryAccessSession{}
 
 	data, err := json.Marshal(session)
 	if err != nil {
@@ -53,11 +53,11 @@ func TestSession_NoJSONLeak(t *testing.T) {
 }
 
 func TestSession_NoReflectionLeak(t *testing.T) {
-	typ := reflect.TypeOf(PostgreSQLQueryAccessSession{})
+	typ := reflect.TypeOf(OnlineQueryAccessSession{})
 	for i := 0; i < typ.NumField(); i++ {
 		field := typ.Field(i)
 		if field.IsExported() {
-			t.Errorf("PostgreSQLQueryAccessSession must not have exported fields, found: %s", field.Name)
+			t.Errorf("OnlineQueryAccessSession must not have exported fields, found: %s", field.Name)
 		}
 		tag := field.Tag.Get("json")
 		if tag != "" && tag != "-" {

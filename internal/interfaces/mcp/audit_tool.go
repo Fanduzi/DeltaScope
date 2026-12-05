@@ -381,15 +381,31 @@ func (p publicMetadataProvider) LoadPlanEstimate(ctx context.Context, statement 
 	return provider.LoadPlanEstimate(ctx, statement)
 }
 
-func (p publicMetadataProvider) LoadPlacementPolicies(ctx context.Context, dialect spec.Dialect) (map[string]*spec.PlacementPolicyFact, error) {
+func (p publicMetadataProvider) LoadPlacementPolicies(ctx context.Context, dialect publicapi.Dialect) (map[string]*publicapi.PlacementPolicyFact, error) {
 	loader, ok := p.client.(interface {
 		LoadPlacementPolicies(context.Context, spec.Dialect) (map[string]*spec.PlacementPolicyFact, error)
 	})
 	if !ok {
 		return nil, nil
 	}
-	return loader.LoadPlacementPolicies(ctx, dialect)
+	return loader.LoadPlacementPolicies(ctx, toDomainDialect(dialect))
 }
+
+func (p publicMetadataProvider) LoadMySQLResourceGroupFacts(ctx context.Context, dialect publicapi.Dialect) (*publicapi.InstanceFacts, error) {
+	loader, ok := p.client.(interface {
+		LoadMySQLResourceGroupFacts(context.Context, spec.Dialect) (*spec.InstanceFacts, error)
+	})
+	if !ok {
+		return nil, nil
+	}
+	return loader.LoadMySQLResourceGroupFacts(ctx, toDomainDialect(dialect))
+}
+
+var (
+	_ publicapi.PlanEstimateProvider            = publicMetadataProvider{}
+	_ publicapi.PlacementPolicyProvider         = publicMetadataProvider{}
+	_ publicapi.MySQLResourceGroupFactsProvider = publicMetadataProvider{}
+)
 
 func (p publicMetadataProvider) ResolveObject(ctx context.Context, dialect spec.Dialect, request spec.ObjectLookupRequest) (*spec.ObjectSnapshot, error) {
 	type objectResolver interface {

@@ -1,4 +1,3 @@
-// Package deltascope exposes the explicit MySQL/TiDB query access session boundary.
 package deltascope
 
 import (
@@ -12,82 +11,10 @@ import (
 	mysqlmeta "github.com/Fanduzi/DeltaScope/internal/infrastructure/metadata/mysql"
 )
 
-var (
-	ErrMySQLTiDBQueryAccessSessionUnavailable       = errors.New("mysql/tidb query access session is unavailable")
-	ErrMySQLTiDBQueryAccessDialectRequired          = errors.New("mysql/tidb query access session requires MySQL or TiDB dialect")
-	ErrMySQLTiDBQueryAccessSchemaResolverNotAllowed = errors.New("mysql/tidb query access session does not accept an external schema resolver")
-	ErrMySQLTiDBQueryAccessProfileNotAllowed        = errors.New("mysql/tidb query access session rejects caller analysis profile; capability is derived from server identity")
-)
-
-// MySQLTiDBQueryAccessSession is an opaque wrapper around a caller-owned *sql.Conn.
-// The session derives its capability target from server identity at construction time.
-//
-// Deprecated: Use OnlineQueryAccessSession.
-type MySQLTiDBQueryAccessSession struct {
-	conn   *sql.Conn
-	target online.CapabilityTarget
-}
-
-// NewMySQLTiDBQueryAccessSessionFromConn creates a session after a context-controlled
-// liveness check and server identity validation.
-//
-// Deprecated: Use NewOnlineQueryAccessSessionFromConn.
-func NewMySQLTiDBQueryAccessSessionFromConn(ctx context.Context, conn *sql.Conn) (*MySQLTiDBQueryAccessSession, error) {
-	if ctx == nil || conn == nil {
-		return nil, ErrMySQLTiDBQueryAccessSessionUnavailable
-	}
-	if err := conn.PingContext(ctx); err != nil {
-		return nil, ErrMySQLTiDBQueryAccessSessionUnavailable
-	}
-
-	identity, err := online.IdentifyFromConn(ctx, conn, "")
-	if err != nil {
-		return nil, ErrMySQLTiDBQueryAccessSessionUnavailable
-	}
-
-	target := online.DeriveCapabilityTarget(identity)
-	if target == "" {
-		return nil, ErrMySQLTiDBQueryAccessSessionUnavailable
-	}
-
-	return &MySQLTiDBQueryAccessSession{conn: conn, target: target}, nil
-}
-
-// AnalyzeMySQLTiDBQueryAccessWithSession resolves relation metadata on the caller's connection and
-// enables the private application semantic capability for the session-owned resolver.
-// Rejects a non-empty caller AnalysisProfile; the capability is derived from server identity.
-//
-// Deprecated: Use AnalyzeOnlineQueryAccessWithSession.
-func AnalyzeMySQLTiDBQueryAccessWithSession(
-	ctx context.Context,
-	session *MySQLTiDBQueryAccessSession,
-	req QueryAccessRequest,
-) (*QueryAccessResult, error) {
-	if ctx == nil {
-		return nil, ErrMySQLTiDBQueryAccessSessionUnavailable
-	}
-	if req.Dialect != DialectMySQL && req.Dialect != DialectTiDB {
-		return nil, ErrMySQLTiDBQueryAccessDialectRequired
-	}
-	if req.AnalysisProfile != QueryAccessAnalysisProfileEmpty {
-		return nil, ErrMySQLTiDBQueryAccessProfileNotAllowed
-	}
-	if req.SchemaResolver != nil {
-		return nil, ErrMySQLTiDBQueryAccessSchemaResolverNotAllowed
-	}
-	if session == nil || session.conn == nil {
-		return nil, ErrMySQLTiDBQueryAccessSessionUnavailable
-	}
-
-	return analyzeMySQLTiDBOnline(ctx, session.conn, session.target, toDomainQADialect(req.Dialect), req)
-}
-
-// analyzeMySQLTiDBOnline is the shared private execution core for MySQL/TiDB
-// online proof. It derives the analysis profile from the identity-derived
-// capability target, binds the same-connection resolver, and runs the private
-// builtin semantic service. Both the dialect-specific session API and the
-// unified online session entry route through this helper; public validation
-// policy stays in each public function.
+// analyzeMySQLTiDBOnline is the private execution core for MySQL/TiDB online
+// query access proof invoked by AnalyzeOnlineQueryAccessWithSession. It derives
+// the analysis profile from the identity-derived capability target, binds the
+// same-connection resolver, and runs the private builtin semantic service.
 func analyzeMySQLTiDBOnline(
 	ctx context.Context,
 	conn *sql.Conn,
@@ -99,7 +26,7 @@ func analyzeMySQLTiDBOnline(
 
 	resolver, err := mysqlmeta.NewQueryAccessConnResolver(conn)
 	if err != nil {
-		return nil, ErrMySQLTiDBQueryAccessSessionUnavailable
+		return nil, ErrOnlineQueryAccessSessionUnavailable
 	}
 	mode, err := toDomainQAMode(req.Mode)
 	if err != nil {
@@ -108,7 +35,7 @@ func analyzeMySQLTiDBOnline(
 
 	service, err := appqa.NewMySQLTiDBSemanticService(resolver)
 	if err != nil {
-		return nil, ErrMySQLTiDBQueryAccessSessionUnavailable
+		return nil, ErrOnlineQueryAccessSessionUnavailable
 	}
 	appResult, err := service.Analyze(ctx, appqa.QueryAccessRequest{
 		SQL:             req.SQL,

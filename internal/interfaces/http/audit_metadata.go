@@ -326,15 +326,31 @@ func (p publicMetadataProvider) LoadPlanEstimate(ctx context.Context, statement 
 	return provider.LoadPlanEstimate(ctx, statement)
 }
 
-func (p publicMetadataProvider) LoadPlacementPolicies(ctx context.Context, dialect spec.Dialect) (map[string]*spec.PlacementPolicyFact, error) {
+func (p publicMetadataProvider) LoadPlacementPolicies(ctx context.Context, dialect deltascope.Dialect) (map[string]*deltascope.PlacementPolicyFact, error) {
 	loader, ok := p.client.(interface {
 		LoadPlacementPolicies(context.Context, spec.Dialect) (map[string]*spec.PlacementPolicyFact, error)
 	})
 	if !ok {
 		return nil, nil
 	}
-	return loader.LoadPlacementPolicies(ctx, dialect)
+	return loader.LoadPlacementPolicies(ctx, toMetadataDialect(dialect))
 }
+
+func (p publicMetadataProvider) LoadMySQLResourceGroupFacts(ctx context.Context, dialect deltascope.Dialect) (*deltascope.InstanceFacts, error) {
+	loader, ok := p.client.(interface {
+		LoadMySQLResourceGroupFacts(context.Context, spec.Dialect) (*spec.InstanceFacts, error)
+	})
+	if !ok {
+		return nil, nil
+	}
+	return loader.LoadMySQLResourceGroupFacts(ctx, toMetadataDialect(dialect))
+}
+
+var (
+	_ deltascope.PlanEstimateProvider            = publicMetadataProvider{}
+	_ deltascope.PlacementPolicyProvider         = publicMetadataProvider{}
+	_ deltascope.MySQLResourceGroupFactsProvider = publicMetadataProvider{}
+)
 
 func (p publicMetadataProvider) ResolveObject(ctx context.Context, dialect spec.Dialect, request spec.ObjectLookupRequest) (*spec.ObjectSnapshot, error) {
 	type objectResolver interface {

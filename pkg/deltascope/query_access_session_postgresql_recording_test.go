@@ -27,11 +27,11 @@ func TestTrustedSDK_CountIntegerOneForeignTableNoExecNoLeak(t *testing.T) {
 	if err != nil {
 		t.Fatalf("conn: %v", err)
 	}
-	session, err := NewPostgreSQLQueryAccessSessionFromConn(ctx, conn)
+	session, err := NewOnlineQueryAccessSessionFromConn(ctx, conn)
 	if err != nil {
-		t.Fatalf("NewPostgreSQLQueryAccessSessionFromConn: %v", err)
+		t.Fatalf("NewOnlineQueryAccessSessionFromConn: %v", err)
 	}
-	result, err := AnalyzePostgreSQLQueryAccessWithSession(ctx, session, QueryAccessRequest{
+	result, err := AnalyzeOnlineQueryAccessWithSession(ctx, session, QueryAccessRequest{
 		SQL:           "SELECT COUNT(1) /* " + marker + " */ FROM app.remote_orders",
 		Dialect:       DialectPostgreSQL,
 		Mode:          QueryAccessModeStrict,
@@ -84,11 +84,11 @@ func TestTrustedSDK_CountIntegerOneCatalogLookupFailureNoLeak(t *testing.T) {
 	if err != nil {
 		t.Fatalf("conn: %v", err)
 	}
-	session, err := NewPostgreSQLQueryAccessSessionFromConn(ctx, conn)
+	session, err := NewOnlineQueryAccessSessionFromConn(ctx, conn)
 	if err != nil {
-		t.Fatalf("NewPostgreSQLQueryAccessSessionFromConn: %v", err)
+		t.Fatalf("NewOnlineQueryAccessSessionFromConn: %v", err)
 	}
-	result, err := AnalyzePostgreSQLQueryAccessWithSession(ctx, session, QueryAccessRequest{
+	result, err := AnalyzeOnlineQueryAccessWithSession(ctx, session, QueryAccessRequest{
 		SQL:           "SELECT COUNT(1) /* " + marker + " */ FROM app.orders",
 		Dialect:       DialectPostgreSQL,
 		Mode:          QueryAccessModeStrict,

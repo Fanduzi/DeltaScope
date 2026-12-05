@@ -47,6 +47,10 @@ inputs:
 outputs:
 - markdown
 - json
+- github-actions
+- github-summary
+- sarif
+- gitlab-codequality
 - quiet markdown lines
 
 modes:

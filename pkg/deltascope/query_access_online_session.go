@@ -1,4 +1,3 @@
-// Package deltascope exposes the unified online query access session boundary.
 package deltascope
 
 import (
@@ -102,11 +101,10 @@ func NewOnlineQueryAccessSessionFromConn(ctx context.Context, conn *sql.Conn) (*
 	return onlineSessionFromObservedIdentity(conn, identity)
 }
 
-// NewOnlineQueryAccessSessionFromIdentifiedConn wraps a caller-owned *sql.Conn
-// whose Observed Server Identity is already known. It does not ping or query
-// VERSION again. Transports that opened an online.Session should use this.
-func NewOnlineQueryAccessSessionFromIdentifiedConn(conn *sql.Conn, identity *online.ServerIdentity) (*OnlineQueryAccessSession, error) {
-	return onlineSessionFromObservedIdentity(conn, identity)
+func init() {
+	online.RegisterIdentifiedQueryAccessSessionConstructor(func(conn *sql.Conn, identity *online.ServerIdentity) (any, error) {
+		return onlineSessionFromObservedIdentity(conn, identity)
+	})
 }
 
 func onlineSessionFromObservedIdentity(conn *sql.Conn, identity *online.ServerIdentity) (*OnlineQueryAccessSession, error) {

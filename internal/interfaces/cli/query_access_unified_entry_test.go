@@ -75,7 +75,7 @@ func TestAttachOnlineQueryAccessSessionReusesObservedIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read query_access_session.go: %v", err)
 	}
-	if !strings.Contains(string(source), "NewOnlineQueryAccessSessionFromIdentifiedConn") {
-		t.Fatal("attachOnlineQueryAccessSession must reuse Observed Server Identity")
+	if !strings.Contains(string(source), "NewIdentifiedQueryAccessSession") {
+		t.Fatal("attachOnlineQueryAccessSession must reuse Observed Server Identity via internal bridge")
 	}
 }

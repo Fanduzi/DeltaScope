@@ -1,4 +1,3 @@
-// Package deltascope exposes the unified online query access capability seam.
 package deltascope
 
 import online "github.com/Fanduzi/DeltaScope/internal/application/online"

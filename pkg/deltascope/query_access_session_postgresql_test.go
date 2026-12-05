@@ -4,7 +4,11 @@
 package deltascope
 
 import (
+	"database/sql"
+	"errors"
 	"testing"
+
+	online "github.com/Fanduzi/DeltaScope/internal/application/online"
 )
 
 func TestSession_PostgreSQLDefaultFailClosed(t *testing.T) {
@@ -28,10 +32,10 @@ func TestSession_PostgreSQLDefaultFailClosed(t *testing.T) {
 	}
 }
 
-func TestNewTrustedServiceFromSession_NilSession(t *testing.T) {
-	svc, err := newTrustedServiceFromSession(nil)
+func TestNewTrustedServiceFromConn_NilConn(t *testing.T) {
+	svc, err := newTrustedServiceFromConn(nil)
 	if err == nil {
-		t.Fatal("expected error for nil session")
+		t.Fatal("expected error for nil conn")
 	}
 	if svc != nil {
 		t.Fatal("expected nil service on error")
@@ -39,7 +43,7 @@ func TestNewTrustedServiceFromSession_NilSession(t *testing.T) {
 }
 
 func TestTrustedSDK_StubRejectsNilSession(t *testing.T) {
-	_, err := AnalyzePostgreSQLQueryAccessWithSession(t.Context(), nil, QueryAccessRequest{
+	_, err := AnalyzeOnlineQueryAccessWithSession(t.Context(), nil, QueryAccessRequest{
 		SQL:     "SELECT count(*) FROM app.users",
 		Dialect: DialectPostgreSQL,
 		Mode:    QueryAccessModeStrict,
@@ -50,15 +54,13 @@ func TestTrustedSDK_StubRejectsNilSession(t *testing.T) {
 }
 
 func TestTrustedSDK_StubRejectsWrongDialect(t *testing.T) {
-	// Without a real DB, we can't create a valid session, but we can verify
-	// that non-PostgreSQL dialect is rejected before session validation.
-	_, err := AnalyzePostgreSQLQueryAccessWithSession(t.Context(), &PostgreSQLQueryAccessSession{}, QueryAccessRequest{
+	_, err := AnalyzeOnlineQueryAccessWithSession(t.Context(), &OnlineQueryAccessSession{conn: &sql.Conn{}, target: online.TargetPG17}, QueryAccessRequest{
 		SQL:     "SELECT id FROM users",
 		Dialect: DialectMySQL,
 		Mode:    QueryAccessModeStrict,
 	})
-	if err == nil {
-		t.Fatal("expected error for non-PostgreSQL dialect")
+	if !errors.Is(err, ErrOnlineQueryAccessDialectMismatch) {
+		t.Fatalf("expected ErrOnlineQueryAccessDialectMismatch, got %v", err)
 	}
 }
 

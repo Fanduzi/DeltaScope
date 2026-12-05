@@ -67,9 +67,9 @@ func TestNewSessionFromConn_Success(t *testing.T) {
 	}
 	defer conn.Close()
 
-	session, err := NewPostgreSQLQueryAccessSessionFromConn(t.Context(), conn)
+	session, err := NewOnlineQueryAccessSessionFromConn(t.Context(), conn)
 	if err != nil {
-		t.Fatalf("NewPostgreSQLQueryAccessSessionFromConn: %v", err)
+		t.Fatalf("NewOnlineQueryAccessSessionFromConn: %v", err)
 	}
 	if session == nil {
 		t.Fatal("expected non-nil session")
@@ -85,9 +85,9 @@ func TestSession_CallerOwnsClose(t *testing.T) {
 		t.Fatalf("conn: %v", err)
 	}
 
-	session, err := NewPostgreSQLQueryAccessSessionFromConn(t.Context(), conn)
+	session, err := NewOnlineQueryAccessSessionFromConn(t.Context(), conn)
 	if err != nil {
-		t.Fatalf("NewPostgreSQLQueryAccessSessionFromConn: %v", err)
+		t.Fatalf("NewOnlineQueryAccessSessionFromConn: %v", err)
 	}
 	if session == nil {
 		t.Fatal("expected non-nil session")
@@ -118,14 +118,14 @@ func TestNewTrustedServiceFromSession_Success(t *testing.T) {
 	}
 	defer conn.Close()
 
-	session, err := NewPostgreSQLQueryAccessSessionFromConn(t.Context(), conn)
+	session, err := NewOnlineQueryAccessSessionFromConn(t.Context(), conn)
 	if err != nil {
-		t.Fatalf("NewPostgreSQLQueryAccessSessionFromConn: %v", err)
+		t.Fatalf("NewOnlineQueryAccessSessionFromConn: %v", err)
 	}
 
-	svc, err := newTrustedServiceFromSession(session)
+	svc, err := newTrustedServiceFromConn(session.conn)
 	if err != nil {
-		t.Fatalf("newTrustedServiceFromSession: %v", err)
+		t.Fatalf("newTrustedServiceFromConn: %v", err)
 	}
 	if svc == nil {
 		t.Fatal("expected non-nil service")
@@ -143,7 +143,7 @@ func TestNewSessionFromConn_ClosedConn(t *testing.T) {
 	// Close the connection before passing to constructor.
 	conn.Close()
 
-	session, err := NewPostgreSQLQueryAccessSessionFromConn(t.Context(), conn)
+	session, err := NewOnlineQueryAccessSessionFromConn(t.Context(), conn)
 	if err == nil {
 		t.Fatal("expected error for closed connection")
 	}
@@ -172,7 +172,7 @@ func TestNewSessionFromConn_CanceledCtx(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel() // Cancel immediately.
 
-	session, err := NewPostgreSQLQueryAccessSessionFromConn(ctx, conn)
+	session, err := NewOnlineQueryAccessSessionFromConn(ctx, conn)
 	if err == nil {
 		t.Fatal("expected error for canceled context")
 	}
@@ -198,19 +198,19 @@ func TestTrustedSDK_CallerRetainsConnection(t *testing.T) {
 		t.Fatalf("conn: %v", err)
 	}
 
-	session, err := NewPostgreSQLQueryAccessSessionFromConn(ctx, conn)
+	session, err := NewOnlineQueryAccessSessionFromConn(ctx, conn)
 	if err != nil {
-		t.Fatalf("NewPostgreSQLQueryAccessSessionFromConn: %v", err)
+		t.Fatalf("NewOnlineQueryAccessSessionFromConn: %v", err)
 	}
 
-	_, err = AnalyzePostgreSQLQueryAccessWithSession(ctx, session, QueryAccessRequest{
+	_, err = AnalyzeOnlineQueryAccessWithSession(ctx, session, QueryAccessRequest{
 		SQL:           "SELECT count(*) FROM app.users",
 		Dialect:       DialectPostgreSQL,
 		Mode:          QueryAccessModeStrict,
 		DefaultSchema: "app",
 	})
 	if err != nil {
-		t.Fatalf("AnalyzePostgreSQLQueryAccessWithSession: %v", err)
+		t.Fatalf("AnalyzeOnlineQueryAccessWithSession: %v", err)
 	}
 
 	// Caller can still query.
@@ -239,13 +239,13 @@ func TestTrustedSDK_RejectsExternalSchemaResolver(t *testing.T) {
 	}
 	defer conn.Close()
 
-	session, err := NewPostgreSQLQueryAccessSessionFromConn(ctx, conn)
+	session, err := NewOnlineQueryAccessSessionFromConn(ctx, conn)
 	if err != nil {
-		t.Fatalf("NewPostgreSQLQueryAccessSessionFromConn: %v", err)
+		t.Fatalf("NewOnlineQueryAccessSessionFromConn: %v", err)
 	}
 
 	// Provide a non-nil schema resolver — must be rejected.
-	_, err = AnalyzePostgreSQLQueryAccessWithSession(ctx, session, QueryAccessRequest{
+	_, err = AnalyzeOnlineQueryAccessWithSession(ctx, session, QueryAccessRequest{
 		SQL:            "SELECT count(*) FROM app.users",
 		Dialect:        DialectPostgreSQL,
 		Mode:           QueryAccessModeStrict,
@@ -299,12 +299,12 @@ func TestTrustedSDK_NonPostgreSQLDialectRejected(t *testing.T) {
 	}
 	defer conn.Close()
 
-	session, err := NewPostgreSQLQueryAccessSessionFromConn(ctx, conn)
+	session, err := NewOnlineQueryAccessSessionFromConn(ctx, conn)
 	if err != nil {
-		t.Fatalf("NewPostgreSQLQueryAccessSessionFromConn: %v", err)
+		t.Fatalf("NewOnlineQueryAccessSessionFromConn: %v", err)
 	}
 
-	_, err = AnalyzePostgreSQLQueryAccessWithSession(ctx, session, QueryAccessRequest{
+	_, err = AnalyzeOnlineQueryAccessWithSession(ctx, session, QueryAccessRequest{
 		SQL:     "SELECT id FROM users WHERE id = 1",
 		Dialect: DialectMySQL,
 		Mode:    QueryAccessModeStrict,
@@ -328,12 +328,12 @@ func TestTrustedSDK_NilContextRejected(t *testing.T) {
 	}
 	defer conn.Close()
 
-	session, err := NewPostgreSQLQueryAccessSessionFromConn(ctx, conn)
+	session, err := NewOnlineQueryAccessSessionFromConn(ctx, conn)
 	if err != nil {
-		t.Fatalf("NewPostgreSQLQueryAccessSessionFromConn: %v", err)
+		t.Fatalf("NewOnlineQueryAccessSessionFromConn: %v", err)
 	}
 
-	_, err = AnalyzePostgreSQLQueryAccessWithSession(nil, session, QueryAccessRequest{
+	_, err = AnalyzeOnlineQueryAccessWithSession(nil, session, QueryAccessRequest{
 		SQL:     "SELECT count(*) FROM app.users",
 		Dialect: DialectPostgreSQL,
 		Mode:    QueryAccessModeStrict,
@@ -344,7 +344,7 @@ func TestTrustedSDK_NilContextRejected(t *testing.T) {
 }
 
 func TestTrustedSDK_NilSessionRejected(t *testing.T) {
-	_, err := AnalyzePostgreSQLQueryAccessWithSession(t.Context(), nil, QueryAccessRequest{
+	_, err := AnalyzeOnlineQueryAccessWithSession(t.Context(), nil, QueryAccessRequest{
 		SQL:     "SELECT count(*) FROM app.users",
 		Dialect: DialectPostgreSQL,
 		Mode:    QueryAccessModeStrict,
@@ -402,9 +402,9 @@ func TestSameConnection_ActualLookups(t *testing.T) {
 	}
 
 	// Create session.
-	session, err := NewPostgreSQLQueryAccessSessionFromConn(ctx, conn)
+	session, err := NewOnlineQueryAccessSessionFromConn(ctx, conn)
 	if err != nil {
-		t.Fatalf("NewPostgreSQLQueryAccessSessionFromConn: %v", err)
+		t.Fatalf("NewOnlineQueryAccessSessionFromConn: %v", err)
 	}
 
 	// Verify session.conn is the same pointer we passed in.
@@ -413,9 +413,9 @@ func TestSameConnection_ActualLookups(t *testing.T) {
 	}
 
 	// Create trusted service from session.
-	svc, err := newTrustedServiceFromSession(session)
+	svc, err := newTrustedServiceFromConn(session.conn)
 	if err != nil {
-		t.Fatalf("newTrustedServiceFromSession: %v", err)
+		t.Fatalf("newTrustedServiceFromConn: %v", err)
 	}
 
 	// Execute actual analysis through the trusted service.

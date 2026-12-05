@@ -84,7 +84,10 @@ Stable public package surface for library consumers.
 - `Request` (includes optional `Preset` for built-in presets `safety`, `standard`, or `strict`)
 - `ErrInvalidPreset`, `ErrPresetConflict`
 - `MetadataProvider`
+- `PlanEstimateProvider` (`Statement`, `ImpactEstimate`)
+- `PlacementPolicyProvider` (`PlacementPolicyFact`)
 - `MySQLResourceGroupFactsProvider` (optional T24/#103 premise-bundle loader: read-only variables, effective grants, bound-group occupancy, feature probe)
+- `UnsupportedDetail`, `Diagnostic`
 - `DeploymentEvidence` (sourced, target-bound bundle for host-VCPU/priority-capability/feature premises no SQL channel observes; binds by Source+Product+Version, fills only unproven slots; `Target` is required (R9) — online requests bind only against the provider-observed `@@server_uuid`, a cleanly absent uuid refuses without erroring, and the declared `TargetIdentity` binds only for offline requests with no provider attached)
 - `Request.TargetIdentity` (declared target identity a `Target`-bound evidence bundle matches only when no metadata provider is attached — an attached provider's observed `@@server_uuid` always outranks it)
 - `Metadata`
@@ -173,11 +176,9 @@ Stable public package surface for library consumers.
 - `OnlineQueryAccessSession` (canonical)
   Opaque unified wrapper for a caller-owned `*sql.Conn`. Exposes no identity, product, profile, capability, connection state, exported field, or getter, and marshals as `{}`
 - `NewOnlineQueryAccessSessionFromConn(ctx, conn)`
-  Conn-only constructor: pings, identifies the server, and derives a private routing target. Never opens, pools, closes, or retries the connection. Nil context/connection, failed liveness, and untrustworthy identity map to `ErrOnlineQueryAccessSessionUnavailable`; a reachable PostgreSQL identity outside PG17 maps to `ErrOnlineQueryAccessPostgreSQLVersionUnsupported`; other recognized unsupported capabilities map to `ErrOnlineQueryAccessCapabilityUnsupported`. Official DeltaScope binaries are built with the postgresql tag and route PostgreSQL 17 through the same-connection trusted proof
-- `NewOnlineQueryAccessSessionFromIdentifiedConn(conn, identity)`
-  Reuses an already-observed Server Identity. Does not ping or query `VERSION` again. Transports that opened an `online.Session` should use this. Nil connection or identity maps to `ErrOnlineQueryAccessSessionUnavailable`; a PostgreSQL identity outside PG17 maps to `ErrOnlineQueryAccessPostgreSQLVersionUnsupported`; other recognized unsupported capabilities map to `ErrOnlineQueryAccessCapabilityUnsupported`
+  Conn-only constructor: pings, identifies the server, and derives a private routing target. Never opens, pools, closes, or retries the connection. Nil context/connection, failed liveness, and untrustworthy identity map to `ErrOnlineQueryAccessSessionUnavailable`; a reachable PostgreSQL identity outside PG17 maps to `ErrOnlineQueryAccessPostgreSQLVersionUnsupported`; other recognized unsupported capabilities map to `ErrOnlineQueryAccessCapabilityUnsupported`. Official DeltaScope binaries are built with the postgresql tag and route PostgreSQL 17 through the same-connection trusted proof. Internal transports reuse an already-observed Server Identity via `internal/application/online.NewIdentifiedQueryAccessSession` rather than an exported `internal/`-typed SDK function.
 - `AnalyzeOnlineQueryAccessWithSession(ctx, session, req)` (canonical)
-  Unified online analysis entry with a fixed validation priority (session/context; dialect mismatch; profile; resolver; linked capability; existing request validation). Empty request dialect uses observed identity; a non-empty dialect is a constraint that must match. Routes MySQL 5.7/8.0/8.4, TiDB 8.5, and PostgreSQL 17 (postgresql build tag) through their existing private proof cores; the no-tag source build keeps PostgreSQL fail-closed with the capability sentinel
+  Unified online analysis entry with a fixed validation priority (session/context; dialect mismatch; profile; resolver; linked capability; existing request validation). Empty request dialect uses observed identity; a non-empty dialect is a constraint that must match. Routes MySQL 5.7/8.0/8.4, TiDB 8.5, and PostgreSQL 17 (postgresql build tag) through their existing private proof cores; the no-tag source build keeps PostgreSQL fail-closed with the capability sentinel.
 - `ErrOnlineQueryAccessSessionUnavailable`
   Bounded sentinel: context/session unusable (nil input, failed liveness, failed identity)
 - `ErrOnlineQueryAccessDialectMismatch`
@@ -190,46 +191,10 @@ Stable public package surface for library consumers.
   Bounded sentinel: reachable PostgreSQL identity is outside the trusted PG17 version boundary; its message is `online PostgreSQL Query Access requires PostgreSQL 17` and it unwraps to `ErrOnlineQueryAccessCapabilityUnsupported`
 - `ErrOnlineQueryAccessCapabilityUnsupported`
   Bounded sentinel: recognized but unsupported capability other than the PostgreSQL version-specific boundary, or PostgreSQL 17 in a no-postgresql-tag source build
-- `PostgreSQLQueryAccessSession` (deprecated; use `OnlineQueryAccessSession`)
-  Opaque wrapper for a caller-owned `*sql.Conn` for trusted PostgreSQL query access analysis (postgresql build tag only); the unified `OnlineQueryAccessSession` routes PG17 through the same private proof core
-- `NewPostgreSQLQueryAccessSessionFromConn(ctx, conn)` (deprecated; use `NewOnlineQueryAccessSessionFromConn`)
-  Creates an opaque session from a caller-owned `*sql.Conn` with context for liveness check; the session does not close the connection (postgresql build tag; stub returns `ErrPostgreSQLSessionNotAvailable` in non-postgresql builds)
-- `AnalyzePostgreSQLQueryAccessWithSession(ctx, session, req)` (deprecated; use `AnalyzeOnlineQueryAccessWithSession`)
-  Performs trusted PostgreSQL query access analysis using a caller-owned connection session; may return `read_only + admissible` when all effects are manifest-proven (postgresql build tag; stub returns `ErrPostgreSQLSessionNotAvailable` in non-postgresql builds)
-- `MySQLTiDBQueryAccessSession` (deprecated; use `OnlineQueryAccessSession`)
-  Opaque wrapper for a caller-owned MySQL/TiDB `*sql.Conn`; the connection remains caller-owned
-- `NewMySQLTiDBQueryAccessSessionFromConn(ctx, conn)` (deprecated; use `NewOnlineQueryAccessSessionFromConn`)
-  Creates an opaque MySQL/TiDB session after a liveness check
-- `AnalyzeMySQLTiDBQueryAccessWithSession(ctx, session, req)` (deprecated; use `AnalyzeOnlineQueryAccessWithSession`)
-  Resolves relation metadata through the session connection, rejects external schema resolvers, and remains the dialect-specific SDK boundary for the private MySQL/TiDB semantic capability. The production builtin semantic registry is enabled for `mysql-5.7`, `mysql-8.0`, `mysql-8.4`, and `tidb-8.5`. Each profile supports `COUNT(*)`, direct-column `COUNT`/`SUM`/`AVG`/`MIN`/`MAX`; the 8.x profiles additionally support `ROW_NUMBER`/`RANK`/`DENSE_RANK` with direct partition and order columns. Default `AnalyzeQueryAccess` remains offline and fail-closed; CLI and HTTP online mode route the same capability through `AnalyzeOnlineQueryAccessWithSession`.
-
-## Migrating from the Dialect-Specific Session APIs
-
-The six dialect-specific compatibility identifiers are deprecated. Use the
-unified online entry instead:
-
-| Deprecated | Replacement |
-|---|---|
-| `PostgreSQLQueryAccessSession` | `OnlineQueryAccessSession` |
-| `MySQLTiDBQueryAccessSession` | `OnlineQueryAccessSession` |
-| `NewPostgreSQLQueryAccessSessionFromConn` | `NewOnlineQueryAccessSessionFromConn` |
-| `NewMySQLTiDBQueryAccessSessionFromConn` | `NewOnlineQueryAccessSessionFromConn` |
-| `AnalyzePostgreSQLQueryAccessWithSession` | `AnalyzeOnlineQueryAccessWithSession` |
-| `AnalyzeMySQLTiDBQueryAccessWithSession` | `AnalyzeOnlineQueryAccessWithSession` |
-
-The unified session is constructed from the same caller-owned `*sql.Conn`;
-construction pings and identifies the server, and the caller keeps full
-connection lifecycle control. Leave `QueryAccessRequest.Dialect` empty so the
-observed server identity selects the MySQL, TiDB, or PostgreSQL route; a
-non-empty dialect is only an optional matching constraint. The unified entry
-returns its own bounded `ErrOnlineQueryAccess...` sentinels, so migrate
-`errors.Is` checks from the dialect-specific sentinels (for example
-`ErrMySQLTiDBQueryAccessSessionUnavailable`) to the generic ones rather than
-expecting one-to-one error aliases.
 
 ## Query Access Test Ownership
 
-The unified online-session suite owns exhaustive semantic and detailed-probe evidence, including ordered recording-driver probes. Deprecated API tests retain only source, stub, exact-error, validation-order, caller-ownership, privacy, and one per-target equivalence contract. The committed ownership ledger in `docs/plans/2026-08-15-query-access-test-ownership-consolidation-implementation.md` names every authorized deletion and its focused green evidence.
+The unified online-session suite owns the semantic, recording-driver, and live-backend proof coverage. Pre-1.0 deprecated dialect-specific session identifiers (`PostgreSQLQueryAccessSession`, `MySQLTiDBQueryAccessSession`, their constructors/analyzers, and their legacy error sentinels) were retired prior to `v1.0.0` (see `docs/decisions/2026-12-05-v1-sdk-contract-closure.md`).
 
 ## Notes
 
@@ -239,7 +204,7 @@ The unified online-session suite owns exhaustive semantic and detailed-probe evi
 - PostgreSQL `PRIMARY KEY` and `UNIQUE USING INDEX` checks use the existing optional object resolver for exact PG17 index observations.
 - PostgreSQL bulk tablespace audits use the existing optional object resolver for precise PG17 endpoint and ordered role observations. Callers without those observations receive an evidence gap.
 - `Result` and `StatementResult` expose an optional `Explanation` field for additive shared result context without changing verdict semantics. The built-in audit flow populates these aggregate fields whenever findings are present.
-- `Result` now also exposes `Unsupported` (`[]spec.UnsupportedDetail`) and `Diagnostics` (`[]spec.Diagnostic`) arrays so library consumers can inspect structured partial-support and parser-error/unsupported-statement outcomes. A partial result with an unaudited parser-error diagnostic is floored from `pass` to `review`; existing `review`/`reject` verdicts and wholly unparseable behavior remain unchanged.
+- `Result` now also exposes `Unsupported` (`[]UnsupportedDetail`) and `Diagnostics` (`[]Diagnostic`) arrays so library consumers can inspect structured partial-support and parser-error/unsupported-statement outcomes. A partial result with an unaudited parser-error diagnostic is floored from `pass` to `review`; existing `review`/`reject` verdicts and wholly unparseable behavior remain unchanged.
 - `ErrUnsupportedStatement` is returned when unsupported statements are present, while still returning a populated `Result` for supported statements.
 - Unsupported statements are retained as top-level `StatementResult` entries with `coverage.status=incomplete`, preserving index, raw/normalized SQL, and source locations; `Result.Coverage` reports `incomplete` whenever any statement is incomplete. Coverage is a capability fact and is unaffected by policy rule configuration; an incomplete result floors `pass` to `review` but never downgrades `reject`.
 - `StatementResult.EvidenceGaps` (issue #83 T04-A) carries stable per-statement `EvidenceGap` records (`rule_id`, `reason_code`, bounded sorted `required_facts`) for enabled, applicable metadata-required rules whose declared facts were unavailable. Gaps are not findings: finding level counts stay unchanged, coverage lowers to `unverified`, and the verdict floors to `review` without overriding `reject`. Gap-only results return a nil error; results that also carry unsupported statements keep the existing `ErrUnsupportedStatement` contract.

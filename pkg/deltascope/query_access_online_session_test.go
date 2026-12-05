@@ -26,25 +26,25 @@ import (
 // constructor or analysis entry drifts from the reviewed contract.
 func TestOnlineQueryAccessSession_Signatures(t *testing.T) {
 	var _ func(context.Context, *sql.Conn) (*OnlineQueryAccessSession, error) = NewOnlineQueryAccessSessionFromConn
-	var _ func(*sql.Conn, *online.ServerIdentity) (*OnlineQueryAccessSession, error) = NewOnlineQueryAccessSessionFromIdentifiedConn
 	var _ func(context.Context, *OnlineQueryAccessSession, QueryAccessRequest) (*QueryAccessResult, error) = AnalyzeOnlineQueryAccessWithSession
 }
 
-func TestOnlineQueryAccessSessionFromIdentifiedConnReusesIdentity(t *testing.T) {
+func TestOnlineQueryAccessSessionFromIdentifiedConnBridgeReusesIdentity(t *testing.T) {
 	t.Parallel()
 
-	session, err := NewOnlineQueryAccessSessionFromIdentifiedConn(&sql.Conn{}, &online.ServerIdentity{
+	raw, err := online.NewIdentifiedQueryAccessSession(&sql.Conn{}, &online.ServerIdentity{
 		Product: online.ProductMySQL,
 		Series:  online.SeriesMySQL84,
 	})
 	if err != nil {
 		t.Fatalf("identified mysql session: %v", err)
 	}
-	if session == nil {
-		t.Fatal("expected session")
+	session, ok := raw.(*OnlineQueryAccessSession)
+	if !ok || session == nil {
+		t.Fatalf("expected *OnlineQueryAccessSession, got %T", raw)
 	}
 
-	_, err = NewOnlineQueryAccessSessionFromIdentifiedConn(&sql.Conn{}, &online.ServerIdentity{
+	_, err = online.NewIdentifiedQueryAccessSession(&sql.Conn{}, &online.ServerIdentity{
 		Product: online.ProductPostgreSQL,
 		Series:  online.SeriesMySQL84,
 	})
@@ -52,7 +52,7 @@ func TestOnlineQueryAccessSessionFromIdentifiedConnReusesIdentity(t *testing.T) 
 		t.Fatalf("expected pg version sentinel, got %v", err)
 	}
 
-	_, err = NewOnlineQueryAccessSessionFromIdentifiedConn(nil, &online.ServerIdentity{
+	_, err = online.NewIdentifiedQueryAccessSession(nil, &online.ServerIdentity{
 		Product: online.ProductMySQL,
 		Series:  online.SeriesMySQL84,
 	})
@@ -60,9 +60,16 @@ func TestOnlineQueryAccessSessionFromIdentifiedConnReusesIdentity(t *testing.T) 
 		t.Fatalf("expected unavailable for nil conn, got %v", err)
 	}
 
-	_, err = NewOnlineQueryAccessSessionFromIdentifiedConn(&sql.Conn{}, nil)
+	_, err = online.NewIdentifiedQueryAccessSession(&sql.Conn{}, nil)
 	if !errors.Is(err, ErrOnlineQueryAccessSessionUnavailable) {
 		t.Fatalf("expected unavailable for nil identity, got %v", err)
+	}
+
+	_, err = analyzeMySQLTiDBOnline(t.Context(), nil, online.TargetMySQL84, "mysql", QueryAccessRequest{
+		SQL: "SELECT 1",
+	})
+	if !errors.Is(err, ErrOnlineQueryAccessSessionUnavailable) {
+		t.Fatalf("expected ErrOnlineQueryAccessSessionUnavailable on nil conn, got %v", err)
 	}
 }
 
@@ -539,10 +546,9 @@ func TestOnlineQueryAccessSession_ValidationPriority(t *testing.T) {
 // MySQL/TiDB equivalence with the existing dialect-specific API
 // ---------------------------------------------------------------------------
 
-// TestOnlineQueryAccessSession_MatchesDialectSpecificOnFailure proves
-// cancellation, closed-connection, and catalog-failure cases stay equivalent
-// and bounded across both APIs.
-func TestOnlineQueryAccessSession_MatchesDialectSpecificOnFailure(t *testing.T) {
+// TestOnlineQueryAccessSession_BoundedFailureHandling proves cancellation,
+// closed-connection, and catalog-failure cases stay bounded and leak-free.
+func TestOnlineQueryAccessSession_BoundedFailureHandling(t *testing.T) {
 	t.Run("cancellation", func(t *testing.T) {
 		db := openOnlineStubDB(t, onlineStubConfig{version: "8.4.10"})
 		defer db.Close()
@@ -556,10 +562,6 @@ func TestOnlineQueryAccessSession_MatchesDialectSpecificOnFailure(t *testing.T) 
 		if err != nil {
 			t.Fatalf("unified new session: %v", err)
 		}
-		legacySession, err := NewMySQLTiDBQueryAccessSessionFromConn(t.Context(), conn)
-		if err != nil {
-			t.Fatalf("legacy new session: %v", err)
-		}
 
 		cancelled, cancel := context.WithCancel(context.Background())
 		cancel()
@@ -568,23 +570,13 @@ func TestOnlineQueryAccessSession_MatchesDialectSpecificOnFailure(t *testing.T) 
 			SQL:           "SELECT id FROM app.users",
 			DefaultSchema: "app",
 		})
-		_, legacyErr := AnalyzeMySQLTiDBQueryAccessWithSession(cancelled, legacySession, QueryAccessRequest{
-			SQL:           "SELECT id FROM app.users",
-			Dialect:       DialectMySQL,
-			DefaultSchema: "app",
-		})
-		if unifiedErr == nil || legacyErr == nil {
-			t.Fatalf("both APIs must honor cancellation: unified=%v legacy=%v", unifiedErr, legacyErr)
+		if unifiedErr == nil {
+			t.Fatal("unified API must honor cancellation")
 		}
-		if unifiedErr.Error() != legacyErr.Error() {
-			t.Fatalf("cancellation errors differ: unified=%q legacy=%q", unifiedErr.Error(), legacyErr.Error())
-		}
-		for _, err := range []error{unifiedErr, legacyErr} {
-			text := err.Error()
-			for _, forbidden := range []string{"8.4", "password", "dsn", "host=", "user=", "127.0.0.1"} {
-				if strings.Contains(strings.ToLower(text), strings.ToLower(forbidden)) {
-					t.Errorf("error text must not contain %q, got %q", forbidden, text)
-				}
+		text := unifiedErr.Error()
+		for _, forbidden := range []string{"8.4", "password", "dsn", "host=", "user=", "127.0.0.1"} {
+			if strings.Contains(strings.ToLower(text), strings.ToLower(forbidden)) {
+				t.Errorf("error text must not contain %q, got %q", forbidden, text)
 			}
 		}
 	})
@@ -601,12 +593,8 @@ func TestOnlineQueryAccessSession_MatchesDialectSpecificOnFailure(t *testing.T) 
 		if err != nil {
 			t.Fatalf("unified new session: %v", err)
 		}
-		legacySession, err := NewMySQLTiDBQueryAccessSessionFromConn(t.Context(), conn)
-		if err != nil {
-			t.Fatalf("legacy new session: %v", err)
-		}
 
-		// The caller closes the connection; the sessions must not own it.
+		// The caller closes the connection; the session must not own it.
 		if err := conn.Close(); err != nil {
 			t.Fatalf("caller close: %v", err)
 		}
@@ -615,16 +603,8 @@ func TestOnlineQueryAccessSession_MatchesDialectSpecificOnFailure(t *testing.T) 
 			SQL:           "SELECT id FROM app.users",
 			DefaultSchema: "app",
 		})
-		legacyResult, legacyErr := AnalyzeMySQLTiDBQueryAccessWithSession(t.Context(), legacySession, QueryAccessRequest{
-			SQL:           "SELECT id FROM app.users",
-			Dialect:       DialectMySQL,
-			DefaultSchema: "app",
-		})
-		if unifiedErr != nil || legacyErr != nil {
-			t.Fatalf("closed-connection analysis must complete bounded: unified=%v legacy=%v", unifiedErr, legacyErr)
-		}
-		if !reflect.DeepEqual(unifiedResult, legacyResult) {
-			t.Fatalf("closed-connection results differ:\nunified=%+v\nlegacy =%+v", unifiedResult, legacyResult)
+		if unifiedErr != nil {
+			t.Fatalf("closed-connection analysis must complete bounded: %v", unifiedErr)
 		}
 		if unifiedResult.Admission != QueryAccessIndeterminateAdmission {
 			t.Fatalf("closed-connection must stay indeterminate, got %q", unifiedResult.Admission)
@@ -644,25 +624,13 @@ func TestOnlineQueryAccessSession_MatchesDialectSpecificOnFailure(t *testing.T) 
 		if err != nil {
 			t.Fatalf("unified new session: %v", err)
 		}
-		legacySession, err := NewMySQLTiDBQueryAccessSessionFromConn(t.Context(), conn)
-		if err != nil {
-			t.Fatalf("legacy new session: %v", err)
-		}
 
 		unifiedResult, unifiedErr := AnalyzeOnlineQueryAccessWithSession(t.Context(), unifiedSession, QueryAccessRequest{
 			SQL:           "SELECT id FROM app.users",
 			DefaultSchema: "app",
 		})
-		legacyResult, legacyErr := AnalyzeMySQLTiDBQueryAccessWithSession(t.Context(), legacySession, QueryAccessRequest{
-			SQL:           "SELECT id FROM app.users",
-			Dialect:       DialectMySQL,
-			DefaultSchema: "app",
-		})
-		if unifiedErr != nil || legacyErr != nil {
-			t.Fatalf("catalog-failure analysis must complete bounded: unified=%v legacy=%v", unifiedErr, legacyErr)
-		}
-		if !reflect.DeepEqual(unifiedResult, legacyResult) {
-			t.Fatalf("catalog-failure results differ:\nunified=%+v\nlegacy =%+v", unifiedResult, legacyResult)
+		if unifiedErr != nil {
+			t.Fatalf("catalog-failure analysis must complete bounded: %v", unifiedErr)
 		}
 		if len(unifiedResult.Unresolved) == 0 {
 			t.Fatalf("catalog failure must produce unresolved metadata, got %+v", unifiedResult)

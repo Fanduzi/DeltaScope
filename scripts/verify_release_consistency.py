@@ -1697,21 +1697,21 @@ def validate_all(root, version):
     """Run all release surface consistency gates."""
     root = Path(root)
     facts = RELEASE_FACTS.get(version)
-    if facts is None:
-        return
 
     errors = []
 
     _validate_release_sequence(root, version, errors)
-    _validate_residual_census(root, version, facts, errors)
-    _validate_sql_corpus(root, version, facts, errors)
-    _validate_pg_alter_table_rule_count(root, version, facts, errors)
-    _validate_pg_alter_table_config_entries(root, version, facts, errors)
-    _validate_required_rule_ids(root, version, facts, errors)
     _validate_no_overclaim(root, version, errors)
     _validate_no_leak(root, version, errors)
-    _validate_ddl_coverage_catalog(root, version, facts, errors)
-    _validate_rule_catalog(root, version, facts, errors)
+
+    if facts is not None:
+        _validate_residual_census(root, version, facts, errors)
+        _validate_sql_corpus(root, version, facts, errors)
+        _validate_pg_alter_table_rule_count(root, version, facts, errors)
+        _validate_pg_alter_table_config_entries(root, version, facts, errors)
+        _validate_required_rule_ids(root, version, facts, errors)
+        _validate_ddl_coverage_catalog(root, version, facts, errors)
+        _validate_rule_catalog(root, version, facts, errors)
 
     if errors:
         raise ReleaseConsistencyError("\n".join(errors))

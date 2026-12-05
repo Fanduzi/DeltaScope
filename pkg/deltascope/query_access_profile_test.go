@@ -3,10 +3,13 @@ package deltascope
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
+
+	online "github.com/Fanduzi/DeltaScope/internal/application/online"
 )
 
 func TestQueryAccessAnalysisProfileConstants(t *testing.T) {
@@ -123,31 +126,32 @@ func TestQueryAccessResultJSONOmitsAnalysisProfile(t *testing.T) {
 	}
 }
 
-func TestMySQLTiDBQueryAccessSessionBoundaryValidation(t *testing.T) {
+func TestOnlineQueryAccessSessionBoundaryValidation(t *testing.T) {
+	mysqlSession := &OnlineQueryAccessSession{conn: &sql.Conn{}, target: online.TargetMySQL84}
 	tests := []struct {
 		name      string
 		req       QueryAccessRequest
-		session   *MySQLTiDBQueryAccessSession
+		session   *OnlineQueryAccessSession
 		want      error
 		forbidden []string
 	}{
 		{
 			name:      "nil session with empty profile",
 			req:       QueryAccessRequest{Dialect: DialectMySQL},
-			want:      ErrMySQLTiDBQueryAccessSessionUnavailable,
+			want:      ErrOnlineQueryAccessSessionUnavailable,
 			forbidden: []string{"mysql-8.4", "dsn", "password"},
 		},
 		{
 			name:    "wrong dialect",
 			req:     QueryAccessRequest{Dialect: DialectPostgreSQL},
-			session: &MySQLTiDBQueryAccessSession{},
-			want:    ErrMySQLTiDBQueryAccessDialectRequired,
+			session: mysqlSession,
+			want:    ErrOnlineQueryAccessDialectMismatch,
 		},
 		{
 			name:    "profile not allowed",
 			req:     QueryAccessRequest{Dialect: DialectMySQL, AnalysisProfile: QueryAccessAnalysisProfileMySQL84},
-			session: &MySQLTiDBQueryAccessSession{},
-			want:    ErrMySQLTiDBQueryAccessProfileNotAllowed,
+			session: mysqlSession,
+			want:    ErrOnlineQueryAccessProfileNotAllowed,
 		},
 		{
 			name: "external resolver",
@@ -155,14 +159,14 @@ func TestMySQLTiDBQueryAccessSessionBoundaryValidation(t *testing.T) {
 				Dialect:        DialectMySQL,
 				SchemaResolver: testQueryAccessSchemaResolver{},
 			},
-			session: &MySQLTiDBQueryAccessSession{},
-			want:    ErrMySQLTiDBQueryAccessSchemaResolverNotAllowed,
+			session: mysqlSession,
+			want:    ErrOnlineQueryAccessSchemaResolverNotAllowed,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := AnalyzeMySQLTiDBQueryAccessWithSession(context.Background(), tt.session, tt.req)
+			_, err := AnalyzeOnlineQueryAccessWithSession(context.Background(), tt.session, tt.req)
 			if !errors.Is(err, tt.want) {
 				t.Fatalf("error = %v, want %v", err, tt.want)
 			}
@@ -175,8 +179,8 @@ func TestMySQLTiDBQueryAccessSessionBoundaryValidation(t *testing.T) {
 	}
 }
 
-func TestMySQLTiDBQueryAccessSessionHasNoPublicState(t *testing.T) {
-	data, err := json.Marshal(&MySQLTiDBQueryAccessSession{})
+func TestOnlineQueryAccessSessionHasNoPublicState(t *testing.T) {
+	data, err := json.Marshal(&OnlineQueryAccessSession{})
 	if err != nil {
 		t.Fatalf("marshal: %v", err)
 	}

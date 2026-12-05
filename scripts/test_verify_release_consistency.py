@@ -505,6 +505,14 @@ class TestReleaseConsistency(unittest.TestCase):
             )
             self.assertTrue(len(errors) > 0, "Expected error for wrong count")
 
+    def test_validate_all_runs_universal_gates_without_release_facts(self):
+        """Versions absent from RELEASE_FACTS (e.g. v1.0.0) must still run sequence/overclaim/leak gates."""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _build_fixture(root, {"docs/releases/README.md": "# Releases\n- [v0.160.0](release-notes-v0.160.0.md)\n"})
+            with self.assertRaises(vrc.ReleaseConsistencyError):
+                vrc.validate_all(root, "v1.0.0")
+
 
 if __name__ == "__main__":
     unittest.main()

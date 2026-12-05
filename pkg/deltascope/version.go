@@ -1,4 +1,3 @@
-// Package deltascope exposes the stable public audit API.
 package deltascope
 
 import "runtime/debug"

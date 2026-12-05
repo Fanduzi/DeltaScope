@@ -79,18 +79,6 @@ func TestOnlineQueryAccessSession_NoTagPG17AnalysisFailsClosed(t *testing.T) {
 	}
 }
 
-// TestOnlineQueryAccessSession_NoTagLegacyStubsUnchanged proves the existing
-// PostgreSQL session stubs keep returning their historical error in the no-tag
-// build; the unified capability sentinel does not replace it.
-func TestOnlineQueryAccessSession_NoTagLegacyStubsUnchanged(t *testing.T) {
-	if _, err := NewPostgreSQLQueryAccessSessionFromConn(t.Context(), nil); !errors.Is(err, ErrPostgreSQLSessionNotAvailable) {
-		t.Fatalf("want ErrPostgreSQLSessionNotAvailable, got %v", err)
-	}
-	if _, err := AnalyzePostgreSQLQueryAccessWithSession(t.Context(), nil, QueryAccessRequest{}); !errors.Is(err, ErrPostgreSQLSessionNotAvailable) {
-		t.Fatalf("want ErrPostgreSQLSessionNotAvailable, got %v", err)
-	}
-}
-
 // TestOnlineQueryAccessSession_NoTagCompileContract pins the unified public
 // signatures in the no-tag build so source shape cannot drift.
 func TestOnlineQueryAccessSession_NoTagCompileContract(t *testing.T) {

@@ -1,4 +1,3 @@
-// Package deltascope exposes the public library surface for consumers.
 package deltascope
 
 import (
@@ -126,13 +125,13 @@ type ViewDefinition = spec.ViewDefinition
 // ViewColumnBinding describes one statically identified view output column.
 type ViewColumnBinding = spec.ViewColumnBinding
 
-// Table mirrors the domain table shape used inside metadata snapshots.
 // InboundForeignKey is one catalog-visible child constraint other tables
 // declare on a target table — the child identity plus that constraint's
 // ordered referenced columns. It is the parent-side evidence a standalone
 // `DROP INDEX` bind evaluates (issue #88 F04).
 type InboundForeignKey = spec.InboundForeignKey
 
+// Table mirrors the domain table shape used inside metadata snapshots.
 type Table = spec.Table
 
 // Column mirrors the domain column shape used inside metadata snapshots.
@@ -144,6 +143,22 @@ type Index = spec.Index
 // Constraint mirrors the domain constraint shape used inside metadata snapshots.
 type Constraint = spec.Constraint
 
+// Statement mirrors the normalized statement passed to optional PlanEstimateProvider hooks.
+type Statement = spec.Statement
+
+// ImpactEstimate mirrors the planner-backed DML impact estimate returned by PlanEstimateProvider.
+type ImpactEstimate = spec.ImpactEstimate
+
+// PlacementPolicyFact mirrors a catalog placement-policy entry for TiDB audits.
+type PlacementPolicyFact = spec.PlacementPolicyFact
+
+// UnsupportedDetail describes a parser-recognized statement or feature outside
+// the audited semantic surface.
+type UnsupportedDetail = spec.UnsupportedDetail
+
+// Diagnostic records a structured parser-error or unsupported-statement notice.
+type Diagnostic = spec.Diagnostic
+
 // MetadataProvider supplies optional metadata-aware facts for one public audit request.
 type MetadataProvider interface {
 	LoadInstanceFacts(ctx context.Context, dialect Dialect, schema string) (*InstanceFacts, error)
@@ -152,7 +167,7 @@ type MetadataProvider interface {
 
 // PlanEstimateProvider optionally supplies planner-backed DML impact estimates.
 type PlanEstimateProvider interface {
-	LoadPlanEstimate(ctx context.Context, statement spec.Statement) (*spec.ImpactEstimate, error)
+	LoadPlanEstimate(ctx context.Context, statement Statement) (*ImpactEstimate, error)
 }
 
 // Request describes one public audit invocation.
@@ -338,15 +353,15 @@ type StatementResult struct {
 
 // Result is the stable public audit output.
 type Result struct {
-	Verdict              Verdict                  `json:"verdict"`
-	Coverage             Coverage                 `json:"coverage"`
-	Summary              Summary                  `json:"summary"`
-	Statements           []StatementResult        `json:"statements,omitempty"`
-	GlobalFindings       []Finding                `json:"global_findings,omitempty"`
-	Unsupported          []spec.UnsupportedDetail `json:"unsupported,omitempty"`
-	RejectedSuppressions []RejectedSuppression    `json:"rejected_suppressions,omitempty"`
-	Explanation          *Explanation             `json:"explanation,omitempty"`
-	Diagnostics          []spec.Diagnostic        `json:"diagnostics,omitempty"`
+	Verdict              Verdict               `json:"verdict"`
+	Coverage             Coverage              `json:"coverage"`
+	Summary              Summary               `json:"summary"`
+	Statements           []StatementResult     `json:"statements,omitempty"`
+	GlobalFindings       []Finding             `json:"global_findings,omitempty"`
+	Unsupported          []UnsupportedDetail   `json:"unsupported,omitempty"`
+	RejectedSuppressions []RejectedSuppression `json:"rejected_suppressions,omitempty"`
+	Explanation          *Explanation          `json:"explanation,omitempty"`
+	Diagnostics          []Diagnostic          `json:"diagnostics,omitempty"`
 	// Version is the resolved canonical product/version identity when a
 	// verified target or observed version fact exists; nil otherwise.
 	Version *VersionIdentity `json:"version,omitempty"`
@@ -825,7 +840,7 @@ func (p publicMetadataProvider) LoadPlanEstimate(ctx context.Context, statement 
 // PlacementPolicyProvider optionally supplies the TiDB placement-policy
 // catalog a metadata-aware audit binds against (issue #99 T20).
 type PlacementPolicyProvider interface {
-	LoadPlacementPolicies(ctx context.Context, dialect Dialect) (map[string]*spec.PlacementPolicyFact, error)
+	LoadPlacementPolicies(ctx context.Context, dialect Dialect) (map[string]*PlacementPolicyFact, error)
 }
 
 func (p publicMetadataProvider) LoadPlacementPolicies(ctx context.Context, dialect spec.Dialect) (map[string]*spec.PlacementPolicyFact, error) {
@@ -844,7 +859,7 @@ func (p publicMetadataProvider) LoadPlacementPolicies(ctx context.Context, diale
 // grants, bound-group occupancy, and the feature-positive probe — for
 // the audited connection's own identity (T24/#103).
 type MySQLResourceGroupFactsProvider interface {
-	LoadMySQLResourceGroupFacts(ctx context.Context, dialect Dialect) (*spec.InstanceFacts, error)
+	LoadMySQLResourceGroupFacts(ctx context.Context, dialect Dialect) (*InstanceFacts, error)
 }
 
 func (p publicMetadataProvider) LoadMySQLResourceGroupFacts(ctx context.Context, dialect spec.Dialect) (*spec.InstanceFacts, error) {

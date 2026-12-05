@@ -21,11 +21,11 @@ func TestMySQLTiDBQueryAccessSessionUsesCallerConnection(t *testing.T) {
 		t.Fatalf("conn: %v", err)
 	}
 
-	session, err := NewMySQLTiDBQueryAccessSessionFromConn(t.Context(), conn)
+	session, err := NewOnlineQueryAccessSessionFromConn(t.Context(), conn)
 	if err != nil {
 		t.Fatalf("new session: %v", err)
 	}
-	result, err := AnalyzeMySQLTiDBQueryAccessWithSession(t.Context(), session, QueryAccessRequest{
+	result, err := AnalyzeOnlineQueryAccessWithSession(t.Context(), session, QueryAccessRequest{
 		SQL:           "SELECT id FROM app.users",
 		Dialect:       DialectMySQL,
 		DefaultSchema: "app",
@@ -65,11 +65,11 @@ func TestMySQLTiDBQueryAccessSession_DoesNotExecuteUserSQL(t *testing.T) {
 			if err != nil {
 				t.Fatalf("conn: %v", err)
 			}
-			session, err := NewMySQLTiDBQueryAccessSessionFromConn(t.Context(), conn)
+			session, err := NewOnlineQueryAccessSessionFromConn(t.Context(), conn)
 			if err != nil {
 				t.Fatalf("new session: %v", err)
 			}
-			if _, err := AnalyzeMySQLTiDBQueryAccessWithSession(t.Context(), session, QueryAccessRequest{
+			if _, err := AnalyzeOnlineQueryAccessWithSession(t.Context(), session, QueryAccessRequest{
 				SQL:           shape.sql,
 				Dialect:       DialectMySQL,
 				DefaultSchema: "app",
