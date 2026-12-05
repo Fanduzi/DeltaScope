@@ -1,0 +1,23 @@
+name: prospective_table_lifecycle_blockers
+dialect: postgresql
+category: ddl
+expect:
+  parse_ok: true
+  statements:
+    count: 4
+  unsupported:
+    count: 0
+  findings:
+    include:
+      - ddl.table.exists.create.forbid
+      - ddl.table.exists.alter.require
+      - dml.table.exists.require
+    exclude:
+      - ddl.table.drop.exists.require
+metadata:
+  schema: public
+  tables:
+    existing_table_ctrl:
+      exists: true
+    dropped_orders:
+      exists: true

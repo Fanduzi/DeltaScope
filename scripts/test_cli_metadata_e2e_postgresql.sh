@@ -12,6 +12,7 @@ PG_PASSWORD="root"
 export PG_PASSWORD
 TMP_DIR=""
 CLI_BIN=""
+COMPOSE_STARTED=0
 
 log() {
   printf '[pg-cli-metadata-e2e] %s\n' "$*"
@@ -27,7 +28,9 @@ compose() {
 }
 
 cleanup() {
-  compose down -v --remove-orphans >/dev/null 2>&1 || true
+  if [[ "${COMPOSE_STARTED}" == "1" ]]; then
+    compose down -v --remove-orphans >/dev/null 2>&1 || true
+  fi
   if [[ -n "${TMP_DIR}" && -d "${TMP_DIR}" ]]; then
     rm -rf "${TMP_DIR}"
   fi
@@ -208,8 +211,233 @@ if value is None:
 PY
 }
 
+assert_no_unknown_table_state_gaps() {
+  local json_file="$1"
+
+  python3 - "$json_file" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], "r", encoding="utf-8") as handle:
+    data = json.load(handle)
+for idx, stmt in enumerate(data.get("statements", [])):
+    for gap in stmt.get("evidence_gaps", []):
+        if gap.get("reason_code") == "unknown_table_state":
+            raise SystemExit(f"statement {idx} emitted forbidden unknown_table_state gap: {gap}")
+PY
+}
+
+assert_no_pg_prospective_internal_markers() {
+  local json_file="$1"
+
+  python3 - "$json_file" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], "r", encoding="utf-8") as handle:
+    raw = handle.read()
+
+for token in (
+    '"prospective"',
+    '"Prospective"',
+    "pg_prospective_columns_known",
+    "PGProspectiveColumnsKnown",
+    "pg_prospective_drop_dep_risk",
+    "PGProspectiveDropDepRisk",
+    "pg_target_stale",
+    "PGTargetStale",
+    "pg_table_temporary",
+    "PGTableTemporary",
+    "pg_drop_cascade",
+    "PGDropCascade",
+    "pg_partition_target",
+    "PGPartitionTarget",
+    "pg_target_catalog_qualified",
+    "PGTargetCatalogQualified",
+    "pg_foreign_key",
+    "PGForeignKey",
+    "pg_drop_schemas",
+    "PGDropSchemas",
+    "pg_drop_relations",
+    "PGDropRelations",
+):
+    if token in raw:
+        raise SystemExit(f"public JSON leaked internal marker {token}")
+
+forbidden_keys = {
+    "prospective",
+    "pg_prospective_columns_known",
+    "pgprospectivecolumnsknown",
+    "pg_prospective_drop_dep_risk",
+    "pgprospectivedropdeprisk",
+    "pg_target_stale",
+    "pgtargetstale",
+    "pg_table_temporary",
+    "pgtabletemporary",
+    "pg_drop_cascade",
+    "pgdropcascade",
+    "pg_partition_target",
+    "pgpartitiontarget",
+    "pg_target_catalog_qualified",
+    "pgtargetcatalogqualified",
+    "pg_foreign_key",
+    "pgforeignkey",
+    "pg_drop_schemas",
+    "pgdropschemas",
+    "pg_drop_relations",
+    "pgdroprelations",
+}
+
+def walk(node):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key.lower() in forbidden_keys:
+                raise SystemExit(f"public JSON contains internal key {key}")
+            walk(value)
+    elif isinstance(node, list):
+        for item in node:
+            walk(item)
+
+walk(json.loads(raw))
+PY
+}
+
+assert_json_statement_finding() {
+  local json_file="$1"
+  local stmt_index="$2"
+  local rule_id="$3"
+  local expected_level="$4"
+  shift 4
+
+  python3 - "$json_file" "$stmt_index" "$rule_id" "$expected_level" "$@" <<'PY'
+import json
+import sys
+
+json_file, stmt_index_raw, rule_id, exp_level = sys.argv[1:5]
+meta_checks = sys.argv[5:]
+stmt_index = int(stmt_index_raw)
+
+with open(json_file, "r", encoding="utf-8") as handle:
+    data = json.load(handle)
+
+statements = data.get("statements", [])
+if stmt_index < 0 or stmt_index >= len(statements):
+    raise SystemExit(f"statement index {stmt_index} out of range (len={len(statements)})")
+
+matches = [
+    f for f in statements[stmt_index].get("findings", [])
+    if f.get("rule_id") == rule_id
+]
+if len(matches) != 1:
+    raise SystemExit(
+        f"expected exactly 1 {rule_id} finding on statement {stmt_index}, got {len(matches)}: {statements[stmt_index].get('findings', [])}"
+    )
+
+finding = matches[0]
+actual_level = finding.get("level")
+if actual_level != exp_level:
+    raise SystemExit(f"expected {rule_id} level={exp_level}, got {actual_level}: {finding}")
+
+actual_idx = finding.get("statement_index", 0)
+if actual_idx != stmt_index:
+    raise SystemExit(f"expected {rule_id} statement_index={stmt_index}, got {actual_idx}: {finding}")
+
+meta = finding.get("metadata") or {}
+for spec in meta_checks:
+    if spec.startswith("!="):
+        key, forbidden = spec[2:].split("=", 1)
+        if str(meta.get(key, "")) == forbidden:
+            raise SystemExit(f"unexpected {rule_id} metadata.{key}={forbidden}: {finding}")
+    else:
+        key, expected = spec.split("=", 1)
+        actual = meta.get(key)
+        actual_str = "true" if actual is True else ("false" if actual is False else ("" if actual is None else str(actual)))
+        if actual_str != expected:
+            raise SystemExit(f"expected {rule_id} metadata.{key}={expected}, got {actual!r}: {finding}")
+PY
+}
+
+assert_json_rule_location() {
+  local json_file="$1"
+  local rule_id="$2"
+  local expected_file="$3"
+  local expected_line="$4"
+  local expected_col="$5"
+  local forbid_reason="${6:-}"
+
+  python3 - "$json_file" "$rule_id" "$expected_file" "$expected_line" "$expected_col" "$forbid_reason" <<'PY'
+import json
+import sys
+
+json_file, rule_id, exp_file, exp_line, exp_col, forbid_reason = sys.argv[1:]
+exp_line = int(exp_line)
+exp_col = int(exp_col)
+
+with open(json_file, "r", encoding="utf-8") as handle:
+    data = json.load(handle)
+
+matches = []
+for stmt in data.get("statements", []):
+    for finding in stmt.get("findings", []):
+        if finding.get("rule_id") == rule_id:
+            matches.append(finding)
+
+if len(matches) != 1:
+    raise SystemExit(f"expected exactly 1 {rule_id} finding, got {len(matches)}: {matches}")
+
+finding = matches[0]
+loc = finding.get("location") or {}
+if loc.get("file") != exp_file or loc.get("line") != exp_line or loc.get("column") != exp_col:
+    raise SystemExit(
+        f"expected {rule_id} location {exp_file}:{exp_line}:{exp_col}, got {loc}"
+    )
+
+if forbid_reason and (finding.get("metadata") or {}).get("reason") == forbid_reason:
+    raise SystemExit(f"unexpected {rule_id} reason {forbid_reason}: {finding}")
+PY
+}
+
+write_pg_prospective_policy() {
+  local policy_file="$1"
+  local rules_json="${TMP_DIR}/pg-rules-catalog.json"
+
+  "${CLI_BIN}" rules list --format json >"${rules_json}"
+  python3 - "${rules_json}" "${policy_file}" <<'PY'
+import json
+import sys
+
+rules_json, policy_file = sys.argv[1], sys.argv[2]
+with open(rules_json, "r", encoding="utf-8") as handle:
+    catalog = json.load(handle)
+
+keep = {
+    "ddl.table.exists.create.forbid",
+    "ddl.table.exists.alter.require",
+    "ddl.table.primary_key.bigint.require",
+    "ddl.alter.add_column.exists.forbid",
+    "ddl.alter.drop_column.exists.require",
+    "ddl.alter.rename_column.exists.require",
+    "ddl.alter.rename_column.target.exists.forbid",
+    "ddl.create_index.columns.exists.require",
+    "dml.table.exists.require",
+}
+
+lines = ["preset: strict", "overrides:"]
+for entry in sorted(catalog.get("rules", []), key=lambda item: item["rule_id"]):
+    rule_id = entry["rule_id"]
+    if not entry.get("enabled", True) or rule_id in keep:
+        continue
+    lines.append(f'  "{rule_id}":')
+    lines.append("    enabled: false")
+
+with open(policy_file, "w", encoding="utf-8") as handle:
+    handle.write("\n".join(lines) + "\n")
+PY
+}
+
 start_pg_stack() {
   log "starting PostgreSQL fixtures"
+  COMPOSE_STARTED=1
   compose up -d
   wait_for_health "${PG_CONTAINER}"
 }
@@ -449,11 +677,193 @@ CFG
   if [[ "${exit_code}" == "0" ]]; then
     # If it succeeded, verify it's NOT admissible (indeterminate or rejected)
     local admission
-    admission="$(python3 -c "import json; print(json.load(open('${stdout_file}')).get('admission', ''))")"
+    admission="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1], encoding="utf-8")).get("admission", ""))' "${stdout_file}")"
     if [[ "${admission}" == "admissible" ]]; then
       fail "case17-default-database: expected non-admissible for default postgres, got admissible"
     fi
   fi
+
+  # PostgreSQL minimal Prospective Schema State live PG17 E2E suite (M3-T3 / #161).
+  local prospective_policy
+  prospective_policy="${TMP_DIR}/pg-prospective-policy.yaml"
+  write_pg_prospective_policy "${prospective_policy}"
+
+  # Case 18 control: prove pg_prosp_orders is absent live and ddl.table.exists.alter.require is enabled.
+  stdout_file="$(mktemp "${TMP_DIR}/pg-prospective-single-ctrl.XXXXXX.json")"
+  stderr_file="$(mktemp "${TMP_DIR}/pg-prospective-single-ctrl.XXXXXX.stderr")"
+  if run_cli_capture "${stdout_file}" "${stderr_file}" audit \
+    --sql "ALTER TABLE pg_prosp_orders ADD COLUMN x INT;" \
+    --host "${PG_HOST}" --port "${PG_PORT}" --user "${PG_USER}" --password-env PG_PASSWORD \
+    --dialect postgresql --database "${PG_DATABASE}" --schema public \
+    --config "${prospective_policy}" --format json; then
+    exit_code=0
+  else
+    exit_code=$?
+  fi
+  assert_exit_code "${exit_code}" 1 "case18-prospective-single-absence-control"
+  assert_json_field_eq "${stdout_file}" "context.mode" "metadata-aware"
+  assert_json_field_eq "${stdout_file}" "context.schema" "public"
+  assert_json_field_eq "${stdout_file}" "verdict" "reject"
+  assert_json_statement_finding "${stdout_file}" 0 "ddl.table.exists.alter.require" "blocker"
+  assert_no_unknown_table_state_gaps "${stdout_file}"
+  assert_no_pg_prospective_internal_markers "${stdout_file}"
+
+  # Case 18: Single-file online CREATE TABLE -> ADD COLUMN -> RENAME COLUMN ->
+  # CREATE INDEX (valid) -> ADD PRIMARY KEY (BIGINT) -> INSERT/UPDATE/DELETE -> PASS.
+  local prospective_single_sql
+  prospective_single_sql="${TMP_DIR}/pg-prospective-single.sql"
+  cat >"${prospective_single_sql}" <<'SQL'
+CREATE TABLE pg_prosp_orders (id BIGINT, "Email" TEXT);
+ALTER TABLE pg_prosp_orders ADD COLUMN note TEXT;
+ALTER TABLE pg_prosp_orders RENAME COLUMN "Email" TO mail;
+CREATE INDEX idx_pg_prosp_orders_mail ON pg_prosp_orders (mail);
+ALTER TABLE pg_prosp_orders ADD CONSTRAINT pg_prosp_orders_pkey PRIMARY KEY (id);
+INSERT INTO pg_prosp_orders (id, mail, note) VALUES (1, 'a@example.com', 'ok');
+UPDATE pg_prosp_orders SET note = 'updated' WHERE id = 1;
+DELETE FROM pg_prosp_orders WHERE id = 1;
+SQL
+  stdout_file="$(mktemp "${TMP_DIR}/pg-prospective-single.XXXXXX.json")"
+  stderr_file="$(mktemp "${TMP_DIR}/pg-prospective-single.XXXXXX.stderr")"
+  if run_cli_capture "${stdout_file}" "${stderr_file}" audit \
+    --file "${prospective_single_sql}" \
+    --host "${PG_HOST}" --port "${PG_PORT}" --user "${PG_USER}" --password-env PG_PASSWORD \
+    --dialect postgresql --database "${PG_DATABASE}" --schema public \
+    --config "${prospective_policy}" --format json; then
+    exit_code=0
+  else
+    exit_code=$?
+  fi
+  assert_exit_code "${exit_code}" 0 "case18-prospective-single-pass"
+  assert_json_field_eq "${stdout_file}" "context.mode" "metadata-aware"
+  assert_json_field_eq "${stdout_file}" "context.dialect" "postgresql"
+  assert_json_field_eq "${stdout_file}" "context.schema" "public"
+  assert_json_field_eq "${stdout_file}" "verdict" "pass"
+  assert_json_field_eq "${stdout_file}" "summary.blockers" "0"
+  assert_json_field_eq "${stdout_file}" "summary.warnings" "0"
+  assert_json_field_eq "${stdout_file}" "statements.6.impact.source" "shape"
+  assert_json_field_eq "${stdout_file}" "statements.7.impact.source" "shape"
+  assert_json_rule_absent "${stdout_file}" "ddl.table.exists.alter.require"
+  assert_json_rule_absent "${stdout_file}" "ddl.table.primary_key.bigint.require"
+  assert_json_rule_absent "${stdout_file}" "ddl.create_index.columns.exists.require"
+  assert_json_rule_absent "${stdout_file}" "dml.table.exists.require"
+  assert_no_unknown_table_state_gaps "${stdout_file}"
+  assert_no_pg_prospective_internal_markers "${stdout_file}"
+
+  # Case 19 control: prove app.orders exists live and fires ddl.table.exists.create.forbid
+  # before verifying DROP -> CREATE suppresses the blocker.
+  stdout_file="$(mktemp "${TMP_DIR}/pg-prospective-drop-create-ctrl.XXXXXX.json")"
+  stderr_file="$(mktemp "${TMP_DIR}/pg-prospective-drop-create-ctrl.XXXXXX.stderr")"
+  if run_cli_capture "${stdout_file}" "${stderr_file}" audit \
+    --sql "CREATE TABLE app.orders (id BIGINT);" \
+    --host "${PG_HOST}" --port "${PG_PORT}" --user "${PG_USER}" --password-env PG_PASSWORD \
+    --dialect postgresql --database "${PG_DATABASE}" --schema public \
+    --config "${prospective_policy}" --format json; then
+    exit_code=0
+  else
+    exit_code=$?
+  fi
+  assert_exit_code "${exit_code}" 1 "case19-prospective-drop-create-control"
+  assert_json_field_eq "${stdout_file}" "context.mode" "metadata-aware"
+  assert_json_field_eq "${stdout_file}" "verdict" "reject"
+  assert_json_statement_finding "${stdout_file}" 0 "ddl.table.exists.create.forbid" "blocker"
+  assert_no_unknown_table_state_gaps "${stdout_file}"
+  assert_no_pg_prospective_internal_markers "${stdout_file}"
+
+  # Case 19: Online DROP TABLE (pre-existing live table app.orders) -> CREATE TABLE
+  # (same name) -> zero false-positive ddl.table.exists.create.forbid.
+  stdout_file="$(mktemp "${TMP_DIR}/pg-prospective-drop-create.XXXXXX.json")"
+  stderr_file="$(mktemp "${TMP_DIR}/pg-prospective-drop-create.XXXXXX.stderr")"
+  if run_cli_capture "${stdout_file}" "${stderr_file}" audit \
+    --sql "DROP TABLE app.orders; CREATE TABLE app.orders (id BIGINT PRIMARY KEY);" \
+    --host "${PG_HOST}" --port "${PG_PORT}" --user "${PG_USER}" --password-env PG_PASSWORD \
+    --dialect postgresql --database "${PG_DATABASE}" --schema public \
+    --config "${prospective_policy}" --format json; then
+    exit_code=0
+  else
+    exit_code=$?
+  fi
+  assert_exit_code "${exit_code}" 0 "case19-prospective-drop-create"
+  assert_json_field_eq "${stdout_file}" "verdict" "pass"
+  assert_json_rule_absent "${stdout_file}" "ddl.table.exists.create.forbid"
+  assert_no_unknown_table_state_gaps "${stdout_file}"
+  assert_no_pg_prospective_internal_markers "${stdout_file}"
+
+  # Case 20: Online DROP TABLE (pre-existing live table app.orders) -> INSERT INTO
+  # that table -> catches dml.table.exists.require at statement 1 with table "orders".
+  stdout_file="$(mktemp "${TMP_DIR}/pg-prospective-drop-insert.XXXXXX.json")"
+  stderr_file="$(mktemp "${TMP_DIR}/pg-prospective-drop-insert.XXXXXX.stderr")"
+  if run_cli_capture "${stdout_file}" "${stderr_file}" audit \
+    --sql "DROP TABLE app.orders; INSERT INTO app.orders (user_id, amount) VALUES (1, 10.50);" \
+    --host "${PG_HOST}" --port "${PG_PORT}" --user "${PG_USER}" --password-env PG_PASSWORD \
+    --dialect postgresql --database "${PG_DATABASE}" --schema public \
+    --config "${prospective_policy}" --format json; then
+    exit_code=0
+  else
+    exit_code=$?
+  fi
+  assert_exit_code "${exit_code}" 1 "case20-prospective-drop-insert"
+  assert_json_field_eq "${stdout_file}" "verdict" "reject"
+  assert_json_statement_finding "${stdout_file}" 1 "dml.table.exists.require" "blocker" "table=orders" "exists=false"
+  assert_no_unknown_table_state_gaps "${stdout_file}"
+  assert_no_pg_prospective_internal_markers "${stdout_file}"
+
+  # Case 21: Online CREATE TABLE -> ALTER TABLE ADD COLUMN (duplicate) -> catches
+  # ddl.alter.add_column.exists.forbid at statement 1 with reason_code=column_already_exists.
+  stdout_file="$(mktemp "${TMP_DIR}/pg-prospective-dup-col.XXXXXX.json")"
+  stderr_file="$(mktemp "${TMP_DIR}/pg-prospective-dup-col.XXXXXX.stderr")"
+  if run_cli_capture "${stdout_file}" "${stderr_file}" audit \
+    --sql "CREATE TABLE dup_col_orders (id BIGINT PRIMARY KEY, email TEXT); ALTER TABLE dup_col_orders ADD COLUMN email TEXT;" \
+    --host "${PG_HOST}" --port "${PG_PORT}" --user "${PG_USER}" --password-env PG_PASSWORD \
+    --dialect postgresql --database "${PG_DATABASE}" --schema public \
+    --config "${prospective_policy}" --format json; then
+    exit_code=0
+  else
+    exit_code=$?
+  fi
+  assert_exit_code "${exit_code}" 1 "case21-prospective-dup-col"
+  assert_json_field_eq "${stdout_file}" "verdict" "reject"
+  assert_json_statement_finding "${stdout_file}" 1 "ddl.alter.add_column.exists.forbid" "blocker" "reason_code=column_already_exists" "table=dup_col_orders" "name=email"
+  assert_json_rule_absent "${stdout_file}" "ddl.table.exists.alter.require"
+  assert_no_unknown_table_state_gaps "${stdout_file}"
+  assert_no_pg_prospective_internal_markers "${stdout_file}"
+
+  # Case 22: Online multi-file --dir ... --order ordered --schema public -> catches
+  # ddl.create_index.columns.exists.require at statement 3 with exact file attribution
+  # and column=missing_col while avoiding false table-not-found or BIGINT-PK blockers.
+  local mf_dir="${TMP_DIR}/pg-prospective-multifile"
+  mkdir -p "${mf_dir}"
+  cat >"${mf_dir}/001_create.sql" <<'SQL'
+CREATE TABLE mf_orders (id BIGINT, "Email" TEXT);
+SQL
+  cat >"${mf_dir}/002_alter_and_index.sql" <<'SQL'
+ALTER TABLE mf_orders RENAME COLUMN "Email" TO mail;
+CREATE INDEX idx_mf_orders_mail ON mf_orders (mail);
+  CREATE INDEX idx_mf_orders_missing ON mf_orders (missing_col);
+ALTER TABLE mf_orders ADD CONSTRAINT mf_orders_pkey PRIMARY KEY (id);
+SQL
+  stdout_file="$(mktemp "${TMP_DIR}/pg-prospective-multifile.XXXXXX.json")"
+  stderr_file="$(mktemp "${TMP_DIR}/pg-prospective-multifile.XXXXXX.stderr")"
+  if run_cli_capture "${stdout_file}" "${stderr_file}" audit \
+    --dir "${mf_dir}" --order ordered \
+    --host "${PG_HOST}" --port "${PG_PORT}" --user "${PG_USER}" --password-env PG_PASSWORD \
+    --dialect postgresql --database "${PG_DATABASE}" --schema public \
+    --config "${prospective_policy}" --format json; then
+    exit_code=0
+  else
+    exit_code=$?
+  fi
+  assert_exit_code "${exit_code}" 1 "case22-prospective-multifile-ordered"
+  assert_json_field_eq "${stdout_file}" "context.mode" "metadata-aware"
+  assert_json_field_eq "${stdout_file}" "context.order" "ordered"
+  assert_json_field_eq "${stdout_file}" "context.schema" "public"
+  assert_json_field_eq "${stdout_file}" "verdict" "reject"
+  assert_json_rule_absent "${stdout_file}" "ddl.table.exists.alter.require"
+  assert_json_rule_absent "${stdout_file}" "ddl.alter.rename_column.exists.require"
+  assert_json_rule_absent "${stdout_file}" "ddl.table.primary_key.bigint.require"
+  assert_json_statement_finding "${stdout_file}" 3 "ddl.create_index.columns.exists.require" "blocker" "column=missing_col" "!=reason=table_not_found"
+  assert_json_rule_location "${stdout_file}" "ddl.create_index.columns.exists.require" "${mf_dir}/002_alter_and_index.sql" 3 3 "table_not_found"
+  assert_no_unknown_table_state_gaps "${stdout_file}"
+  assert_no_pg_prospective_internal_markers "${stdout_file}"
 
   log "all PostgreSQL CLI metadata-aware e2e cases passed"
 }

@@ -1,0 +1,17 @@
+name: prospective_table_duplicate_create
+dialect: postgresql
+category: ddl
+expect:
+  parse_ok: true
+  statements:
+    count: 2
+  unsupported:
+    count: 0
+  findings:
+    include:
+      - ddl.table.exists.create.forbid
+metadata:
+  schema: public
+  tables:
+    dup_tbl:
+      exists: false

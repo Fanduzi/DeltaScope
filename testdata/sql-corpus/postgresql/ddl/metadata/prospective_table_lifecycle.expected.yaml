@@ -1,0 +1,24 @@
+name: prospective_table_lifecycle
+dialect: postgresql
+category: ddl
+expect:
+  parse_ok: true
+  statements:
+    count: 7
+  unsupported:
+    count: 0
+  findings:
+    exclude:
+      - ddl.table.exists.create.forbid
+      - ddl.table.exists.alter.require
+      - ddl.table.drop.exists.require
+      - dml.table.exists.require
+metadata:
+  schema: public
+  tables:
+    existing_table:
+      exists: true
+    new_orders:
+      exists: false
+    safe_tbl:
+      exists: false

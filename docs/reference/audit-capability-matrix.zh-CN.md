@@ -2,7 +2,7 @@
 
 本矩阵列出了 DeltaScope 内置的所有规则，包括规则 ID、是否支持离线运行、是否需要元数据，以及默认的发现级别。通过本文档，您可以了解 DeltaScope 在特定 SQL 语句和审计配置下会检查哪些内容。
 
-**离线（Offline）** 规则仅依赖 SQL 文本即可触发，无需数据库连接。**元数据感知（Metadata）** 规则在配置了元数据提供者时，会额外读取实时的 Schema 或实例信息；未配置元数据提供者时，这些规则将被静默跳过。
+**离线（Offline）** 规则仅依赖 SQL 文本即可触发，无需数据库连接。**元数据感知（Metadata）** 规则在配置了元数据提供者时读取实时的 Schema 或实例信息；未配置元数据提供者时，依赖实时目录或实例事实的规则会被跳过（或按文档说明产出有界 Audit Evidence Gap），但支持批次推演状态的有限存在性规则仍可依据 Prospective Schema State（MySQL/TiDB 有序状态与下文所述的 PostgreSQL 最小 Prospective Schema State 叠加层）进行离线评估。
 
 **Pattern legality checks**（例如 `*.name.pattern.require`、`*.name.keyword.forbid`）用于约束词法合法性。**Structured naming governance**（例如 `prefix`、`suffix`、`contains`）用于约束团队命名约定。这两层能力互补，不互相替代。
 
@@ -11,7 +11,7 @@
 <a id="ordered-audit-statement-quota"></a>
 ### 有序审计语句配额（MySQL/TiDB）
 
-每个 MySQL/TiDB 审计请求最多 **1024 条顶层、已归一化 statement** 进入有序 enrichment 与后续规则评估。DDL、DML、只读、session 和已标记不支持的语句各占一个名额；ALTER 子动作、表、列和字符串内分号不是独立单位，仅注释块和 parser failure 不会凭空增加 statement。恰好 1024 条不产生 resource 条目。配额按请求生效（并发调用亦然），不因污染、不支持输入或策略变更而重置；没有 request/SDK 字段、flag、环境变量或策略开关可以调整它。PostgreSQL 路径不变。
+每个 MySQL/TiDB 审计请求最多 **1024 条顶层、已归一化 statement** 进入有序 enrichment 与后续规则评估。DDL、DML、只读、session 和已标记不支持的语句各占一个名额；ALTER 子动作、表、列和字符串内分号不是独立单位，仅注释块和 parser failure 不会凭空增加 statement。恰好 1024 条不产生 resource 条目。配额按请求生效（并发调用亦然），不因污染、不支持输入或策略变更而重置；没有 request/SDK 字段、flag、环境变量或策略开关可以调整它。PostgreSQL 不在该 1,024 条配额内，而是走下方说明的最小 Prospective Schema State 路径。
 
 第 1024 条正常处理；第 1025 条及之后仍保留原 index、kind、raw/normalized SQL 和源位置，标记 `coverage.status=incomplete`，并各追加一个 feature 为 `audit.resource_limit`、reason 为 `ordered-state statement budget exhausted` 的 `unsupported` 条目。它不是 policy rule，也不产生 finding 或 evidence gap；部分结果至少为 `review`（此前的 `reject` 保留），沿用既有 unsupported 错误通道（application/SDK `ErrUnsupportedStatement`、CLI 即使 `--fail-on none` 也退出 1、HTTP 400、MCP `isError=true`）。真正的 parser failure 仍优先，包括 CLI 退出 2。检查位于 parse/extract 之后，不限制 SQL 大小、解析深度、运行时长、内存或 OOM；将迁移拆成多个请求不天然等价，因为前序推导出的表结构不会跨请求保留。详见[有序审计资源限额决策](../decisions/2026-10-05-ddl-ordered-audit-resource-limit.md)。
 
@@ -26,6 +26,30 @@
 ### 版本身份与实例事实（MySQL/TiDB）
 
 版本依赖检查（例如 `ddl.index.key_length.max_bytes.require`）从规范化版本事实与带已知位的实例事实解析边界。离线用 `--target-version [v]MAJOR.MINOR.PATCH` 提供版本；结果携带顶层 `version` 块（`product`、规范化 `version`、`source`、`validated_range`）。在线审计以观测到的服务器身份为准，产品由 banner 自身推导：`--target-version` 与观测值相等则继续，版本或产品不匹配是输入错误（SDK typed error、CLI 退出码 2、HTTP 400、MCP `isError=true`），原始服务器 banner 不会出现在输出中。当可能改变结果的版本或实例事实缺失时（例如未观测到的 `innodb_page_size` 或 TiDB `max-index-length`），规则报告有界 `evidence_gaps`，绝不按默认值处理。已验证系列为 MySQL 5.7.x/8.0.x/8.4.x 与 TiDB 8.5.x；系列外但语法合法的版本仍只产生有界版本证据缺口，不是输入错误。
+
+<a id="postgresql-minimal-prospective-schema-state"></a>
+### PostgreSQL 最小 Prospective Schema State
+
+PostgreSQL 通过挂载在 `pgEnrichmentSession` 上的轻量叠加层维护最小 Prospective Schema State，保持 fail-closed 且严格区分标识符大小写。它独立于 MySQL/TiDB 的 `batchState` 引擎，不受 1,024 条 `audit.resource_limit` 配额限制，也不会产生 MySQL/TiDB 的 `unknown_table_state` Audit Evidence Gap。在线模式下，该叠加层在过期目录清理与 53 个 PG17 元数据增强 pass 之后运行；离线模式下，它直接作用于归一化语句，不改动未触及语句，也不新增 `unknown_table_state` 缺口。多文件 CLI 的 `--order ordered` 会跨文件延续该状态，`--order independent` 则在每个文件开头重置。
+
+**表存在性生命周期（M3-T1，`#159`）：**
+
+- 按 `(schema, table)` 严格区分大小写（`"Users"` 与 `"users"` 视为不同表），维护 `untracked`、`present`、`absent`、`unknown` 四种状态。
+- 跟踪 `CREATE TABLE`（含分区根与默认分区；已证实的原生拒绝保留前置状态；`CREATE TABLE IF NOT EXISTS` 仅在目标已证实存在时作为 no-op，若前置状态为 `untracked` 或 `unknown` 则列名保持未知）、`DROP TABLE`（遵守原生拒绝、无 `IF EXISTS` 的多目标原子失败、`CASCADE` 以及已跟踪分区根的子分区级联删除）、单动作 `ALTER TABLE ... RENAME TO` / `SET SCHEMA`、`ATTACH`/`DETACH PARTITION`，以及共享 `pg_class` 命名空间 DDL（视图、物化视图、外部表、序列、索引、schema）。
+- 明确区分目标排除与状态污染/失效：临时对象（`CREATE TEMP TABLE` / `pg_temp*` / `pg_toast_temp*`）与三段式 catalog 限定目标不进入持久 schema 跟踪，也不会修改持久 schema 条目（会话级临时对象遮蔽和不确定的 `search_path` 会对无限定目标 fail-closed）；而解析失败、`Unsupported` 或未知语句以及 `DROP ... CASCADE` 会污染/失效已跟踪状态，并撤下过期的批次前快照。
+- 目标处于过期或推演状态时，`UPDATE`/`DELETE` 会跳过在线 `EXPLAIN`（`PlanEstimator`），保留 `ImpactSourceShape`，不会误标为 `ImpactSourceMetadata`。
+- `CREATE INDEX` 不参与 `auditmeta` 在线 schema 推断，`ALTER TABLE IF EXISTS` 也不会要求目标在实时目录中已存在。无限定表名的在线 schema 推断仅在带有 `RequiresExisting` 标记的目标（例如对尚未入库的新建表执行无 `IF EXISTS` 的 `ALTER TABLE`、`DROP TABLE`、`TRUNCATE TABLE` 或 `INSERT`/`UPDATE`/`DELETE`）在实时目录中零匹配或跨多个 schema 歧义匹配时报错（若无限定表名在实时目录中唯一命中单个 schema，仍可自动解析）。在线通过 CLI/HTTP/MCP 审计这类含新建表的无限定 PostgreSQL 批次时，请显式提供 `--schema` / `schema`（CLI 需同时提供 `--database`）或将所有目标表限定到同一 schema；跨多个 schema 的限定批次同样必须显式指定 schema。
+
+**同批次新建普通表的列名跟踪（M3-T2，`#160`）：**
+
+- 仅对同批次内普通 `CREATE TABLE`（含零列 `CREATE TABLE t ()`）记录精确区分大小写的用户列名集合；排除 `LIKE`、`INHERITS`、`OF type`、分区根/分区表、临时或三段式 catalog 限定目标、已确认会因表达式而失败的建表语句，以及前置状态为 `untracked` 或 `unknown` 时的 `IF NOT EXISTS`（仅前置状态已证实缺失时接纳列名，已证实存在时为 no-op）。
+- 在单动作 `ADD COLUMN`、`DROP COLUMN`、`RENAME COLUMN` 上更新列名集合，在合法的 `RENAME TO`、`SET SCHEMA` 和不改变列集合的单动作上保留；遇到多动作 `ALTER TABLE`、未建模动作、`ATTACH PARTITION` 或 `INHERITS`/`INHERIT` 时失效回退。
+- 规则接入保持有界，且保留 `ALTER TABLE IF EXISTS` 实时目录守卫：单动作 `ddl.alter.add_column.exists.forbid`（含 `ADD COLUMN IF NOT EXISTS` no-op）、`ddl.alter.drop_column.exists.require`（含 `ddl.pg.alter.drop_column.advisory` no-op 抑制）、`ddl.alter.rename_column.exists.require`、`ddl.alter.rename_column.target.exists.forbid`，以及独立 `ddl.create_index.columns.exists.require`（按精确大小写检查索引键列与 `INCLUDE` 列，对已证缺失表报 `table_not_found`，纯表达式索引不会触发列名缺失误报）。`ALTER TABLE IF EXISTS` 继续由实时 PG17 `PGRelation` / `pgAlterRelation` 证据守卫，不走推演列解析，缺少实时 `PGRelation` 证据时仍产出关系/列证据缺口。推演快照不进入 `ddl.table.primary_key.bigint.require` 等依赖列属性的规则，避免空的推演类型触发 BIGINT 主键误报。
+- 存在入向依赖风险时 fail-closed：存储生成列、外键以及依赖对象 DDL（视图、物化视图、规则、触发器、策略、统计信息、发布、函数、过程）会标记依赖风险，使 `RESTRICT` 或未写级联选项的 `DROP COLUMN` 产出 `unproven_column_target`（`column.pg_dependencies`）Audit Evidence Gap，而非声称安全；显式 `CASCADE` 仅解析列存在性，不推演级联副作用并清除删除后的列名集合。
+- 严格不伪造 PG17 目录证据：推演快照从不填充在线 `PGRelation`、`PGColumns`、`PGConstraints`、主键、索引、约束或表选项，所有内部标记均为 `json:"-"`，不进入公开 JSON 输出。
+- 暂不覆盖的范围：推演主键/索引/约束/分区/关系类型/列类型/默认值/可空性/系统列形态、`DROP COLUMN CASCADE` 副作用推演、多动作 `ALTER TABLE` 解析、完整的临时表或 `search_path` 模拟、跨库三段式对象跟踪，以及省略 `--schema` 时的推演感知在线 schema 推断。
+
+决策记录：[M3-T1 表存在性状态](../decisions/2026-12-05-m3-t1-pg-prospective-table-state.md) · [M3-T2 列名跟踪](../decisions/2026-12-05-m3-t2-pg-prospective-column-state.md)
 
 ---
 
@@ -199,22 +223,18 @@ ALTER 路径的索引检查复用 CREATE TABLE 中的相同逻辑。
 | `ddl.index.redundant_left_prefix.forbid` | 新增索引是现有索引或同时新增索引的左前缀子集 | ✓ / ✓ | ✓ | warning |
 | `ddl.index.redundant_unique_overlap.forbid` | 新增索引被重叠的唯一索引覆盖而冗余 | ✓ / ✓ | ✓ | warning |
 
-### 存在性检查（仅元数据感知模式）
+### 存在性检查（元数据感知与 Prospective Schema State）
 
-以下规则基于请求内有序 schema 视图评估：配置了元数据时取实时表快照，否则对 MySQL 与
-TiDB 使用同一审计批次内先前语句派生的状态。表存在性（`exists.alter`、`exists.create`）、
-全部列/索引成员存在性（`add`/`drop`/`modify`/`change`/`rename` 列与 `add`/`drop`/`rename`
-索引）、DROP PRIMARY KEY 存在性与独立 `CREATE INDEX` 列存在性在 MySQL/TiDB 上状态无法确定时产生
-`unknown_table_state` 证据缺口；其余规则在无可用状态时仍被跳过。PostgreSQL 从不产生这些缺口。
+以下规则基于请求内有序 schema 视图评估：配置了元数据时取实时表快照；在 MySQL 与 TiDB 上使用同一审计批次内前序语句派生的状态；在 PostgreSQL 上，在线与离线均可使用最小 Prospective Schema State 处理表存在性（`ddl.table.exists.create.forbid`、`ddl.table.exists.alter.require`、`dml.table.exists.require`）、同批次新建普通表的单动作 `ADD`/`DROP`/`RENAME COLUMN` 以及独立 `CREATE INDEX` 列存在性（`ddl.create_index.columns.exists.require`）。表存在性（`exists.alter`、`exists.create`）、全部列/索引成员存在性（`add`/`drop`/`modify`/`change`/`rename` 列与 `add`/`drop`/`rename` 索引）、DROP PRIMARY KEY 存在性与独立 `CREATE INDEX` 列存在性（`ddl.create_index.columns.exists.require`）在 MySQL/TiDB 上状态无法确定时产生 `unknown_table_state` Audit Evidence Gap；其余规则在无可用状态时仍被跳过。PostgreSQL 从不产生 `unknown_table_state` 缺口：未触及的离线语句保持跳过/干净，`ddl.create_index.columns.exists.require` 在 PostgreSQL 上仅作用于已证缺失表（报 `table_not_found`）或已知精确区分大小写列名的同批次新建普通表（校验索引键列与 `INCLUDE` 列，纯表达式索引不会触发列名缺失误报）。
 
 | 规则 ID | 检查描述 | 离线 | 元数据 | 默认级别 |
 |---------|---------|:----:|:------:|---------|
-| `ddl.alter.column.add.exists` | 待添加的列在当前 Schema 中已存在 | ✗ | ✓ | blocker |
-| `ddl.create_index.columns.exists` | 独立 `CREATE INDEX` 引用了目标表上不存在的列 | ✗ | ✓ | blocker |
-| `ddl.alter.column.drop.exists` | 待删除的列在当前 Schema 中不存在 | ✗ | ✓ | blocker |
-| `ddl.alter.column.modify.exists` | 待修改的列在当前 Schema 中不存在 | ✗ | ✓ | blocker |
-| `ddl.alter.column.change.exists` | 待变更的列在当前 Schema 中不存在 | ✗ | ✓ | blocker |
-| `ddl.alter.column.rename.exists` | 待重命名的列在当前 Schema 中不存在 | ✗ | ✓ | blocker |
+| `ddl.alter.add_column.exists.forbid` | 待添加的列在当前 Schema 或同批次 Prospective Schema State 中已存在 | 条件生效（批次 Prospective Schema State） | ✓ | blocker |
+| `ddl.create_index.columns.exists.require` | 独立 `CREATE INDEX` 引用了目标表上不存在的列（MySQL/TiDB 走有序或实时状态；PostgreSQL 校验同批次新建普通表的精确键列/`INCLUDE` 列或推演缺失表） | 条件生效（批次 Prospective Schema State） | ✓ | blocker |
+| `ddl.alter.drop_column.exists.require` | 待删除的列在当前 Schema 或同批次 Prospective Schema State 中不存在 | 条件生效（批次 Prospective Schema State） | ✓ | blocker |
+| `ddl.alter.modify_column.exists.require` | 待修改的列在当前 Schema 中不存在 | 条件生效（MySQL/TiDB） | ✓ | blocker |
+| `ddl.alter.change_column.exists.require` | 待变更的列在当前 Schema 中不存在 | 条件生效（MySQL/TiDB） | ✓ | blocker |
+| `ddl.alter.rename_column.exists.require` | 待重命名的列在当前 Schema 或同批次 Prospective Schema State 中不存在 | 条件生效（批次 Prospective Schema State） | ✓ | blocker |
 | `ddl.alter.index.add.exists` | 待添加的索引在当前 Schema 中已存在 | ✗ | ✓ | blocker |
 | `ddl.alter.index.drop.exists` | 待删除的索引在当前 Schema 中不存在 | ✗ | ✓ | blocker |
 | `ddl.alter.index.rename.exists` | 待重命名的索引在当前 Schema 中不存在 | ✗ | ✓ | blocker |
@@ -1295,13 +1315,13 @@ ALTER 列载荷）。
 
 | 规则 ID | 检查描述 | 离线 | 元数据 | 默认级别 |
 |---------|---------|:----:|:------:|---------|
-| `dml.table.exists.require` | MySQL/TiDB 的 INSERT、UPDATE 或 DELETE 目标表不在实时元数据中 | ✗ | ✓ | blocker |
+| `dml.table.exists.require` | MySQL/TiDB/PostgreSQL 的 INSERT、UPDATE 或 DELETE 目标表不在实时元数据中，或在同批次 PostgreSQL 前序语句中已推演为不存在（例如同批次前序语句包含 `DROP TABLE`） | 条件生效（PG 批次 Prospective Schema State） | ✓ | blocker |
 
 ---
 
 ## 元数据感知能力
 
-配置元数据提供者后，DeltaScope 在评估前会从目标数据库加载实时信息，以启用上述元数据感知规则。未配置提供者时，所有元数据感知规则将被静默跳过，审计始终可以安全地在离线模式下运行。
+配置元数据提供者后，DeltaScope 在评估前会从目标数据库加载实时信息，以启用上述元数据感知规则。未配置提供者时，依赖实时目录或实例事实的规则会被跳过（或按文档说明产出有界 Audit Evidence Gap），而支持批次推演状态的有限存在性检查（包括 MySQL/TiDB 有序状态与 PostgreSQL 最小 Prospective Schema State）仍可在前序语句建立状态后离线评估，审计始终可以安全地在离线模式下运行。
 
 ### 实例信息（Instance Facts）
 
@@ -1321,7 +1341,7 @@ ALTER 列载荷）。
 | 列定义 | ADD/DROP/MODIFY/CHANGE/RENAME 时的列存在性检查；类型兼容性验证 |
 | 索引定义 | ADD/DROP/RENAME 时的索引存在性检查；与现有索引的冗余性检查 |
 | 主键形态 | DROP PRIMARY KEY 前的主键存在性检查 |
-| 表存在性（`exists`） | MySQL/TiDB DML 目标表存在性阻止规则（`dml.table.exists.require`） |
+| 表存在性（`exists`） | MySQL/TiDB/PostgreSQL DML 目标表存在性阻止规则（`dml.table.exists.require`） |
 | 表选项（引擎、字符集、行格式） | ALTER TABLE 时的表选项兼容性检查 |
 | `table_rows` | DROP TABLE 和 TRUNCATE TABLE 的行数安全阈值检查 |
 

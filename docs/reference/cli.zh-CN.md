@@ -38,7 +38,7 @@ Cobra 还会为每个命令提供内建的 `-h` / `--help` 标志。主机使用
 
 命令先按传入顺序读取 `--file`，再依次展开 `--dir`，最后依次展开 `--glob`。每次展开都按使用 `/` 的路径做字典序排序。清理后的相同路径只读取一次，以首次出现的位置为准。相对路径仍以相对路径显示。
 
-`independent` 为每个文件单独建立推演 schema 状态并评估批次规则。`ordered` 按输入顺序在整个迁移链中延续这些状态和规则，因此后续的 `ALTER TABLE` 可以使用前一个文件中 `CREATE TABLE` 建立的表结构。两种模式下，每个文件都单独解析，行和列从 1 开始。元数据感知模式为所有文件共用一个客户端。
+`independent` 会为每个文件重置 Prospective Schema State 并单独评估批次规则。`ordered` 按输入顺序跨文件延续状态和批次规则，后续的 `ALTER TABLE` 或 `CREATE INDEX` 可以看到前序文件中的 `CREATE TABLE`。在 PostgreSQL 下，`ordered` 会跨文件延续最小 PostgreSQL Prospective Schema State（表存在性生命周期与同批次新建普通表的列名跟踪），并延续 `NOT VALID` / `VALIDATE CONSTRAINT` 配对这类跨文件批次规则；`independent` 则在每个文件开头清空该状态。PostgreSQL 不受 MySQL/TiDB 的 1,024 条有序语句配额（`audit.resource_limit`）限制，也不会产出 MySQL/TiDB 的 `unknown_table_state` Audit Evidence Gap。两种模式下，每个文件都独立解析，行列号从 1 开始；元数据感知模式为全部文件共用同一个连接客户端。
 
 输入不存在、不可读、类型与标志不符、glob 模式有误、目录或 glob 无匹配项，以及 SQL 文件为空或仅含空白，都会以退出码 2 结束。只含注释的文件可以有零条语句。遇到解析错误时，报告仍会保留其他文件中可审计的语句。退出码优先级从高到低为运行时错误 3、输入或解析错误 2、不支持的语句或达到 Fail Threshold 时的 1。
 
@@ -110,7 +110,7 @@ deltascope audit --config ./deltascope.yaml --format json --file ./migrations/v2
 **元数据感知模式下的行为：**
 
 - MySQL/TiDB 方言通过查询 `tidb_version()` 从实例自动检测。若同时显式指定了 `--dialect` 且与检测结果冲突，命令以退出码 2 退出。`--database` 选择 catalog，并且是 `--schema` 的别名；只提供其中一个即可，两者值相同会被接受，显式选择 MySQL/TiDB 时值冲突会在元数据连接打开前失败。自动检测连接会在识别实例后执行相同检查，以保持 PostgreSQL 的 database/schema 区分。省略 `--port` 时，该路径继续使用面向 MySQL 的默认端口 `3306`。
-- PostgreSQL 必须显式传入 `--dialect postgresql`，并用 `--database` 选择数据库（省略时默认为 `postgres`）；`--schema` 选择该数据库内的 schema。显式设置 `--schema` 时必须提供 `--database`，不会从 schema 值推断数据库；两者都省略时保留默认 catalog 解析。省略 `--port` 时，显式 PostgreSQL 选择使用 `5432`；显式传入的端口始终优先。CLI 不会通过探测服务来推断端口。
+- PostgreSQL 必须显式传入 `--dialect postgresql`，并用 `--database` 选择数据库（省略时默认为 `postgres`）；`--schema` 选择该数据库内的 schema。显式设置 `--schema` 时必须提供 `--database`，不会从 schema 值推断数据库；两者都省略时保留默认 catalog 解析。注意 `CREATE INDEX` 不参与 `auditmeta` 在线 schema 推断，`ALTER TABLE IF EXISTS` 也不会要求目标在实时目录中已存在；无限定表名的在线推断仅在带有 `RequiresExisting` 标记的目标（例如对尚未入库的新建表执行无 `IF EXISTS` 的 `ALTER TABLE`、`DROP TABLE`、`TRUNCATE TABLE` 或 `INSERT`/`UPDATE`/`DELETE`）零匹配或跨多 schema 歧义匹配时报错（若无限定表名在实时目录中唯一命中单个 schema，仍可自动解析）。在线审计这类含新建表的无限定 PostgreSQL 批次时，请显式传入 `--database <db> --schema <schema>`，或将所有目标表限定到同一个 schema；涉及多个 schema 的限定批次同样必须显式指定 `--database` 和 `--schema`。省略 `--port` 时，显式 PostgreSQL 选择使用 `5432`；显式传入的端口始终优先。CLI 不会通过探测服务来推断端口。
 - 无限定表名的 schema 解析顺序：SQL 级限定符 → `--schema` 标志 → 可访问 schema 中的唯一匹配 → 模糊时报错。
 - 连接失败时只向 stderr 打印一行有界消息。可移植输出不会包含 host、port、user、DSN、密码或原始驱动文本。空密码仍然允许；仅当服务器拒绝该空密码时，才会提示缺少 `--password-env` / `--password-file` / `--ask-password`。
 
@@ -222,7 +222,7 @@ Statement 1 has 1 finding(s)
 
 每个 rule group 最多显示：
 
-- `[level] \`rule_id\`: N finding(s)` —— 优先级 `level`（`blocker`、`warning` 或 `notice`）与去重后的 finding 计数
+- `[level] \`rule_id\`: N finding(s)` —— Finding Level（`blocker`、`warning` 或 `notice`）与去重后的 finding 计数
 - `Summary:` 与 `Suggestion:` —— 优先取规则目录文本，缺失时回退到首条 finding 的 message 和 suggestion
 - `Explain: deltascope rules explain <rule_id>` —— 可直接复制运行的命令，用于查看该规则详情
 - `Statements:` —— 触发该规则的语句序号（1 开始计数、去重；仅 global finding 时省略）
@@ -235,7 +235,7 @@ Statement 1 has 1 finding(s)
 范围与非目标：
 
 - Action Summary 仅适用于 markdown。审计 JSON 输出不新增 `action_summary` 字段，finding JSON 结构不变。
-- 优先级字段仍是 `level`；不引入 `severity` 字段。
+- Finding Level 字段仍是 `level`；不引入 `severity` 字段。
 - SDK、HTTP、MCP、SARIF、GitHub Actions、GitLab Code Quality 输出不变。
 - 不新增 parser 支持，不新增审计规则，不改变审计或规则行为。
 - 文本布局是面向人类的辅助信息，不是机器契约。自动化场景请使用 `--format json` 自行聚合 findings。
@@ -403,7 +403,8 @@ artifacts:
 
 Fingerprint 在不同运行之间保持稳定，GitLab 可据此跨流水线追踪发现。不支持的语句（解析器诊断）不会作为 Code Quality 问题输出。`location.lines.begin` 携带来自源码映射器的语句起始行号。完整示例见 [use-deltascope-in-gitlab-ci.zh-CN.md](../recipe/use-deltascope-in-gitlab-ci.zh-CN.md)。
 
-#### 内联 SQL 抑制
+<a id="内联-sql-抑制"></a>
+#### Inline Suppression（内联抑制）
 
 DeltaScope 支持在顶层 SQL 语句前置注释块中使用结构化 `--` 单行注释进行语句级内联抑制：
 
@@ -1342,7 +1343,7 @@ Rule details:
 
 #### JSON 输出
 
-`--format json` 返回稳定的包装结构。公开的优先级字段是 `level`；没有 `severity` 字段。
+`--format json` 返回稳定的包装结构。公开的 Finding Level 字段是 `level`；没有 `severity` 字段。
 
 ```bash
 deltascope config status dml.where.require --format json

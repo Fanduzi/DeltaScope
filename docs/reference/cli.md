@@ -48,9 +48,16 @@ first occurrence, and relative paths stay relative.
 With `independent`, every file starts with fresh Prospective Schema State and an
 independent rule batch. With `ordered`, the same state and batch rules carry
 across file boundaries in the resolved order. For example, a later `ALTER TABLE`
-can use the table shape established by an earlier `CREATE TABLE`. Each file
-starts with fresh parser state and 1-based source positions in both modes.
-Metadata-aware audit reuses a single client for all files.
+can use the table shape established by an earlier `CREATE TABLE`. On PostgreSQL,
+`ordered` carries minimal PostgreSQL Prospective Schema State across files
+(table-existence lifecycle and exact user column names for batch-created
+ordinary tables) alongside cross-file batch rules such as `NOT VALID` /
+`VALIDATE CONSTRAINT` pairing, while `independent` resets that state per file.
+PostgreSQL stays outside the MySQL/TiDB 1,024-statement ordered budget
+(`audit.resource_limit`) and never emits MySQL/TiDB `unknown_table_state`
+Audit Evidence Gaps. Each file starts with fresh parser state and 1-based
+source positions in both modes. Metadata-aware audit reuses a single client for
+all files.
 
 Missing or unreadable inputs, a mismatched file or directory kind, malformed
 patterns, empty directory or glob expansions, and empty or whitespace-only SQL
@@ -138,7 +145,7 @@ that connection but do not activate metadata-aware mode on their own.
   explicitly selected MySQL/TiDB metadata connection opens. Auto-detected connections apply the same check after
   identity detection so PostgreSQL database/schema values remain distinct. When `--port` is omitted, this path keeps
   the MySQL-oriented default of `3306`.
-- For PostgreSQL: pass `--dialect postgresql` explicitly and use `--database` to select the database (`postgres` when omitted). `--schema` selects the schema within that database; when `--schema` is explicitly set, `--database` is required and is never inferred from the schema value. Omitting both preserves default catalog resolution. When `--port` is omitted, the explicit PostgreSQL selection uses `5432`; an explicit port always wins. The CLI does not probe services to infer a port.
+- For PostgreSQL: pass `--dialect postgresql` explicitly and use `--database` to select the database (`postgres` when omitted). `--schema` selects the schema within that database; when `--schema` is explicitly set, `--database` is required and is never inferred from the schema value. Omitting both preserves default catalog resolution. Note that `CREATE INDEX` does not participate in `auditmeta` schema inference, and `ALTER TABLE IF EXISTS` clears `RequiresExisting`. Unqualified live schema inference blocks only when a target marked `RequiresExisting` (such as an unguarded `ALTER TABLE`, `DROP TABLE`, `TRUNCATE TABLE`, or `INSERT`/`UPDATE`/`DELETE` on a newly created table not yet in the live catalog) matches zero live schemas or matches multiple schemas ambiguously (an unqualified table that uniquely exists in one live schema still resolves automatically). When auditing online unqualified batches with newly created tables referenced by unguarded `ALTER TABLE`/`DROP TABLE`/`TRUNCATE TABLE`/DML, pass `--database <db> --schema <schema>` explicitly (or schema-qualify all target relations within a single schema); multi-schema qualified batches still require explicit `--database` and `--schema`. When `--port` is omitted, the explicit PostgreSQL selection uses `5432`; an explicit port always wins. The CLI does not probe services to infer a port.
 - Schema resolution order for unqualified table names: SQL-level qualifier → `--schema` flag →
   unique match across accessible schemas → error if ambiguous.
 - Connection failures print one bounded stderr line. Portable output never includes host, port,
@@ -268,7 +275,7 @@ When a markdown audit has findings, both the default `deltascope audit` path and
 
 Each rule group shows, at most:
 
-- `[level] \`rule_id\`: N finding(s)` — the priority `level` (`blocker`, `warning`, or `notice`) and the deduplicated finding count
+- `[level] \`rule_id\`: N finding(s)` — the Finding Level (`blocker`, `warning`, or `notice`) and the deduplicated finding count
 - `Summary:` and `Suggestion:` — rule catalog text when available, otherwise the first finding's message and suggestion
 - `Explain: deltascope rules explain <rule_id>` — a copy-paste command to inspect the rule
 - `Statements:` — 1-based indexes of the statements that triggered the rule (deduplicated; omitted for global-only findings)
@@ -281,7 +288,7 @@ Clean audits (no findings) omit the section entirely. The summary carries no raw
 Scope and non-goals:
 
 - The Action Summary is markdown-only. Audit JSON output does not add an `action_summary` field, and the finding JSON shape is unchanged.
-- `level` remains the priority field; no `severity` field is introduced.
+- `level` remains the Finding Level field; no `severity` field is introduced.
 - SDK, HTTP, MCP, SARIF, GitHub Actions, and GitLab Code Quality outputs are unchanged.
 - This adds no parser support, no audit rules, and no change to audit or rule behavior.
 - The text layout is a human-readable aid, not a machine contract. For automation, use `--format json` and aggregate findings yourself.
@@ -474,7 +481,8 @@ Field mapping:
 
 Fingerprints are stable across runs so GitLab can track findings across pipelines. Unsupported statements (parser diagnostics) are not emitted as Code Quality issues. `location.lines.begin` carries the statement-start line number from the source mapper. See [use-deltascope-in-gitlab-ci.md](../recipe/use-deltascope-in-gitlab-ci.md) for a complete recipe.
 
-#### Inline SQL Suppression
+<a id="inline-sql-suppression"></a>
+#### Inline Suppression
 
 DeltaScope supports structured statement-scoped inline suppressions using `--` single-line SQL comments in the leading comment block before a top-level statement:
 
@@ -1451,7 +1459,7 @@ Text output is intended for humans. For automation, use JSON.
 
 #### JSON output
 
-`--format json` returns a stable wrapper. The public priority field is `level`; there is no
+`--format json` returns a stable wrapper. The public Finding Level field is `level`; there is no
 `severity` field.
 
 ```bash

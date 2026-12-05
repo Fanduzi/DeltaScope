@@ -2,7 +2,7 @@
 
 This matrix lists every rule shipped with DeltaScope, its rule ID, whether it runs in offline mode, whether it requires live metadata, and its default finding level. Use this reference to understand what DeltaScope will and will not flag for a given SQL statement and audit configuration.
 
-**Offline** rules fire on SQL text alone — no database connection required. **Metadata-aware** rules additionally consume live schema or instance facts when a metadata provider is configured; without metadata they are silently skipped.
+**Offline** rules fire on SQL text alone — no database connection required. **Metadata-aware** rules consume live schema or instance facts when a metadata provider is configured; without a provider most metadata-aware rules are skipped (or emit bounded Audit Evidence Gaps where documented), while bounded existence rules can also evaluate against batch-derived Prospective Schema State (MySQL/TiDB ordered state and the PostgreSQL Minimal Prospective Schema State overlay described below).
 
 **Pattern legality checks** such as `*.name.pattern.require` and `*.name.keyword.forbid` enforce lexical validity. **Structured naming governance** such as `prefix`, `suffix`, and `contains` enforces team naming conventions. These are complementary layers, not replacements for one another.
 
@@ -29,7 +29,7 @@ Version-dependent checks (for example `ddl.index.key_length.max_bytes.require`) 
 
 ## Ordered Audit Statement Quota (MySQL/TiDB)
 
-Each MySQL/TiDB Audit request admits at most **1024 top-level normalized statements** to ordered enrichment and rule evaluation. DDL, DML, read-only, session, and already-unsupported statements each consume one slot. ALTER sub-actions, tables, columns, and semicolons inside strings are not separate units; comment-only blocks and parser failures do not invent normalized statements. Exactly 1024 statements at end of input creates no resource entry. The quota is request-local, including under concurrent calls, and does not reset after contamination, unsupported input, or policy changes. There is no request/SDK field, flag, environment variable, or policy switch for this quota. PostgreSQL keeps its existing path.
+Each MySQL/TiDB Audit request admits at most **1024 top-level normalized statements** to ordered enrichment and rule evaluation. DDL, DML, read-only, session, and already-unsupported statements each consume one slot. ALTER sub-actions, tables, columns, and semicolons inside strings are not separate units; comment-only blocks and parser failures do not invent normalized statements. Exactly 1024 statements at end of input creates no resource entry. The quota is request-local, including under concurrent calls, and does not reset after contamination, unsupported input, or policy changes. There is no request/SDK field, flag, environment variable, or policy switch for this quota. PostgreSQL stays outside this 1,024-statement quota and runs its own minimal Prospective Schema State overlay described below.
 
 The check runs after parse/extract and before target resolution, table/object/index-owner lookup, pre-state cloning, and state publication. Pre-batch instance-fact loading keeps its existing behavior. Once exhausted, the current statement and every successor skip those ordered operations, StatementRule/EvidenceReporter callbacks, and PlanEstimator/impact publication. Global rules receive only the genuinely evaluable subset. Previously saved pre-states, findings, gaps, and identities remain unchanged; unexecuted checks do not create missing-table/column findings or `unknown_table_state` gaps.
 
@@ -53,6 +53,29 @@ For `CREATE TABLE t → PROCEDURE → ADD c → CREATE INDEX idx_c(c)` under the
 | TiDB CREATE | incomplete, vendor boundary (`create_procedure`/`create_trigger`/`create_event`) | review/incomplete, unsupported error | review/incomplete, unsupported error |
 | MySQL DROP | complete, lifecycle notice only | pass/complete, nil error | review/unverified, nil error |
 | TiDB DROP | incomplete, vendor boundary | review/incomplete, unsupported error | review/incomplete, unsupported error |
+
+## PostgreSQL Minimal Prospective Schema State
+
+PostgreSQL runs a lightweight, fail-closed, exact case-sensitive Prospective Schema State overlay attached to `pgEnrichmentSession`. It stays outside the MySQL/TiDB `batchState` engine, the 1,024-statement `audit.resource_limit` budget, and MySQL/TiDB `unknown_table_state` Audit Evidence Gaps. Online it runs after stale-catalog invalidation and all 53 PG17 metadata enrichment passes; offline it runs over the normalized statements without mutating untouched statements or adding `unknown_table_state` gaps. Multi-file CLI `--order ordered` carries this state across files, while `--order independent` resets it per file.
+
+### Table-Existence Lifecycle (M3-T1, `#159`)
+
+- **Four-state, case-sensitive machine:** Tracks `(schema, table)` without case folding (`"Users"` != `"users"`) across `untracked`, `present`, `absent`, and `unknown`.
+- **Supported transitions:** Updates state for `CREATE TABLE` (including partitioned roots and default partitions; proven native refusals preserve pre-state, and `CREATE TABLE IF NOT EXISTS` is a no-op on a proven-present target while an untracked or unknown pre-state still keeps columns unknown), `DROP TABLE` (respecting proven native refusals, atomic multi-target failure without `IF EXISTS`, `CASCADE`, and tracked partitioned-root child drops), single-action `ALTER TABLE ... RENAME TO` and `SET SCHEMA`, `ATTACH`/`DETACH PARTITION`, and shared `pg_class` relation/schema DDL (views, materialized views, foreign tables, sequences, indexes, schemas).
+- **Exclusions vs. state contamination/invalidation:** Temporary targets (`CREATE TEMP TABLE` / `pg_temp*` / `pg_toast_temp*`) and three-part catalog-qualified targets are excluded from permanent-schema tracking and never mutate permanent entries (session-local temporary shadowing and uncertain `search_path` fail closed for unqualified targets). By contrast, parse failures, `Unsupported` / unknown statements, and `DROP ... CASCADE` contaminate/invalidate tracked state and withhold stale pre-batch snapshots.
+- **Planner skip & DML impact honesty:** `UPDATE` and `DELETE` skip live `EXPLAIN` (`PlanEstimator`) whenever a target is stale or prospective, keeping `ImpactSourceShape` rather than mislabeling it as `ImpactSourceMetadata`.
+- **Online explicit-schema requirement:** `CREATE INDEX` does not participate in `auditmeta` schema inference, and `ALTER TABLE IF EXISTS` clears `RequiresExisting`. Unqualified live schema inference blocks only when a target marked `RequiresExisting` (such as an unguarded `ALTER TABLE`, `DROP TABLE`, `TRUNCATE TABLE`, or `INSERT`/`UPDATE`/`DELETE` on a newly created table not yet in the catalog) matches zero live schemas — or when matches are ambiguous across schemas (an unqualified table that uniquely exists in one live schema still resolves automatically). When auditing online unqualified batches with newly created tables referenced by unguarded `ALTER TABLE`/`DROP TABLE`/`TRUNCATE TABLE`/DML, supply an explicit `--schema` / `schema` (plus `--database` on CLI) or schema-qualify all target relations within a single schema; multi-schema qualified batches still require an explicit schema.
+
+### Batch-Created Ordinary Table Column Tracking (M3-T2, `#160`)
+
+- **Admission boundary:** Records exact case-sensitive user column names only for plain ordinary `CREATE TABLE` statements in the same batch (including zero-column `CREATE TABLE t ()`). Excludes `LIKE`, `INHERITS`, `OF type`, partitioned roots/partitions, temporary or three-part catalog-qualified targets, expression-refused creates, and `IF NOT EXISTS` over an untracked or unknown pre-state (only a proven-absent pre-state admits columns; a proven-present target is a no-op).
+- **Transitions & invalidation:** Updates on single-action `ADD COLUMN`, `DROP COLUMN`, and `RENAME COLUMN`, preserves column sets across valid `RENAME TO`, `SET SCHEMA`, and column-set-preserving actions, and invalidates on multi-action `ALTER TABLE`, unmodeled actions, `ATTACH PARTITION`, or `INHERITS`/`INHERIT`.
+- **Bounded rule integration & `ALTER TABLE IF EXISTS` guard:** Resolves single-action `ddl.alter.add_column.exists.forbid` (with `ADD COLUMN IF NOT EXISTS` no-op), `ddl.alter.drop_column.exists.require` (and `ddl.pg.alter.drop_column.advisory` no-op suppression), `ddl.alter.rename_column.exists.require`, `ddl.alter.rename_column.target.exists.forbid`, and standalone `ddl.create_index.columns.exists.require` (exact key and `INCLUDE` column checks plus absent-table `table_not_found` blocker; expression-only indexes stay clean). `ALTER TABLE IF EXISTS` stays guarded by live PG17 `PGRelation` / `pgAlterRelation` proof rather than prospective column resolution, so it continues to owe live relation/column evidence when `PGRelation` proof is absent. Prospective snapshots are withheld from column-attribute rules such as `ddl.table.primary_key.bigint.require` so empty prospective column types never cause false BIGINT primary-key blockers.
+- **Dependency-risk fail-closed handling:** Stored generated columns, foreign keys, and dependent object DDL (`CREATE VIEW` / `MATERIALIZED VIEW` / `RULE` / `TRIGGER` / `POLICY` / `STATISTICS` / `PUBLICATION` / `FUNCTION` / `PROCEDURE`) mark inbound dependency risk so `RESTRICT` or unqualified `DROP COLUMN` emits an `unproven_column_target` (`column.pg_dependencies`) Audit Evidence Gap instead of claiming success (`CASCADE` resolves presence without projecting cascaded effects and invalidates the post-drop column set).
+- **Strict PG17 catalog non-fabrication & privacy:** Prospective snapshots never populate live `PGRelation`, `PGColumns`, `PGConstraints`, primary keys, indexes, constraints, or options, and all internal markers remain private (`json:"-"`).
+- **Deferred boundaries:** Prospective primary-key, index, constraint, partition, relation-kind, column type/default/nullability, and system-column shapes; `DROP COLUMN CASCADE` effect projection; multi-action `ALTER TABLE` resolution; full temporary-table or `search_path` simulation; cross-database three-part relation tracking; and prospective-aware live schema inference without explicit `--schema`.
+
+See [M3-T1 decision](../decisions/2026-12-05-m3-t1-pg-prospective-table-state.md) and [M3-T2 decision](../decisions/2026-12-05-m3-t2-pg-prospective-column-state.md).
 
 ### PostgreSQL column storage/compression and system targets
 
@@ -478,24 +501,33 @@ Alter-path index checks reuse the same logic as CREATE TABLE.
 | `ddl.index.redundant_left_prefix.forbid` | Newly added index is a left-prefix subset of an existing or simultaneously added index | ✓ / ✓ | ✓ | warning |
 | `ddl.index.redundant_unique_overlap.forbid` | Newly added index is made redundant by an overlapping unique index | ✓ / ✓ | ✓ | warning |
 
-### Existence Checks (Metadata-Aware Only)
+### Existence Checks (Metadata-Aware & Prospective Schema State)
 
 These rules evaluate against a request-local ordered schema view: a live table snapshot when
-metadata is configured, or a state derived from earlier statements in the same audit batch for
-MySQL and TiDB. Table existence (`exists.alter`, `exists.create`), every column/index
-member-existence rule (`add`/`drop`/`modify`/`change`/`rename` column and `add`/`drop`/`rename`
-index), drop-primary-key existence, and standalone `CREATE INDEX` column existence emit
-`unknown_table_state` evidence gaps on MySQL/TiDB when the state cannot be established; the
-remaining rules are still skipped without usable state. PostgreSQL never emits these gaps.
+metadata is configured, a state derived from earlier statements in the same audit batch for
+MySQL and TiDB, or — both online and offline — the minimal PostgreSQL Prospective Schema State
+for table existence (`ddl.table.exists.create.forbid`, `ddl.table.exists.alter.require`,
+`dml.table.exists.require`), single-action `ADD`/`DROP`/`RENAME COLUMN` on batch-created
+ordinary tables, and standalone `CREATE INDEX` column existence
+(`ddl.create_index.columns.exists.require`). Table existence (`exists.alter`, `exists.create`),
+every column/index member-existence rule (`add`/`drop`/`modify`/`change`/`rename` column and
+`add`/`drop`/`rename` index), drop-primary-key existence, and standalone `CREATE INDEX` column
+existence (`ddl.create_index.columns.exists.require`) emit `unknown_table_state` Audit Evidence
+Gaps on MySQL/TiDB when the state cannot be established; the remaining rules are still skipped
+without usable state. PostgreSQL never emits `unknown_table_state` gaps: offline untouched
+statements stay skipped/clean, and `ddl.create_index.columns.exists.require` applies on
+PostgreSQL only when the target table is prospectively absent (`table_not_found`) or a
+batch-created ordinary table with known exact case-sensitive columns (checking key and `INCLUDE`
+members while keeping expression-only indexes clean).
 
 | Rule ID | Check Description | Offline | Metadata | Default Level |
 |---------|-------------------|:-------:|:--------:|---------------|
-| `ddl.alter.column.add.exists` | Column being added already exists in the current schema | ✗ | ✓ | blocker |
-| `ddl.create_index.columns.exists` | Standalone `CREATE INDEX` references a column missing from the target table | ✗ | ✓ | blocker |
-| `ddl.alter.column.drop.exists` | Column being dropped does not exist in the current schema | ✗ | ✓ | blocker |
-| `ddl.alter.column.modify.exists` | Column being modified does not exist in the current schema | ✗ | ✓ | blocker |
-| `ddl.alter.column.change.exists` | Column being changed does not exist in the current schema | ✗ | ✓ | blocker |
-| `ddl.alter.column.rename.exists` | Column being renamed does not exist in the current schema | ✗ | ✓ | blocker |
+| `ddl.alter.add_column.exists.forbid` | Column being added already exists in the current schema (or batch-derived Prospective Schema State) | Conditional (Prospective Schema State) | ✓ | blocker |
+| `ddl.create_index.columns.exists.require` | Standalone `CREATE INDEX` references a column missing from the target table (MySQL/TiDB ordered/live state; PostgreSQL batch-created ordinary table exact key/`INCLUDE` columns or prospectively absent table) | Conditional (Prospective Schema State) | ✓ | blocker |
+| `ddl.alter.drop_column.exists.require` | Column being dropped does not exist in the current schema (or batch-derived Prospective Schema State) | Conditional (Prospective Schema State) | ✓ | blocker |
+| `ddl.alter.modify_column.exists.require` | Column being modified does not exist in the current schema | Conditional (MySQL/TiDB) | ✓ | blocker |
+| `ddl.alter.change_column.exists.require` | Column being changed does not exist in the current schema | Conditional (MySQL/TiDB) | ✓ | blocker |
+| `ddl.alter.rename_column.exists.require` | Column being renamed does not exist in the current schema (or batch-derived Prospective Schema State) | Conditional (Prospective Schema State) | ✓ | blocker |
 | `ddl.alter.index.add.exists` | Index being added already exists in the current schema | ✗ | ✓ | blocker |
 | `ddl.alter.index.drop.exists` | Index being dropped does not exist in the current schema | ✗ | ✓ | blocker |
 | `ddl.alter.index.rename.exists` | Index being renamed does not exist in the current schema | ✗ | ✓ | blocker |
@@ -1640,13 +1672,13 @@ The offline impact path is dialect-normalized. For MySQL, TiDB, and PostgreSQL, 
 
 | Rule ID | Check Description | Offline | Metadata | Default Level |
 |---------|-------------------|:-------:|:--------:|:-------------:|
-| `dml.table.exists.require` | MySQL/TiDB/PostgreSQL INSERT, UPDATE, or DELETE targets a table absent from live metadata | ✗ | ✓ | blocker |
+| `dml.table.exists.require` | MySQL/TiDB/PostgreSQL INSERT, UPDATE, or DELETE targets a table absent from live metadata or prospectively absent (for example, dropped earlier in the same PostgreSQL batch) | Conditional (PG Prospective Schema State) | ✓ | blocker |
 
 ---
 
 ## Metadata-Aware Capabilities
 
-When a metadata provider is configured, DeltaScope loads live facts from the target database before evaluation. These facts unlock the metadata-gated rules listed above. Without a provider, all metadata-aware rules are silently skipped and the audit remains safe to run offline.
+When a metadata provider is configured, DeltaScope loads live facts from the target database before evaluation. These facts unlock the metadata-gated rules listed above. Without a provider, rules that require live catalog or instance facts are skipped (or emit bounded Audit Evidence Gaps where documented), while bounded existence checks — including MySQL/TiDB ordered schema state and PostgreSQL Minimal Prospective Schema State — still evaluate against batch-derived state when earlier statements establish it, keeping offline audits safe without a database connection.
 
 ### Instance Facts
 
