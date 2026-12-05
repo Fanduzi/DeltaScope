@@ -10,6 +10,7 @@ fi
 
 # --- Determine diff source ---
 REF="${1:-}"
+DIFF_MODE=""
 
 if [[ -n "$REF" ]]; then
   # Explicit ref range, e.g. main...HEAD
@@ -17,21 +18,21 @@ if [[ -n "$REF" ]]; then
     echo "decision-record-gate: cannot resolve ref range '$REF'" >&2
     exit 1
   }
-  DIFF_TEXT=$(git diff "$REF" -- 2>/dev/null) || true
+  DIFF_MODE="ref"
 elif git diff --cached --quiet 2>/dev/null; then
   if git diff --quiet 2>/dev/null; then
     # No staged and no unstaged changes — fall back to main...HEAD
     DIFF_FILES=$(git diff --name-only main...HEAD 2>/dev/null) || true
-    DIFF_TEXT=$(git diff main...HEAD -- 2>/dev/null) || true
+    DIFF_MODE="main"
   else
     # Unstaged changes only
     DIFF_FILES=$(git diff --name-only)
-    DIFF_TEXT=$(git diff --)
+    DIFF_MODE="unstaged"
   fi
 else
   # Staged changes
   DIFF_FILES=$(git diff --cached --name-only)
-  DIFF_TEXT=$(git diff --cached --)
+  DIFF_MODE="staged"
 fi
 
 if [[ -z "$DIFF_FILES" ]]; then
@@ -40,7 +41,7 @@ if [[ -z "$DIFF_FILES" ]]; then
 fi
 
 # --- Check: already has docs/decisions/*.md? ---
-if echo "$DIFF_FILES" | grep -qE '^docs/decisions/.*\.md$'; then
+if grep -qE '^docs/decisions/.*\.md$' <<< "$DIFF_FILES"; then
   echo "decision-record-gate: docs/decisions/*.md present in diff, PASS"
   exit 0
 fi
@@ -65,7 +66,7 @@ TRIGGER_PATHS=(
 
 PATH_HIT=false
 for pattern in "${TRIGGER_PATHS[@]}"; do
-  if echo "$DIFF_FILES" | grep -qE "$pattern"; then
+  if grep -qE "$pattern" <<< "$DIFF_FILES"; then
     PATH_HIT=true
     break
   fi
@@ -77,6 +78,24 @@ if [[ "$PATH_HIT" != "true" ]]; then
 fi
 
 # --- Trigger keywords ---
+# Load diff text lazily so large diffs with an ADR or without trigger paths
+# return immediately without materializing the full patch in memory.
+DIFF_TEXT=""
+case "$DIFF_MODE" in
+  ref)
+    DIFF_TEXT=$(git diff "$REF" -- 2>/dev/null) || true
+    ;;
+  main)
+    DIFF_TEXT=$(git diff main...HEAD -- 2>/dev/null) || true
+    ;;
+  unstaged)
+    DIFF_TEXT=$(git diff --)
+    ;;
+  staged)
+    DIFF_TEXT=$(git diff --cached --)
+    ;;
+esac
+
 TRIGGER_KEYWORDS=(
   'defer'
   'deferred'
@@ -105,7 +124,7 @@ TRIGGER_KEYWORDS=(
 KEYWORD_HIT=false
 MATCHED_KEYWORD=""
 for kw in "${TRIGGER_KEYWORDS[@]}"; do
-  if echo "$DIFF_TEXT" | grep -qi -- "$kw"; then
+  if grep -qi -- "$kw" <<< "$DIFF_TEXT"; then
     KEYWORD_HIT=true
     MATCHED_KEYWORD="$kw"
     break
