@@ -1,5 +1,5 @@
 # action.yml — DeltaScope GitHub Actions Composite Action
-# Caller usage: uses: Fanduzi/deltascope@v0.515.0
+# Caller usage: uses: Fanduzi/deltascope@v0.520.0
 name: 'DeltaScope SQL Audit'
 description: 'Audit MySQL, TiDB, and PostgreSQL migrations with inline annotations, a job summary, and an optional idempotent PR comment.'
 author: 'Fanduzi'
@@ -10,7 +10,7 @@ branding:
 
 inputs:
   version:
-    description: 'DeltaScope release tag to download (e.g. v0.515.0). Defaults to latest.'
+    description: 'DeltaScope release tag to download (e.g. v0.520.0). Defaults to latest.'
     required: false
     default: 'latest'
   files:

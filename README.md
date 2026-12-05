@@ -55,8 +55,8 @@ brew install --cask deltascope
 Pin a specific release:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v0.515.0/install.sh | \
-  DELTASCOPE_VERSION=v0.515.0 sh
+curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v0.520.0/install.sh | \
+  DELTASCOPE_VERSION=v0.520.0 sh
 ```
 
 ## MCP
@@ -189,7 +189,7 @@ overrides:
     level: blocker
 ```
 
-Omitting both `--preset` and `--config` keeps the full `strict` default policy, so existing pipelines do not change behavior. Offline audits without a database connection can report `coverage.status=unverified` and `verdict=review` with zero findings while still exiting `0` under `--fail-on blocker`; that is an evidence gap, not a clean bill of health. See [Configuration](docs/reference/config.md) for preset contents and `overrides:` merge rules.
+Omitting both `--preset` and `--config` keeps the shipped `strict` default policy (which in `v0.520.0` removes default false positives from `#152`). Offline audits without a database connection can report `coverage.status=unverified` and `verdict=review` with zero findings while still exiting `0` under `--fail-on blocker`; that is an evidence gap, not a clean bill of health. See [Configuration](docs/reference/config.md) for preset contents and `overrides:` merge rules.
 
 ### Audit Contracts & Capabilities
 
@@ -249,14 +249,14 @@ Audit formats are `markdown` (default), `json`, `github-actions`, `github-summar
 Use the composite action for a one-step audit with inline annotations and a job summary:
 
 ```yaml
-- uses: Fanduzi/deltascope@v0.515.0
+- uses: Fanduzi/deltascope@v0.520.0
   with:
     dialect: postgresql
     preset: safety
     files: migrations/**/*.sql
 ```
 
-The release after `v0.515.0` will add multi-dialect and `preset` inputs and PR comment upsert. Until then, use the read-only CLI workflow for `config lint --strict`, inline annotations, and a job summary. [docs/examples/github-actions.yml](docs/examples/github-actions.yml)
+For a read-only CLI workflow with `config lint --strict`, inline annotations, and a job summary without PR comments, see [docs/examples/github-actions.yml](docs/examples/github-actions.yml).
 
 To enable PR comments in the composite action, grant `pull-requests: write` to the job using the default `${{ github.token }}`. Set `token: ''` to disable comments. For the output formats, see the [CLI reference](docs/reference/cli.md).
 

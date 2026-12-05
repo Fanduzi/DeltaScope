@@ -55,8 +55,8 @@ brew install --cask deltascope
 固定版本安装：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v0.515.0/install.sh | \
-  DELTASCOPE_VERSION=v0.515.0 sh
+curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v0.520.0/install.sh | \
+  DELTASCOPE_VERSION=v0.520.0 sh
 ```
 
 ## MCP
@@ -189,11 +189,11 @@ overrides:
     level: blocker
 ```
 
-同时省略 `--preset` 与 `--config` 时仍使用完整的 `strict` 默认策略，现有流水线行为不变。没有数据库连接的离线审计可能报告 `coverage.status=unverified`、`verdict=review` 且零 finding，但在 `--fail-on blocker` 下仍以 `0` 退出；这是证据缺口，不是“完全没问题”。预设内容与 `overrides:` 合并规则见[配置参考](docs/reference/config.zh-CN.md)。
+同时省略 `--preset` 与 `--config` 时仍使用默认的 `strict` 策略（`v0.520.0` 已同步移除了 `#152` 中的默认误报）。没有数据库连接的离线审计可能报告 `coverage.status=unverified`、`verdict=review` 且零 finding，但在 `--fail-on blocker` 下仍以 `0` 退出；这是证据缺口，不是“完全没问题”。预设内容与 `overrides:` 合并规则见[配置参考](docs/reference/config.zh-CN.md)。
 
-### 审计合同与能力
+### 审计契约与能力
 
-- **覆盖与错误**：`coverage.status` 为 `complete`、`unverified` 或 `incomplete`。已识别但不支持的语句保留在 `statements` 中，标记 `coverage.status=incomplete` 并携带有界 `unsupported` 证据，verdict 至少为 `review`，通过 `ErrUnsupportedStatement`（SDK）、CLI 退出 1、HTTP 400 或 MCP `isError=true` 暴露。缺失的元数据事实成为非 finding 的 `evidence_gaps`（`rule_id`、`reason_code`、`required_facts`）：语句标记为 `unverified`，verdict 降为 `review`，并按 warning 等效权重参与 `--fail-on`。详见 [CLI 参考](docs/reference/cli.zh-CN.md)。
+- **覆盖与错误**：`coverage.status` 为 `complete`、`unverified` 或 `incomplete`。已识别但不支持的语句保留在 `statements` 中，标记 `coverage.status=incomplete` 并携带有界 `unsupported` 证据，verdict 至少为 `review`，通过 `ErrUnsupportedStatement`（SDK）、CLI 退出 1、HTTP 400 或 MCP `isError=true` 暴露。缺失的元数据事实成为非 finding 的 `evidence_gaps`（`rule_id`、`reason_code`、`required_facts`）：语句标记为 `unverified`，将原本为 `pass` 的 verdict 提升至至少 `review`（不会降级 `reject`），并按 warning 等效权重参与 `--fail-on`。详见 [CLI 参考](docs/reference/cli.zh-CN.md)。
 - **有序审计配额（MySQL/TiDB）**：每个请求最多处理 1024 条顶层、已归一化 statement。后续语句保留在结果中，标记 `coverage.status=incomplete` 并携带 `audit.resource_limit` 证据；这不是 policy rule，真正的 parser failure 仍优先。详见[有序审计语句配额](docs/reference/audit-capability-matrix.zh-CN.md#ordered-audit-statement-quota)。
 - **存储对象生命周期（MySQL/TiDB）**：存储过程、函数、触发器、事件的体只做静态分析，绝不执行；定义或删除对象不会改动同名外层表。详见[存储对象生命周期与外层表状态](docs/reference/audit-capability-matrix.zh-CN.md#stored-object-lifecycle-and-outer-table-state)。
 - **版本与实例事实**：离线用 `--target-version [v]MAJOR.MINOR.PATCH` 提供版本；在线以观测到的服务器身份为准，原始 banner 不会出现在输出中。缺失事实产生有界 `evidence_gaps`，绝不按默认值处理。详见[版本身份与实例事实](docs/reference/audit-capability-matrix.zh-CN.md#version-identity-and-instance-facts)。
@@ -249,20 +249,20 @@ deltascope audit --file ./migrations.sql --format github-summary --fail-on none 
 单步完成审核、内联注解和任务摘要：
 
 ```yaml
-- uses: Fanduzi/deltascope@v0.515.0
+- uses: Fanduzi/deltascope@v0.520.0
   with:
     dialect: postgresql
     preset: safety
     files: migrations/**/*.sql
 ```
 
-`v0.515.0` 之后的下一个版本将支持多方言和 `preset` 输入，并可创建或更新 PR 评论。在该版本发布前，可用只读 CLI 工作流运行 `config lint --strict`、生成内联注解和任务摘要。见 [docs/examples/github-actions.yml](docs/examples/github-actions.yml)。
+如果只需要只读 CLI 工作流来运行 `config lint --strict`、生成内联注解和任务摘要（不发 PR 评论），见 [docs/examples/github-actions.yml](docs/examples/github-actions.yml)。
 
 要让复合操作使用默认的 `${{ github.token }}` 发布 PR 评论，请为任务授予 `pull-requests: write` 权限。设置 `token: ''` 可关闭评论。输出格式见 [CLI 参考](docs/reference/cli.zh-CN.md)。
 
 在 GitLab CI 中使用 `--format gitlab-codequality` 并将 `gl-code-quality-report.json` 发布为 Code Quality 制品；详见 [use-deltascope-in-gitlab-ci.zh-CN.md](docs/recipe/use-deltascope-in-gitlab-ci.zh-CN.md)。
 
-在 CI 中校验策略配置。干净的配置打印 `Config OK`；仅有替换风险告警的配置打印 `Config OK with warnings` 并以退出码 0 结束。加上 `--strict` 可在这些告警上失败：
+在 CI 中校验策略配置。配置通过校验时输出 `Config OK`；仅有替换风险告警的配置输出 `Config OK with warnings` 并以退出码 0 结束。加上 `--strict` 可在这些告警上失败：
 
 ```bash
 deltascope config lint --file ./deltascope.yaml --strict
@@ -499,13 +499,13 @@ make pg-confidence-gates # PostgreSQL confidence 总入口
 ## HTTP 服务
 
 ```bash
-deltascope-server --port 8080
+deltascope-server -listen 127.0.0.1:8083
 ```
 
 使用 runtime config 启动（日志和元数据默认值）：
 
 ```bash
-deltascope-server --port 8080 -runtime-config /etc/deltascope/runtime.yaml
+deltascope-server -listen 127.0.0.1:8083 -runtime-config /etc/deltascope/runtime.yaml
 ```
 
 完整 runtime config 示例见 [docs/examples/runtime-config.yaml](docs/examples/runtime-config.yaml)。

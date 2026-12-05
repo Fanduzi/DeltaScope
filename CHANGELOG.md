@@ -6,6 +6,35 @@ The format follows Keep a Changelog and the project uses semantic versioning for
 
 ## [Unreleased]
 
+## [v0.520.0] - 2026-12-05
+
+### Added
+
+- Built-in policy presets (`safety`, `standard`, `strict`) and field-level YAML `overrides:` across CLI, HTTP, MCP, and the Go SDK, with `strict` remaining the backward-compatible default (#153).
+- Structured, fail-closed `Inline Suppression` (`-- deltascope:ignore <rule_id>[, ...] reason="..."`) with policy gating (`allow_blocker: false` default) and explicit report visibility across JSON, Markdown, GitHub Summary, SARIF 2.1.0, SDK, HTTP, and MCP (#155).
+- Multi-file, directory, glob, and ordered migration-chain CLI auditing (`--file`, `--dir`, `--glob`, `--order independent|ordered`) with per-file parser isolation, shared metadata client reuse, cross-file batch rules (plus MySQL/TiDB `Prospective Schema State` and ordered statement budget in ordered mode), and per-file attribution across all six output formats plus `--quiet` (#156).
+- Multi-dialect composite GitHub Action (`action.yml`) inputs (`dialect`, `preset`, `target-version`), Linux/macOS runner support, structured `outputs.result`, and opt-in idempotent PR comment upsert (#154).
+- Lightweight verification evidence policy (`docs/verification/README.md`, `ARCHIVE_INDEX.md`) and automated `make verification-hygiene-gate` enforcement (#157).
+
+### Changed
+
+- Consolidated the 53 sequential PostgreSQL metadata enrichment calls into a declarative `pgEnrichmentPasses` pipeline and `pgEnrichmentSession` seam, modularized the four largest production Go files with zero behavior changes, and published `docs/quality/architecture-review-2026-12-05.md` (#158).
+- Pruned 37,832 historical raw dump files from `docs/verification/` while retaining all 370 original Markdown summaries byte-for-byte (#157).
+- Streamlined bilingual Quick Start sections in `README.md` and `README_ZH.md` (#154).
+
+### Fixed
+
+- Removed default-policy false positives for auto-increment/identity/generated/serial defaults, PostgreSQL `bigserial`/`serial8` primary keys, PostgreSQL inline comment checks, PostgreSQL literal-default rewrite advisories, and stuttered catalog summaries (#152).
+- Fixed `scripts/check_decision_record.sh` SIGPIPE false-negatives under `pipefail` and deferred full diff loading until needed.
+
+### Non-Goals
+
+- Not SQL execution, authorization, or a SQL syntax/grammar coverage claim.
+- Not PostgreSQL `Prospective Schema State` implementation yet (`pgEnrichmentSession` only establishes the internal seam).
+- Not an MCP Query Access tool; `level` remains the public Finding Level field (no `severity` field).
+
+[Release notes](docs/releases/release-notes-v0.520.0.md) · [中文发行说明](docs/releases/release-notes-v0.520.0.zh-CN.md)
+
 ## [v0.515.0] - 2026-12-03
 
 ### Added

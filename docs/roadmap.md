@@ -4,24 +4,19 @@ This roadmap tracks near-term engineering milestones and explicit follow-up work
 
 It is not a promise of exhaustive SQL grammar support. DeltaScope continues to prioritize tested, auditable, offline-first coverage over broad syntax claims.
 
-## Current Milestone (in progress on `milestone/m2-hygiene-architecture`): Repository Hygiene & Architecture Convergence
+## Latest Completed Milestone: v0.520.0 DX, CI, Inline Suppression & Architecture Convergence
 
-This milestone batch builds on the DX & CI Foundation (`#151`) and M2 Batch 1 (`#155`, `#156`) landed on `main`, and is not a release announcement.
+v0.520.0 ships Milestone 1 (DX & CI Foundation, `#151`–`#154`) and Milestone 2 (Inline Suppression, Multi-File CLI, Repository Hygiene & Architecture Convergence, `#155`–`#158`). [Release notes](releases/release-notes-v0.520.0.md) · [中文发行说明](releases/release-notes-v0.520.0.zh-CN.md)
 
-- **M2-T3 (#157) — repository hygiene and lightweight verification evidence policy:** pruned raw run dumps from `docs/verification/` (`38,202 → 372` tracked files; `786.5 MB → 1.89 MB` logical bytes; `~2.8 GiB → 2.7 MiB` on disk), retained all 370 original Markdown summaries byte-for-byte with an archive retrieval index pointing at `3036bb52` and `v0.515.0`, and enforced `make verification-hygiene-gate` (`.md`/`.sha256` only, `<=256 KiB` per file, `<=1,000` files, `<=10 MiB` total). [Decision](decisions/2026-12-05-m2-t3-verification-evidence-hygiene.md).
-- **M2-T4 (#158) — second architecture review and convergence:** consolidated the 53 sequential PostgreSQL metadata enrichment passes in `internal/application/audit/metadata.go` into the declarative `pgEnrichmentPasses` pipeline and `pgEnrichmentSession` seam (establishing the attachment point for Milestone 3 minimal PostgreSQL `Prospective Schema State`), modularized the four largest production Go files (`tidb/extractor.go`, `audit/batch_state.go`, `mysql/provider.go`, `postgresql/extractor_ddl_alter.go`) into cohesive sibling files with zero behavior changes, and published the second architecture review. [Architecture review](quality/architecture-review-2026-12-05.md) · [Decision](decisions/2026-12-05-m2-t4-architecture-convergence-and-pg-pipeline.md).
-
-## Landed on `main` (unreleased): Inline Suppression, Multi-File CLI & DX/CI Foundation
-
-Landed on `main` (`3036bb52`, building on DX & CI Foundation `#151` at `7169acfc`); no new release tag is claimed yet. The latest completed release remains v0.515.0 below.
-
-- **M2-T1 (#155) — structured inline SQL suppression:** leading `-- deltascope:ignore <rule_id>[, ...] reason="..."` comments on top-level statements, policy-gated via `inline_suppression:` (`enabled: true`, `allow_blocker: false` default), fail-closed rejections without raw comment echo, explicit visibility across JSON/Markdown/GitHub Summary/SARIF 2.1.0/SDK/HTTP/MCP, and byte-identical directive-free output. [Decision](decisions/2026-12-05-m2-t1-inline-sql-suppression.md).
-- **M2-T2 (#156) — multi-file, directory, glob, and ordered migration-chain CLI audit:** repeatable `--file`, `--dir`, and `--glob` inputs with `--order independent|ordered`, per-file BOM/`DELIMITER`/line isolation, cross-file `Prospective Schema State` and batch rules in ordered mode, shared metadata client reuse, per-file attribution across all six output formats plus `--quiet`, and byte-identical single-input output. [Decision](decisions/2026-12-05-m2-t2-cli-multifile-and-migration-chain.md).
 - **DX-T1 (#152) — default-policy false-positive fixes:** auto-increment, identity, generated, and PostgreSQL serial columns stop requiring an authored default; `bigserial`/`serial8` count as bigint primary keys; inline comment checks stay MySQL/TiDB; constant literal defaults no longer trigger the PostgreSQL rewrite advisory; catalog summaries stop stuttering. [Decision](decisions/2026-12-05-dx-t1-default-false-positive-fixes.md).
 - **DX-T2 (#153) — policy presets and overrides:** built-in `safety`, `standard`, and `strict` presets, backward-compatible `strict` default, safe incremental `preset:` + `overrides:` YAML, and `config init --preset`. [Decision](decisions/2026-12-05-dx-t2-policy-presets-and-overrides.md).
 - **DX-T3 (#154) — composite action and Quick Start:** multi-dialect `action.yml` inputs (`dialect`, `preset`, `target-version`), native `github-actions` annotations and `github-summary`, Linux and macOS runners, an idempotent PR comment, plus a shorter bilingual Quick Start. [Decision](decisions/2026-12-05-dx-t3-action-output-and-pr-comment-contract.md).
+- **M2-T1 (#155) — structured inline SQL suppression:** leading `-- deltascope:ignore <rule_id>[, ...] reason="..."` comments on top-level statements, policy-gated via `inline_suppression:` (`enabled: true`, `allow_blocker: false` default), fail-closed rejections without raw comment echo, explicit visibility across JSON/Markdown/GitHub Summary/SARIF 2.1.0/SDK/HTTP/MCP, and byte-identical directive-free output. [Decision](decisions/2026-12-05-m2-t1-inline-sql-suppression.md).
+- **M2-T2 (#156) — multi-file, directory, glob, and ordered migration-chain CLI audit:** repeatable `--file`, `--dir`, and `--glob` inputs with `--order independent|ordered`, per-file BOM/`DELIMITER`/line isolation, cross-file batch rules in ordered mode (plus `Prospective Schema State` and the ordered statement budget on MySQL/TiDB), shared metadata client reuse, per-file attribution across all six output formats plus `--quiet`, and byte-identical single-input output. [Decision](decisions/2026-12-05-m2-t2-cli-multifile-and-migration-chain.md).
+- **M2-T3 (#157) — repository hygiene and lightweight verification evidence policy:** pruned raw run dumps from `docs/verification/` (`38,202 → 372` tracked files; `786.5 MB → 1.89 MB` logical bytes; `~2.8 GiB → 2.7 MiB` on disk), retained all 370 original Markdown summaries byte-for-byte with an archive retrieval index pointing at `3036bb52` and `v0.515.0`, and enforced `make verification-hygiene-gate` (`.md`/`.sha256` only, `<=256 KiB` per file, `<=1,000` files, `<=10 MiB` total). [Decision](decisions/2026-12-05-m2-t3-verification-evidence-hygiene.md).
+- **M2-T4 (#158) — second architecture review and convergence:** consolidated the 53 sequential PostgreSQL metadata enrichment passes in `internal/application/audit/metadata.go` into the declarative `pgEnrichmentPasses` pipeline and `pgEnrichmentSession` seam (establishing the attachment point for Milestone 3 minimal PostgreSQL `Prospective Schema State`), modularized the four largest production Go files (`tidb/extractor.go`, `audit/batch_state.go`, `mysql/provider.go`, `postgresql/extractor_ddl_alter.go`) into cohesive sibling files with zero behavior changes, and published the second architecture review. [Architecture review](quality/architecture-review-2026-12-05.md) · [Decision](decisions/2026-12-05-m2-t4-architecture-convergence-and-pg-pipeline.md).
 
-## Latest Completed Milestone: v0.515.0 Rule-Family Follow-up
+## Previous Completed Milestone: v0.515.0 Rule-Family Follow-up
 
 v0.515.0 expands catalog-backed PostgreSQL 17 DDL checks and improves MySQL stored-object and MySQL/TiDB index-dependency auditing. The program ledger records 19 families, 63 original inventory rows, and 379 version cells with their associated evidence and limits. [Release notes](releases/release-notes-v0.515.0.md) · [Rule-family ledger](plans/2026-11-17-rule-backlog-ledger.md#program-closeout-for-the-19-planned-families)
 
@@ -69,7 +64,7 @@ The upgrade replay compares both published CLIs for partition-root `ALTER TABLE`
 - One shared connection-resolution path for metadata-aware Audit and Online Query Access on CLI, HTTP, and MCP. The path stops before open. Audit still uses the pool opener; Query Access still pins a session.
 - `rulepresence.Of`, `spec.DML.MutationTargets`, markdown-owned Unsupported/Diagnostics, `NewOnlineQueryAccessSessionFromIdentifiedConn`, and unexported unused identity-resolver helpers.
 - Supported rule-and-dialect fixture coverage remains 586/586 (100.0%) across 286 YAML fixtures; this is fixture coverage, not SQL syntax or grammar coverage. Rule Catalog is 376 rules, including three default-disabled `dml.impact.*` rows.
-- [2026-09-06 transport connection resolution](docs/decisions/2026-09-06-transport-connection-resolution.md) and [2026-09-07 architecture-review follow-through](docs/decisions/2026-09-07-architecture-review-follow-through.md) are the accepted boundary records.
+- [2026-09-06 transport connection resolution](decisions/2026-09-06-transport-connection-resolution.md) and [2026-09-07 architecture-review follow-through](decisions/2026-09-07-architecture-review-follow-through.md) are the accepted boundary records.
 
 ### Non-Goals
 
@@ -84,7 +79,7 @@ The upgrade replay compares both published CLIs for partition-root `ALTER TABLE`
 
 - [#65](https://github.com/Fanduzi/DeltaScope/issues/65)–[#76](https://github.com/Fanduzi/DeltaScope/issues/76) land in the Official Distribution: CLI `fail_on_triggered`, installer `v` prefix, Catalog vs Loaded vs `fk_forbid`, distinct empty-SQL errors, Node 24 fail-closed launcher, source-build version stamps, PR unit gates, MCP Query Access unavailability, Action pin, default-disabled `dml.impact.*` catalog rows, `audit -h` help, and HTTP `connection_ref` as `invalid_request`.
 - Supported rule-and-dialect fixture coverage remains 586/586 (100.0%) across 286 YAML fixtures; this is fixture coverage, not SQL syntax or grammar coverage. Rule Catalog is 376 rules, including three default-disabled `dml.impact.*` rows.
-- [2026-09-04 named public signals](docs/decisions/2026-09-04-named-public-signals.md) is the accepted boundary record.
+- [2026-09-04 named public signals](decisions/2026-09-04-named-public-signals.md) is the accepted boundary record.
 
 ### Non-Goals
 
