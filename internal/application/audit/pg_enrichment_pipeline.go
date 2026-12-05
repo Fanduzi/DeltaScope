@@ -20,16 +20,13 @@ const (
 )
 
 // pgEnrichmentSession carries the shared state for one PostgreSQL metadata
-// enrichment pass sequence.
-//
-// Milestone 3 seam: minimal PostgreSQL Prospective Schema State attaches to
-// this session struct rather than threading extra parameters across all 53
-// individual enrichPG* pass calls.
+// enrichment pass sequence, including minimal prospective table-existence state.
 type pgEnrichmentSession struct {
 	request     *MetadataRequest
 	statements  []spec.Statement
 	freshPrefix int
 	snapshots   map[[2]string]*spec.TableSnapshot
+	prospective *pgProspectiveState
 }
 
 func (s *pgEnrichmentSession) targetStatements(scope pgPassScope) []spec.Statement {
@@ -156,13 +153,45 @@ func enrichPostgreSQLMetadata(
 	snapshots map[[2]string]*spec.TableSnapshot,
 ) error {
 	freshPrefix := invalidateStalePGTargetCatalogs(enriched, failures)
+	requestSchema := ""
+	if request != nil {
+		requestSchema = request.Schema
+	}
 	session := &pgEnrichmentSession{
 		request:     request,
 		statements:  enriched,
 		freshPrefix: freshPrefix,
 		snapshots:   snapshots,
+		prospective: newPGProspectiveState(requestSchema, snapshots),
 	}
-	return runPGEnrichmentPasses(ctx, session, pgEnrichmentPasses)
+	if err := runPGEnrichmentPasses(ctx, session, pgEnrichmentPasses); err != nil {
+		return err
+	}
+	applyPGProspectiveState(session, failures)
+	return nil
+}
+
+func enrichPostgreSQLOfflineProspectiveState(
+	request *MetadataRequest,
+	statements []spec.Statement,
+	failures []parseFailure,
+) []spec.Statement {
+	if len(statements) == 0 {
+		return statements
+	}
+	enriched := make([]spec.Statement, len(statements))
+	copy(enriched, statements)
+	requestSchema := ""
+	if request != nil {
+		requestSchema = request.Schema
+	}
+	session := &pgEnrichmentSession{
+		request:     request,
+		statements:  enriched,
+		prospective: newPGProspectiveState(requestSchema, nil),
+	}
+	applyPGProspectiveState(session, failures)
+	return enriched
 }
 
 func runPGEnrichmentPasses(ctx context.Context, session *pgEnrichmentSession, passes []pgEnrichmentPass) error {

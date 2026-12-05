@@ -11,13 +11,15 @@ import (
 )
 
 func extractInsert(stmt *pg_query.InsertStmt) *spec.DML {
-	tables := singleTableSlice(tableFromRangeVar(stmt.GetRelation()))
+	relation := stmt.GetRelation()
+	tables := singleTableSlice(tableFromRangeVar(relation))
 	return &spec.DML{
-		Operation:       spec.DMLOperationInsert,
-		Tables:          tables,
-		MutationTargets: tables,
-		IsInsertSelect:  isInsertSelect(stmt),
-		HasOnDuplicate:  false,
+		Operation:                spec.DMLOperationInsert,
+		Tables:                   tables,
+		MutationTargets:          tables,
+		IsInsertSelect:           isInsertSelect(stmt),
+		HasOnDuplicate:           false,
+		PGTargetCatalogQualified: relation.GetCatalogname() != "",
 	}
 }
 
@@ -47,16 +49,17 @@ func extractMutationDML(operation spec.DMLOperation, relation *pg_query.RangeVar
 	isSingleTable := len(tables) == 1 && !hasJoin
 	shape, lookupColumns, matchedKeyName, matchedKeyKind := extractMutationPredicateShape(where, hasJoin, isSingleTable)
 	return &spec.DML{
-		Operation:       operation,
-		Tables:          tables,
-		MutationTargets: tables,
-		HasWhere:        where != nil,
-		HasJoin:         hasJoin,
-		PredicateShape:  shape,
-		LookupColumns:   lookupColumns,
-		MatchedKeyName:  matchedKeyName,
-		MatchedKeyKind:  matchedKeyKind,
-		IsSingleTable:   isSingleTable,
+		Operation:                operation,
+		Tables:                   tables,
+		MutationTargets:          tables,
+		HasWhere:                 where != nil,
+		HasJoin:                  hasJoin,
+		PredicateShape:           shape,
+		LookupColumns:            lookupColumns,
+		MatchedKeyName:           matchedKeyName,
+		MatchedKeyKind:           matchedKeyKind,
+		IsSingleTable:            isSingleTable,
+		PGTargetCatalogQualified: relation.GetCatalogname() != "",
 	}
 }
 

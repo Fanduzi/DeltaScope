@@ -125,6 +125,9 @@ func enrichStatementsWithMetadata(ctx context.Context, dialect spec.Dialect, req
 func enrichStatementsWithMetadataLimits(ctx context.Context, dialect spec.Dialect, request *MetadataRequest, statements []spec.Statement, failures []parseFailure, limits auditLimits) ([]spec.Statement, error) {
 	if request == nil {
 		if !orderedStateDialect(dialect) {
+			if dialect == spec.DialectPostgreSQL {
+				return enrichPostgreSQLOfflineProspectiveState(nil, statements, failures), nil
+			}
 			return statements, nil
 		}
 		// No request at all still gets the ordered state pass: batch-local
@@ -135,9 +138,13 @@ func enrichStatementsWithMetadataLimits(ctx context.Context, dialect spec.Dialec
 
 	if request.Provider == nil {
 		if !orderedStateDialect(dialect) {
-			// PostgreSQL keeps its original enrichment: schema/version
-			// attachment plus object lookups, never the ordered state pass.
+			// PostgreSQL keeps schema/version/object enrichment off the
+			// MySQL/TiDB ordered-state pass and statement budget, while
+			// overlaying minimal prospective table-existence state.
 			if strings.TrimSpace(request.Schema) == "" && request.TargetVersion == nil {
+				if dialect == spec.DialectPostgreSQL {
+					return enrichPostgreSQLOfflineProspectiveState(request, statements, failures), nil
+				}
 				return statements, nil
 			}
 			enriched := make([]spec.Statement, len(statements))
@@ -157,6 +164,14 @@ func enrichStatementsWithMetadataLimits(ctx context.Context, dialect spec.Dialec
 						enriched[i].Metadata.Objects = append(enriched[i].Metadata.Objects, *objSnapshot)
 					}
 				}
+			}
+			if dialect == spec.DialectPostgreSQL {
+				session := &pgEnrichmentSession{
+					request:     request,
+					statements:  enriched,
+					prospective: newPGProspectiveState(request.Schema, nil),
+				}
+				applyPGProspectiveState(session, failures)
 			}
 			return enriched, nil
 		}

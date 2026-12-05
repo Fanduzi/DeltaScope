@@ -180,24 +180,36 @@ func TestT05A7PostgreSQLEnrichmentIgnoresQuota(t *testing.T) {
 			if err != nil {
 				t.Fatalf("enrich: %v", err)
 			}
+			defaultEnriched, err := enrichStatementsWithMetadataLimits(context.Background(), spec.DialectPostgreSQL, request, extracted, nil, auditLimits{orderedStatements: defaultOrderedStatementLimit})
+			if err != nil {
+				t.Fatalf("default-limit enrich: %v", err)
+			}
+			if !reflect.DeepEqual(enriched, defaultEnriched) {
+				t.Fatalf("quota 0 must produce identical PostgreSQL enrichment to default budget")
+			}
 			for i, statement := range enriched {
 				if statement.ResourceLimit != nil {
 					t.Fatalf("statement %d must never carry the ordered-state marker under PostgreSQL", i)
 				}
 			}
 			if request == nil {
-				if enriched[1].Metadata != nil {
-					t.Fatalf("bare request must not attach metadata, got %+v", enriched[1].Metadata)
+				if enriched[0].Metadata != nil {
+					t.Fatalf("untouched statement 0 on bare request must not attach metadata, got %+v", enriched[0].Metadata)
+				}
+				if enriched[1].Metadata == nil || enriched[1].Metadata.TargetTable == nil ||
+					!enriched[1].Metadata.TargetTable.Prospective || !enriched[1].Metadata.TargetTable.Exists ||
+					enriched[1].Metadata.TargetTable.Columns != nil {
+					t.Fatalf("statement 1 on bare request must carry minimal prospective presence without columns, got %+v", enriched[1].Metadata)
 				}
 				return
 			}
 			if enriched[1].Metadata == nil || enriched[1].Metadata.Schema != "public" {
 				t.Fatalf("statement 1 metadata schema = %+v, want public", enriched[1].Metadata)
 			}
+			target := enriched[1].Metadata.TargetTable
 			if name == "provider" {
-				target := enriched[1].Metadata.TargetTable
-				if target == nil || !target.Exists {
-					t.Fatalf("provider shape must attach the real table snapshot, got %+v", target)
+				if target == nil || !target.Exists || target.Prospective {
+					t.Fatalf("statement 1 on pre-existing provider table must preserve pre-batch snapshot, got %+v", target)
 				}
 				names := make([]string, 0, len(target.Columns))
 				for _, column := range target.Columns {
@@ -206,6 +218,20 @@ func TestT05A7PostgreSQLEnrichmentIgnoresQuota(t *testing.T) {
 				if !reflect.DeepEqual(names, []string{"id"}) {
 					t.Fatalf("PostgreSQL enrichment must not derive column c, got %v", names)
 				}
+				if target.PGRelation != (spec.PGRelationState{}) || target.PGColumns != nil || target.PGConstraints != nil {
+					t.Fatalf("post-DDL live snapshot must withhold stale PG17 catalog proof, got %+v", target)
+				}
+				firstTarget := enriched[0].Metadata.TargetTable
+				if firstTarget == nil || !firstTarget.Exists || firstTarget.Prospective || len(firstTarget.Columns) != 1 || firstTarget.Columns[0].Name != "id" {
+					t.Fatalf("statement 0 on provider shape must keep exact pre-batch snapshot, got %+v", firstTarget)
+				}
+				return
+			}
+			if target == nil || !target.Prospective || !target.Exists {
+				t.Fatalf("statement 1 must carry prospective presence, got %+v", target)
+			}
+			if target.Columns != nil || target.PGRelation != (spec.PGRelationState{}) || target.PGColumns != nil || target.PGConstraints != nil {
+				t.Fatalf("PostgreSQL prospective enrichment must not derive column c or fabricate live PG17 catalog proof, got %+v", target)
 			}
 		})
 	}

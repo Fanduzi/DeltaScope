@@ -101,7 +101,9 @@ func refineImpactEstimateWithMetadata(statement spec.Statement, estimate *spec.I
 	if estimate == nil {
 		return estimate
 	}
-	if statement.Metadata == nil || statement.Metadata.TargetTable == nil || !statement.Metadata.TargetTable.Exists {
+	if statement.Metadata == nil || statement.Metadata.PGTargetStale ||
+		statement.Metadata.TargetTable == nil || !statement.Metadata.TargetTable.Exists ||
+		statement.Metadata.TargetTable.Prospective {
 		return estimate
 	}
 
@@ -184,6 +186,9 @@ func rowsToRatio(estimatedRows *int64, singleRowRatio float64) float64 {
 
 func supportsPlannerImpact(statement spec.Statement) bool {
 	if statement.DML == nil {
+		return false
+	}
+	if statement.Metadata != nil && (statement.Metadata.PGTargetStale || (statement.Metadata.TargetTable != nil && statement.Metadata.TargetTable.Prospective)) {
 		return false
 	}
 	switch statement.DML.Operation {

@@ -5,4 +5,4 @@ ALTER TABLE users ADD COLUMN existing INTEGER;
 DROP TABLE missing_table;
 DROP TABLE big_table;
 TRUNCATE TABLE missing_table;
-TRUNCATE TABLE big_table;
+TRUNCATE TABLE huge_table;

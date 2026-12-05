@@ -40,6 +40,9 @@ type DDL struct {
 	PGCollationChange          *PGCollationChangeTarget    `json:"-"`
 	PGCollationRefresh         *PGColumnCollation          `json:"-"`
 	PGCreateSchema             *PGCreateSchemaTarget       `json:"-"`
+	PGDropSchemas              []string                    `json:"-"`
+	PGDropRelations            []PGDestructiveTableTarget  `json:"-"`
+	PGDropCascade              bool                        `json:"-"`
 	PGDropViewTargets          []PGDestructiveTableTarget  `json:"-"`
 	Operation                  DDLOperation                `json:"operation,omitempty"`
 	Table                      *Table                      `json:"table,omitempty"`
@@ -50,8 +53,10 @@ type DDL struct {
 	PGMaterializedViewExtension string              `json:"-"`
 	// PGTableIfExists is the authored PostgreSQL ALTER TABLE relation guard.
 	PGTableIfExists bool `json:"-"`
-	// PGTableCatalogQualified records a three-part PostgreSQL ALTER TABLE identity.
+	// PGTableCatalogQualified records a three-part PostgreSQL relation identity.
 	PGTableCatalogQualified bool `json:"-"`
+	// PGTableTemporary records a PostgreSQL temporary table declaration (relpersistence == "t").
+	PGTableTemporary bool `json:"-"`
 	// PGTableOnly records an ALTER TABLE target whose traversal is disabled.
 	PGTableOnly           bool                      `json:"-"`
 	PGDestructiveTable    *PGDestructiveTable       `json:"-"`
@@ -1077,6 +1082,8 @@ type Alter struct {
 	PGBulkTablespace *PGBulkTablespaceTarget `json:"-"`
 	// PGTableReloptions preserves exact ordered SET/RESET table declarations.
 	PGTableReloptions []PGTableReloption `json:"-"`
+	// PGPartitionTarget preserves exact child target identity for ATTACH/DETACH PARTITION.
+	PGPartitionTarget *PGDestructiveTableTarget `json:"-"`
 	// Constraints carries CHECK members declared inside column definitions
 	// of the same alter spec (ADD/MODIFY/CHANGE COLUMN ... CHECK(...)) —
 	// the in-column form the catalog stores as a table-level CHECK member.

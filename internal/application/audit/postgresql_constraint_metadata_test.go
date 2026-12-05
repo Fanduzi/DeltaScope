@@ -82,6 +82,8 @@ func TestPGConstraintFailureOrdering(t *testing.T) {
 		{[]parseFailure{{Line: 5, Column: 1}, {Line: 2, Column: 1}}, false, true},
 		{[]parseFailure{{Line: 5, Column: 1}, {Line: 4, Column: 1}}, false, false},
 		{[]parseFailure{{Line: 5, Column: 1}, {Line: 0}}, true, true},
+		{[]parseFailure{{NextStatement: 4}, {NextStatement: 2}}, false, true},
+		{[]parseFailure{{Line: 2, Column: 1}, {NextStatement: 4}}, false, true},
 	} {
 		source := &spec.TableSnapshot{Schema: "app", Exists: true, Table: &spec.Table{Name: "t"}, PGConstraints: []spec.PGConstraintState{}, PGColumns: &spec.PGColumnCatalog{Ordinary: true, Columns: []spec.PGColumnState{}}}
 		prefix := pgConstraintMetadataStatement("app", "t", "", source)
@@ -89,10 +91,190 @@ func TestPGConstraintFailureOrdering(t *testing.T) {
 		target := pgConstraintMetadataStatement("app", "t", "validate_constraint", source)
 		target.Line = 3
 		statements := []spec.Statement{prefix, target}
-		invalidateStalePGTargetCatalogs(statements, tc.failures)
+		freshPrefix := invalidateStalePGTargetCatalogs(statements, tc.failures)
 		if (statements[0].Metadata.TargetTable.PGConstraints == nil) != tc.prefixStale || (statements[1].Metadata.TargetTable.PGConstraints == nil) != tc.targetStale || (statements[0].Metadata.TargetTable.PGColumns == nil) != tc.prefixStale || (statements[1].Metadata.TargetTable.PGColumns == nil) != tc.targetStale || source.PGConstraints == nil || source.PGColumns == nil {
 			t.Fatalf("lost earliest-failure/prefix proof: %+v", tc)
 		}
+		// Verify prospective state agrees on exact cutoff.
+		cutoff := firstPGParseFailureCutoff(statements, tc.failures)
+		if tc.prefixStale && (freshPrefix != 0 || cutoff != 0) {
+			t.Fatalf("expected cutoff=0 freshPrefix=0, got cutoff=%d freshPrefix=%d", cutoff, freshPrefix)
+		}
+		if !tc.prefixStale && tc.targetStale && (freshPrefix != 1 || cutoff != 1) {
+			t.Fatalf("expected cutoff=1 freshPrefix=1, got cutoff=%d freshPrefix=%d", cutoff, freshPrefix)
+		}
+	}
+}
+
+type pgCutoffSpyProvider struct {
+	fakeMetadataProvider
+	objectCalls []spec.ObjectLookupRequest
+}
+
+func (p *pgCutoffSpyProvider) ResolveObject(_ context.Context, _ spec.Dialect, req spec.ObjectLookupRequest) (*spec.ObjectSnapshot, error) {
+	p.objectCalls = append(p.objectCalls, req)
+	return nil, nil
+}
+
+func TestPGParseFailureCutoffAgreementAndFreshPrefixResolver(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name     string
+		failures []parseFailure
+		wantCut  int
+	}{
+		{
+			name:     "unsorted NextStatement 4 then 2",
+			failures: []parseFailure{{NextStatement: 4}, {NextStatement: 2}},
+			wantCut:  1,
+		},
+		{
+			name:     "line 2 earlier than NextStatement 4",
+			failures: []parseFailure{{Line: 2, Column: 1}, {NextStatement: 4}},
+			wantCut:  1,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			s0 := spec.Statement{
+				Dialect: spec.DialectPostgreSQL,
+				Kind:    spec.KindDML,
+				Line:    1,
+				Column:  1,
+				DML:     &spec.DML{Operation: spec.DMLOperationInsert, Tables: []spec.Table{{Schema: "app", Name: "t"}}},
+			}
+			// Statement 1 would trigger a fresh-prefix ObjectResolver lookup (create_schema)
+			// if freshPrefix were not cut off at index 1.
+			s1 := spec.Statement{
+				Dialect: spec.DialectPostgreSQL,
+				Kind:    spec.KindDDL,
+				Line:    3,
+				Column:  1,
+				DDL: &spec.DDL{
+					Operation:      spec.DDLOperationCreateSchema,
+					ObjectName:     "s_after",
+					ObjectType:     "schema",
+					PGCreateSchema: &spec.PGCreateSchemaTarget{Name: "s_after"},
+				},
+			}
+			s2 := spec.Statement{
+				Dialect: spec.DialectPostgreSQL,
+				Kind:    spec.KindDDL,
+				Line:    5,
+				Column:  1,
+				DDL:     &spec.DDL{Operation: spec.DDLOperationAlterTable, Table: &spec.Table{Schema: "app", Name: "t"}, Alter: []spec.Alter{{Action: "add_column", Name: "c"}}},
+			}
+			stmts := []spec.Statement{s0, s1, s2}
+			if got := firstPGParseFailureCutoff(stmts, tc.failures); got != tc.wantCut {
+				t.Fatalf("firstPGParseFailureCutoff = %d, want %d", got, tc.wantCut)
+			}
+
+			spy := &pgCutoffSpyProvider{
+				fakeMetadataProvider: fakeMetadataProvider{
+					instance: &spec.InstanceFacts{Version: "PostgreSQL 17.7"},
+					snapshot: &spec.TableSnapshot{
+						Schema:        "app",
+						Exists:        true,
+						Table:         &spec.Table{Schema: "app", Name: "t"},
+						PGRelation:    spec.PGRelationState{Name: "t", Kind: "r"},
+						PGConstraints: []spec.PGConstraintState{{Name: "ck", Type: "c"}},
+						PGColumns:     &spec.PGColumnCatalog{Ordinary: true},
+					},
+				},
+			}
+			enriched, err := enrichStatementsWithMetadata(context.Background(), spec.DialectPostgreSQL, &MetadataRequest{Schema: "app", Provider: spy}, stmts, tc.failures)
+			if err != nil {
+				t.Fatalf("enrich: %v", err)
+			}
+			// Fresh-prefix PG17 create_schema lookup on s1 must NOT fire past cutoff.
+			for _, call := range spy.objectCalls {
+				if call.Type == "pg_create_schema" {
+					t.Fatalf("fresh-prefix resolver must not run past failure cutoff, got call=%+v", call)
+				}
+			}
+			// Prospective state must also withhold stale TargetTable on s2 past cutoff.
+			if enriched[2].Metadata == nil || enriched[2].Metadata.TargetTable != nil || !enriched[2].Metadata.PGTargetStale {
+				t.Fatalf("expected s2 TargetTable withheld with PGTargetStale=true past cutoff, got %+v", enriched[2].Metadata)
+			}
+		})
+	}
+}
+
+func TestPGConstraintMetadataInvalidatesPartitionChildOnAttachDetach(t *testing.T) {
+	t.Parallel()
+
+	for _, action := range []string{"attach_partition", "detach_partition"} {
+		t.Run(action+"_qualified_child_invalidated_unrelated_preserved", func(t *testing.T) {
+			t.Parallel()
+			parentSnap := &spec.TableSnapshot{Schema: "app", Exists: true, Table: &spec.Table{Name: "p"}, PGConstraints: []spec.PGConstraintState{{Name: "ck_p", Type: "c"}}, PGColumns: &spec.PGColumnCatalog{Ordinary: true}}
+			childSnap := &spec.TableSnapshot{Schema: "app", Exists: true, Table: &spec.Table{Name: "c"}, PGConstraints: []spec.PGConstraintState{{Name: "ck_c", Type: "c"}}, PGColumns: &spec.PGColumnCatalog{Ordinary: true}}
+			otherSnap := &spec.TableSnapshot{Schema: "app", Exists: true, Table: &spec.Table{Name: "other"}, PGConstraints: []spec.PGConstraintState{{Name: "ck_o", Type: "c"}}, PGColumns: &spec.PGColumnCatalog{Ordinary: true}}
+
+			alterParent := spec.Statement{
+				Dialect: spec.DialectPostgreSQL,
+				Kind:    spec.KindDDL,
+				Line:    1,
+				Column:  1,
+				DDL: &spec.DDL{
+					Operation: spec.DDLOperationAlterTable,
+					Table:     &spec.Table{Schema: "app", Name: "p"},
+					Alter: []spec.Alter{{
+						Action:            action,
+						Name:              "c",
+						PGPartitionTarget: &spec.PGDestructiveTableTarget{Table: spec.Table{Schema: "app", Name: "c"}},
+					}},
+				},
+				Metadata: &spec.Metadata{Schema: "app", TargetTable: parentSnap},
+			}
+			checkChild := pgConstraintMetadataStatement("app", "c", "validate_constraint", childSnap)
+			checkChild.Line = 2
+			checkOther := pgConstraintMetadataStatement("app", "other", "validate_constraint", otherSnap)
+			checkOther.Line = 3
+
+			stmts := []spec.Statement{alterParent, checkChild, checkOther}
+			invalidateStalePGTargetCatalogs(stmts, nil)
+
+			if stmts[1].Metadata.TargetTable.PGConstraints != nil || stmts[1].Metadata.TargetTable.PGColumns != nil {
+				t.Fatalf("%s must invalidate child PGConstraints and PGColumns", action)
+			}
+			if stmts[2].Metadata.TargetTable.PGConstraints == nil || stmts[2].Metadata.TargetTable.PGColumns == nil {
+				t.Fatalf("%s with qualified child must preserve unrelated table catalog proof", action)
+			}
+		})
+
+		t.Run(action+"_unresolved_child_sets_all_stale", func(t *testing.T) {
+			t.Parallel()
+			parentSnap := &spec.TableSnapshot{Schema: "app", Exists: true, Table: &spec.Table{Name: "p"}, PGConstraints: []spec.PGConstraintState{{Name: "ck_p", Type: "c"}}, PGColumns: &spec.PGColumnCatalog{Ordinary: true}}
+			otherSnap := &spec.TableSnapshot{Schema: "app", Exists: true, Table: &spec.Table{Name: "other"}, PGConstraints: []spec.PGConstraintState{{Name: "ck_o", Type: "c"}}, PGColumns: &spec.PGColumnCatalog{Ordinary: true}}
+
+			for _, target := range []*spec.PGDestructiveTableTarget{
+				nil,
+				{Table: spec.Table{Schema: "app", Name: "c"}, CatalogQualified: true},
+				{Table: spec.Table{Name: "c"}}, // unqualified child on schema-qualified parent
+			} {
+				alterParent := spec.Statement{
+					Dialect: spec.DialectPostgreSQL,
+					Kind:    spec.KindDDL,
+					Line:    1,
+					Column:  1,
+					DDL: &spec.DDL{
+						Operation: spec.DDLOperationAlterTable,
+						Table:     &spec.Table{Schema: "app", Name: "p"},
+						Alter:     []spec.Alter{{Action: action, Name: "c", PGPartitionTarget: target}},
+					},
+					Metadata: &spec.Metadata{Schema: "app", TargetTable: parentSnap},
+				}
+				checkOther := pgConstraintMetadataStatement("app", "other", "validate_constraint", otherSnap)
+				checkOther.Line = 2
+
+				stmts := []spec.Statement{alterParent, checkOther}
+				invalidateStalePGTargetCatalogs(stmts, nil)
+				if stmts[1].Metadata.TargetTable.PGConstraints != nil || stmts[1].Metadata.TargetTable.PGColumns != nil {
+					t.Fatalf("%s with unresolved child %+v must set allStale", action, target)
+				}
+			}
+		})
 	}
 }
 

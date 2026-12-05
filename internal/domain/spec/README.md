@@ -67,7 +67,7 @@ Normalized statement specifications used as the stable input for rule evaluation
 | index_names_t10r4_test.go | Verifies the T10-R4 dialect-bound naming and clustered-storage answers at the spec layer: `StoredIndexNames` across the natively-anchored matrix (MySQL `primary`→`primary_2`/`primary_3` reserved suffixing, `functional_index` for any expression-bearing member, sequential-claim collisions staying unprovable; TiDB `expression_index`, authored-name pre-occupation, the same `primary` reservation, the 64-char suffix boundary), and `PrimaryKeyClustered` across the member-shape/session-mode/config matrix (explicit CLUSTERED every shape, unstated mode on/off/int_only with alter-primary-key true/false/unobserved, missing mode or member shape staying unknown) |
 | index_names_t10r5_test.go | Verifies the T10-R5 naming-boundary and binding answers at the spec layer: the MySQL 61-byte suffix truncation matrix (61/62/63/64-byte colliding bases derive the 61-byte prefix plus `_2`, a 63-byte base without collision stores verbatim) and the TiDB counterpart (62-byte base suffixes to the 64-byte stored name, 63/64-byte bases cross the limit so the name space stays unprovable — the native 1059 refusal), plus `ResolveIndexNameBinding`/`PrimaryKeyObjectName` across renamed-PK, member-owned `primary`, handle-identity, and unvouched name-space shapes |
 | dml_impact.go | Defines shared DML impact estimation enums and payload types reused across audit layers |
-| dml.go | Defines DML-oriented specification types, including operation metadata, mentioned tables, MutationTargets, and MutationTargetTables() fallback to Tables |
+| dml.go | Defines DML-oriented specification types, including operation metadata, mentioned tables, MutationTargets, private `PGTargetCatalogQualified` for three-part PostgreSQL targets, and MutationTargetTables() fallback to Tables |
 
 ## Exports
 
@@ -162,7 +162,9 @@ Normalized statement specifications used as the stable input for rule evaluation
 - `PGTableReloption` preserves ordered SET/RESET members, argument presence and bounded value facts. `Alter.PGTableReloptions` is excluded from JSON.
 - `PGRelationState` carries the exact name and catalog kind within the snapshot schema, including the observed built-in heap marker and private persistent partition-root and attached-partition facts.
   A zero name means unobserved and an empty kind with a known name means absent.
-  `TableSnapshot.PGRelation`, `DDL.PGTableIfExists`, `DDL.PGTableCatalogQualified`
+  `TableSnapshot.PGRelation`, `TableSnapshot.Prospective`, `Metadata.PGTargetStale`,
+  `DDL.PGTableIfExists`, `DDL.PGTableCatalogQualified`, `DDL.PGTableTemporary`,
+  `DDL.PGDropSchemas`, `DDL.PGDropRelations`, `DDL.PGDropCascade`, `Alter.PGPartitionTarget`, `DML.PGTargetCatalogQualified`
   and `Alter.PGAddColumnIfNotExists` are internal evidence excluded from JSON.
 - `Alter.PGCheckHasSubquery`, `PGCheckTrue` and `PGCheckNoInherit` record private AST facts for PostgreSQL ADD CHECK.
 - `PGColumnTransition` (private SET DEFAULT reference, bounded parameter presence and direct literal type facts), `PGColumnCatalog`, `PGColumnState` (including private built-in Boolean identity), `PGIdentitySequenceState`

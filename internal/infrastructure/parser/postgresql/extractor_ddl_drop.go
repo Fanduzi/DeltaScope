@@ -53,8 +53,11 @@ func extractDropStmt(statement spec.Statement, stmt *pg_query.DropStmt) spec.Sta
 			options["schema"] = strings.TrimSpace(indexTable.Schema)
 		}
 		statement.DDL = &spec.DDL{
-			Operation: spec.DDLOperationDropIndex,
-			Alter:     []spec.Alter{{Action: "drop_index", Name: objectNameFromObjectName(stmt.GetObjects()), Options: options}},
+			Operation:               spec.DDLOperationDropIndex,
+			PGDropCascade:           stmt.GetBehavior() == pg_query.DropBehavior_DROP_CASCADE,
+			PGTableCatalogQualified: len(stmt.GetObjects()) == 1 && len(objectNameParts(stmt.GetObjects())) == 3,
+			PGDropRelations:         dropRelationTargets(stmt),
+			Alter:                   []spec.Alter{{Action: "drop_index", Name: objectNameFromObjectName(stmt.GetObjects()), Options: options}},
 		}
 	case pg_query.ObjectType_OBJECT_SCHEMA:
 		options := map[string]string{"if_exists": fmt.Sprintf("%t", stmt.GetMissingOk())}
@@ -62,10 +65,11 @@ func extractDropStmt(statement spec.Statement, stmt *pg_query.DropStmt) spec.Sta
 			options["cascade"] = "true"
 		}
 		statement.DDL = &spec.DDL{
-			Operation:  spec.DDLOperationDropSchema,
-			ObjectName: dropTargetName(stmt),
-			ObjectType: "schema",
-			Options:    options,
+			Operation:     spec.DDLOperationDropSchema,
+			ObjectName:    dropTargetName(stmt),
+			ObjectType:    "schema",
+			Options:       options,
+			PGDropSchemas: dropSchemaNames(stmt),
 		}
 	case pg_query.ObjectType_OBJECT_SEQUENCE:
 		options := map[string]string{"if_exists": fmt.Sprintf("%t", stmt.GetMissingOk())}
@@ -73,10 +77,11 @@ func extractDropStmt(statement spec.Statement, stmt *pg_query.DropStmt) spec.Sta
 			options["cascade"] = "true"
 		}
 		statement.DDL = &spec.DDL{
-			Operation:  spec.DDLOperationDropSequence,
-			ObjectName: dropTargetName(stmt),
-			ObjectType: "sequence",
-			Options:    options,
+			Operation:       spec.DDLOperationDropSequence,
+			ObjectName:      dropTargetName(stmt),
+			ObjectType:      "sequence",
+			Options:         options,
+			PGDropRelations: dropRelationTargets(stmt),
 		}
 	case pg_query.ObjectType_OBJECT_MATVIEW:
 		options := map[string]string{"if_exists": fmt.Sprintf("%t", stmt.GetMissingOk())}
@@ -84,10 +89,11 @@ func extractDropStmt(statement spec.Statement, stmt *pg_query.DropStmt) spec.Sta
 			options["cascade"] = "true"
 		}
 		statement.DDL = &spec.DDL{
-			Operation:  spec.DDLOperationDropMaterializedView,
-			ObjectName: dropTargetName(stmt),
-			ObjectType: "materialized_view",
-			Options:    options,
+			Operation:       spec.DDLOperationDropMaterializedView,
+			ObjectName:      dropTargetName(stmt),
+			ObjectType:      "materialized_view",
+			Options:         options,
+			PGDropRelations: dropRelationTargets(stmt),
 		}
 	case pg_query.ObjectType_OBJECT_TYPE:
 		options := map[string]string{"if_exists": fmt.Sprintf("%t", stmt.GetMissingOk())}
@@ -174,10 +180,11 @@ func extractDropStmt(statement spec.Statement, stmt *pg_query.DropStmt) spec.Sta
 			options["cascade"] = "true"
 		}
 		statement.DDL = &spec.DDL{
-			Operation:  spec.DDLOperationDropForeignTable,
-			ObjectName: dropTargetName(stmt),
-			ObjectType: "foreign_table",
-			Options:    options,
+			Operation:       spec.DDLOperationDropForeignTable,
+			ObjectName:      dropTargetName(stmt),
+			ObjectType:      "foreign_table",
+			Options:         options,
+			PGDropRelations: dropRelationTargets(stmt),
 		}
 	case pg_query.ObjectType_OBJECT_FOREIGN_SERVER:
 		options := map[string]string{"if_exists": fmt.Sprintf("%t", stmt.GetMissingOk())}
@@ -433,6 +440,45 @@ func dropObjectFirstName(stmt *pg_query.DropStmt) string {
 		}
 	}
 	return ""
+}
+
+func dropSchemaNames(stmt *pg_query.DropStmt) []string {
+	if stmt == nil || len(stmt.GetObjects()) == 0 {
+		return nil
+	}
+	names := make([]string, 0, len(stmt.GetObjects()))
+	for _, obj := range stmt.GetObjects() {
+		if name := objectNameFromObjectName([]*pg_query.Node{obj}); name != "" {
+			names = append(names, name)
+			continue
+		}
+		if s := obj.GetString_(); s != nil && s.GetSval() != "" {
+			names = append(names, s.GetSval())
+		}
+	}
+	if len(names) == 0 {
+		return nil
+	}
+	return names
+}
+
+func dropRelationTargets(stmt *pg_query.DropStmt) []spec.PGDestructiveTableTarget {
+	if stmt == nil || len(stmt.GetObjects()) == 0 {
+		return nil
+	}
+	targets := make([]spec.PGDestructiveTableTarget, 0, len(stmt.GetObjects()))
+	for _, object := range stmt.GetObjects() {
+		parts := objectNameParts([]*pg_query.Node{object})
+		table := tableFromNameParts(parts)
+		if table == nil || len(parts) > 3 {
+			return nil
+		}
+		targets = append(targets, spec.PGDestructiveTableTarget{
+			Table:            *table,
+			CatalogQualified: len(parts) == 3,
+		})
+	}
+	return targets
 }
 
 func dropTargetName(stmt *pg_query.DropStmt) string {

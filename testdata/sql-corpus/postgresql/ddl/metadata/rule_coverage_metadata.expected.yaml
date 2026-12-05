@@ -39,3 +39,7 @@ metadata:
       exists: true
       options:
         table_rows: "1000"
+    huge_table:
+      exists: true
+      options:
+        table_rows: "1000"

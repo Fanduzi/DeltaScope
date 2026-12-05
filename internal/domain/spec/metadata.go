@@ -54,25 +54,28 @@ type Metadata struct {
 	Instance                      *InstanceFacts                    `json:"instance,omitempty"`
 	Version                       *VersionIdentity                  `json:"version,omitempty"`
 	TargetTable                   *TableSnapshot                    `json:"target_table,omitempty"`
-	PGForeignKeyReference         *TableSnapshot                    `json:"-"`
-	PGForeignKeyKeys              *PGForeignKeyKeys                 `json:"-"`
-	PGDropConstraintReference     *PGDropConstraintReference        `json:"-"`
-	PGDropColumnDependency        *PGDropColumnDependency           `json:"-"`
-	PGColumnTraversal             *PGColumnTraversal                `json:"-"`
-	PGReplicaIdentity             *PGReplicaIdentityIndex           `json:"-"`
-	PGConstraintUsingIndex        *PGConstraintUsingIndex           `json:"-"`
-	PGTableTablespace             *PGTableTablespace                `json:"-"`
-	PGTableAccessMethod           *PGTableAccessMethod              `json:"-"`
-	PGTablePersistence            *PGTablePersistence               `json:"-"`
-	PGTableNamespace              *PGTableNamespace                 `json:"-"`
-	PGTableOwner                  *PGTableOwnerState                `json:"-"`
-	PGColumnType                  *PGColumnTypeState                `json:"-"`
-	PGBulkTablespace              *PGBulkTablespaceState            `json:"-"`
-	View                          *ViewMetadata                     `json:"-"`
-	PGDestructiveReferences       *PGDestructiveReferences          `json:"-"`
-	PGDestructiveTableRelations   []PGDestructiveTableRelation      `json:"-"`
-	PGTruncateCascadeDependents   *PGTruncateCascadeDependents      `json:"-"`
-	PGRefreshState                *PGRefreshState                   `json:"-"`
+	// PGTargetStale marks a PostgreSQL statement whose live target snapshot was
+	// withheld by prospective contamination or namespace ambiguity. Never serialized.
+	PGTargetStale               bool                         `json:"-"`
+	PGForeignKeyReference       *TableSnapshot               `json:"-"`
+	PGForeignKeyKeys            *PGForeignKeyKeys            `json:"-"`
+	PGDropConstraintReference   *PGDropConstraintReference   `json:"-"`
+	PGDropColumnDependency      *PGDropColumnDependency      `json:"-"`
+	PGColumnTraversal           *PGColumnTraversal           `json:"-"`
+	PGReplicaIdentity           *PGReplicaIdentityIndex      `json:"-"`
+	PGConstraintUsingIndex      *PGConstraintUsingIndex      `json:"-"`
+	PGTableTablespace           *PGTableTablespace           `json:"-"`
+	PGTableAccessMethod         *PGTableAccessMethod         `json:"-"`
+	PGTablePersistence          *PGTablePersistence          `json:"-"`
+	PGTableNamespace            *PGTableNamespace            `json:"-"`
+	PGTableOwner                *PGTableOwnerState           `json:"-"`
+	PGColumnType                *PGColumnTypeState           `json:"-"`
+	PGBulkTablespace            *PGBulkTablespaceState       `json:"-"`
+	View                        *ViewMetadata                `json:"-"`
+	PGDestructiveReferences     *PGDestructiveReferences     `json:"-"`
+	PGDestructiveTableRelations []PGDestructiveTableRelation `json:"-"`
+	PGTruncateCascadeDependents *PGTruncateCascadeDependents `json:"-"`
+	PGRefreshState              *PGRefreshState              `json:"-"`
 	// ExchangeTable is the ordered pre-state projection of the
 	// EXCHANGE PARTITION counterpart table — the second object identity
 	// the action touches, resolved through the same once-per-key seam as
@@ -457,6 +460,9 @@ type TableSnapshot struct {
 	// means unobserved/stale, never absence. It carries no expressions.
 	PGColumns  *PGColumnCatalog `json:"-"`
 	PGRelation PGRelationState  `json:"-"`
+	// Prospective marks a batch-derived PostgreSQL table-existence projection
+	// (never a live catalog observation). Internal audit marker; never serialized.
+	Prospective bool `json:"-"`
 
 	// TTL is the catalog/prospective TTL configuration when one is proven
 	// present. nil means either proven absence (TTLKnown=true) or an

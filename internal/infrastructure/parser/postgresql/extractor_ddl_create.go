@@ -18,7 +18,16 @@ func extractCreateStmt(statement spec.Statement, stmt *pg_query.CreateStmt) spec
 	}
 	if stmt.GetPartspec() != nil || stmt.GetPartbound() != nil {
 		if decl := pgCreateDefaultPartition(stmt); decl != nil {
-			statement.DDL = &spec.DDL{Operation: spec.DDLOperationCreateDefaultPartition, Table: &decl.Target.Table, PGCreateDefaultPartition: decl}
+			ddl := &spec.DDL{
+				Operation:                spec.DDLOperationCreateDefaultPartition,
+				Table:                    &decl.Target.Table,
+				PGTableCatalogQualified:  decl.Target.CatalogQualified,
+				PGCreateDefaultPartition: decl,
+			}
+			if decl.IfNotExists {
+				ddl.Options = map[string]string{"if_not_exists": "true"}
+			}
+			statement.DDL = ddl
 			return statement
 		}
 		if ddl := pgCreateRangeKeys(stmt); ddl != nil {
@@ -29,11 +38,13 @@ func extractCreateStmt(statement spec.Statement, stmt *pg_query.CreateStmt) spec
 	}
 
 	ddl := &spec.DDL{
-		Operation:   spec.DDLOperationCreateTable,
-		Table:       tableFromRangeVar(stmt.GetRelation()),
-		Columns:     make([]spec.Column, 0, len(stmt.GetTableElts())),
-		Indexes:     make([]spec.Index, 0),
-		Constraints: make([]spec.Constraint, 0),
+		Operation:               spec.DDLOperationCreateTable,
+		Table:                   tableFromRangeVar(stmt.GetRelation()),
+		PGTableTemporary:        stmt.GetRelation().GetRelpersistence() == "t",
+		PGTableCatalogQualified: stmt.GetRelation().GetCatalogname() != "",
+		Columns:                 make([]spec.Column, 0, len(stmt.GetTableElts())),
+		Indexes:                 make([]spec.Index, 0),
+		Constraints:             make([]spec.Constraint, 0),
 	}
 
 	for _, item := range stmt.GetTableElts() {
@@ -141,8 +152,9 @@ func extractCreateStmt(statement spec.Statement, stmt *pg_query.CreateStmt) spec
 	}
 	if len(ddl.PGCreateLike) > 0 {
 		ddl.Options = map[string]string{"if_not_exists": strconv.FormatBool(stmt.GetIfNotExists())}
-		ddl.PGTableCatalogQualified = stmt.GetRelation().GetCatalogname() != ""
 		ddl.PGCreateLikeUnbound = stmt.GetRelation().GetRelpersistence() == "t" || len(stmt.GetInhRelations()) != 0 || stmt.GetOfTypename() != nil
+	} else if stmt.GetIfNotExists() {
+		ddl.Options = map[string]string{"if_not_exists": "true"}
 	}
 	statement.DDL = ddl
 	return statement
@@ -163,7 +175,8 @@ func pgCreateDefaultPartition(stmt *pg_query.CreateStmt) *spec.PGCreateDefaultPa
 		Parent:      spec.PGDestructiveTableTarget{Table: spec.Table{Schema: parent.GetSchemaname(), Name: parent.GetRelname()}, CatalogQualified: parent.GetCatalogname() != ""},
 		IfNotExists: stmt.GetIfNotExists(),
 	}
-	if !decl.Target.Qualified() || !decl.Parent.Qualified() {
+	if !decl.Target.Qualified() || !decl.Parent.Qualified() ||
+		decl.Target.Table.Schema == "pg_toast_temp" || decl.Parent.Table.Schema == "pg_toast_temp" {
 		return nil
 	}
 	return decl
@@ -183,7 +196,14 @@ func pgCreateRangeKeys(stmt *pg_query.CreateStmt) *spec.DDL {
 	if !target.Qualified() || target.Table.Schema == "pg_toast_temp" || len(part.GetPartParams()) == 0 {
 		return nil
 	}
-	ddl := &spec.DDL{Operation: spec.DDLOperationCreatePartitionedTable, Table: &target.Table}
+	ddl := &spec.DDL{
+		Operation:               spec.DDLOperationCreatePartitionedTable,
+		Table:                   &target.Table,
+		PGTableCatalogQualified: target.CatalogQualified,
+	}
+	if stmt.GetIfNotExists() {
+		ddl.Options = map[string]string{"if_not_exists": "true"}
+	}
 	for _, item := range stmt.GetTableElts() {
 		if column := item.GetColumnDef(); column != nil {
 			if len(column.GetConstraints()) != 0 || column.GetCollClause() != nil || column.GetCompression() != "" || column.GetStorageName() != "" {

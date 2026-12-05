@@ -1,11 +1,14 @@
 //go:build postgresql
 
-// Package audit verifies that the T05 ordered schema-state machine is scoped
-// to MySQL/TiDB only.
+// Package audit verifies PostgreSQL stays off the MySQL/TiDB T05 ordered
+// schema-state machine while applying Milestone 3 minimal prospective
+// table-existence state without fabricating live PG17 catalog proof or
+// emitting unknown_table_state gaps.
 package audit
 
 import (
 	"context"
+	"reflect"
 	"testing"
 
 	"github.com/Fanduzi/DeltaScope/internal/domain/report"
@@ -13,9 +16,10 @@ import (
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
 )
 
-// C4: PostgreSQL with a request schema and no provider must not enter the
-// ordered-state pass — the pre-T05 loop attaches schema/version metadata but
-// never derives table snapshots.
+// C4 / M3-T1: PostgreSQL with a request schema and no provider stays off the
+// MySQL/TiDB ordered-state pass (never deriving column/index/constraint shapes
+// or live PG17 catalog fields), while overlaying minimal prospective
+// table-existence state after in-batch CREATE TABLE.
 func TestBatchStatePostgreSQLSchemaWithoutProviderStaysOnLegacyPath(t *testing.T) {
 	t.Parallel()
 	parsed, parseErr := parseSQL(context.Background(),
@@ -32,18 +36,26 @@ func TestBatchStatePostgreSQLSchemaWithoutProviderStaysOnLegacyPath(t *testing.T
 	if err != nil {
 		t.Fatalf("enrich: %v", err)
 	}
-	for i, statement := range enriched {
-		if statement.Metadata != nil && statement.Metadata.TargetTable != nil {
-			t.Fatalf("PostgreSQL statement %d must not carry a derived target snapshot, got %+v", i, statement.Metadata.TargetTable)
-		}
+	if enriched[0].Metadata == nil || enriched[0].Metadata.Schema != "public" || enriched[0].Metadata.TargetTable != nil {
+		t.Fatalf("untouched PostgreSQL statement 0 must keep schema with nil TargetTable, got %+v", enriched[0].Metadata)
 	}
 	if enriched[1].Metadata == nil || enriched[1].Metadata.Schema != "public" {
 		t.Fatalf("PostgreSQL metadata schema must stay attached, got %+v", enriched[1].Metadata)
 	}
+	target := enriched[1].Metadata.TargetTable
+	if target == nil || !target.Prospective || !target.Exists || target.Schema != "public" || target.Table == nil || target.Table.Name != "t" {
+		t.Fatalf("statement 1 must carry minimal prospective table presence, got %+v", target)
+	}
+	if target.PGRelation != (spec.PGRelationState{}) || target.PGColumns != nil || target.PGConstraints != nil ||
+		target.Columns != nil || target.Indexes != nil || target.Constraints != nil || target.Options != nil {
+		t.Fatalf("prospective snapshot must never fabricate live PG17 catalog or member fields, got %+v", target)
+	}
 }
 
-// C4: PostgreSQL with provider also keeps its per-statement enrichment —
-// the ordered pass is never entered regardless of request shape.
+// C4 / M3-T1: PostgreSQL with provider stays off the MySQL/TiDB ordered-state
+// pass, overlays minimal prospective existence after CREATE TABLE without
+// deriving column shapes or live PG17 catalog fields, and never mutates the
+// provider cache.
 func TestBatchStatePostgreSQLProviderStaysOnLegacyPath(t *testing.T) {
 	t.Parallel()
 	parsed, parseErr := parseSQL(context.Background(),
@@ -55,25 +67,38 @@ func TestBatchStatePostgreSQLProviderStaysOnLegacyPath(t *testing.T) {
 	if err != nil {
 		t.Fatalf("extract: %v", err)
 	}
+	snapshot := &spec.TableSnapshot{
+		Exists:  true,
+		Table:   &spec.Table{Schema: "public", Name: "t"},
+		Columns: []spec.Column{{Name: "id", Type: "int"}},
+	}
+	snapshotBefore := cloneTableSnapshot(snapshot)
 	provider := &dmlTableMetadataProvider{snapshots: map[string]*spec.TableSnapshot{
-		"public.t": {
-			Exists:  true,
-			Table:   &spec.Table{Schema: "public", Name: "t"},
-			Columns: []spec.Column{{Name: "id", Type: "int"}},
-		},
+		"public.t": snapshot,
 	}}
 	enriched, err := enrichStatementsWithMetadata(context.Background(), spec.DialectPostgreSQL,
 		&MetadataRequest{Schema: "public", Provider: provider}, statements, parsed.failures)
 	if err != nil {
 		t.Fatalf("enrich: %v", err)
 	}
-	// The legacy path attaches the provider snapshot to each statement
-	// independently — no in-batch derivation, no cross-statement state.
-	if enriched[1].Metadata == nil || enriched[1].Metadata.TargetTable == nil {
-		t.Fatalf("PostgreSQL provider path still resolves table metadata, got %+v", enriched[1].Metadata)
+	if enriched[0].Metadata == nil || enriched[0].Metadata.TargetTable == nil || enriched[0].Metadata.TargetTable.Prospective || len(enriched[0].Metadata.TargetTable.Columns) != 1 {
+		t.Fatalf("statement 0 must keep exact pre-batch provider snapshot, got %+v", enriched[0].Metadata)
 	}
-	if got := len(enriched[1].Metadata.TargetTable.Columns); got != 1 {
-		t.Fatalf("PostgreSQL must read the provider snapshot verbatim (no derived c column), got %d columns", got)
+	if enriched[1].Metadata == nil || enriched[1].Metadata.TargetTable == nil {
+		t.Fatalf("statement 1 must keep existing table metadata when CREATE TABLE hits an already-existing live table, got %+v", enriched[1].Metadata)
+	}
+	target := enriched[1].Metadata.TargetTable
+	if target.Prospective || !target.Exists {
+		t.Fatalf("duplicate CREATE TABLE on an existing live table must preserve pre-batch live snapshot, got %+v", target)
+	}
+	if got := len(target.Columns); got != 1 || target.Columns[0].Name != "id" {
+		t.Fatalf("PostgreSQL must not derive column c on pre-existing live table, got %+v", target.Columns)
+	}
+	if target.PGRelation != (spec.PGRelationState{}) || target.PGColumns != nil || target.PGConstraints != nil {
+		t.Fatalf("post-DDL live snapshot must withhold stale PG17 catalog proof, got %+v", target)
+	}
+	if !reflect.DeepEqual(snapshot, snapshotBefore) {
+		t.Fatalf("provider snapshot mutated:\n got %+v\nwant %+v", snapshot, snapshotBefore)
 	}
 }
 

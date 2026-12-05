@@ -389,10 +389,17 @@ func alterFromCmd(cmd *pg_query.AlterTableCmd) (spec.Alter, bool, *spec.Unsuppor
 	case pg_query.AlterTableType_AT_AttachPartition:
 		partName := ""
 		hasBounds := false
+		var partTarget *spec.PGDestructiveTableTarget
 		if def := cmd.GetDef(); def != nil {
 			if pc := def.GetPartitionCmd(); pc != nil {
 				if rv := pc.GetName(); rv != nil {
 					partName = rv.GetRelname()
+					if table := tableFromRangeVar(rv); table != nil {
+						partTarget = &spec.PGDestructiveTableTarget{
+							Table:            *table,
+							CatalogQualified: rv.GetCatalogname() != "",
+						}
+					}
 				}
 				hasBounds = pc.GetBound() != nil
 			}
@@ -400,20 +407,37 @@ func alterFromCmd(cmd *pg_query.AlterTableCmd) (spec.Alter, bool, *spec.Unsuppor
 		if partName == "" {
 			return spec.Alter{}, false, &spec.UnsupportedDetail{Feature: "attachpartition", Reason: "postgresql alter table attach partition name is missing"}
 		}
-		return spec.Alter{Action: "attach_partition", Name: partName, Options: map[string]string{"partition": partName, "has_bounds": strconv.FormatBool(hasBounds)}}, true, nil
+		return spec.Alter{
+			Action:            "attach_partition",
+			Name:              partName,
+			PGPartitionTarget: partTarget,
+			Options:           map[string]string{"partition": partName, "has_bounds": strconv.FormatBool(hasBounds)},
+		}, true, nil
 	case pg_query.AlterTableType_AT_DetachPartition:
 		partName := ""
+		var partTarget *spec.PGDestructiveTableTarget
 		if def := cmd.GetDef(); def != nil {
 			if pc := def.GetPartitionCmd(); pc != nil {
 				if rv := pc.GetName(); rv != nil {
 					partName = rv.GetRelname()
+					if table := tableFromRangeVar(rv); table != nil {
+						partTarget = &spec.PGDestructiveTableTarget{
+							Table:            *table,
+							CatalogQualified: rv.GetCatalogname() != "",
+						}
+					}
 				}
 			}
 		}
 		if partName == "" {
 			return spec.Alter{}, false, &spec.UnsupportedDetail{Feature: "detachpartition", Reason: "postgresql alter table detach partition name is missing"}
 		}
-		return spec.Alter{Action: "detach_partition", Name: partName, Options: map[string]string{"partition": partName}}, true, nil
+		return spec.Alter{
+			Action:            "detach_partition",
+			Name:              partName,
+			PGPartitionTarget: partTarget,
+			Options:           map[string]string{"partition": partName},
+		}, true, nil
 	case pg_query.AlterTableType_AT_SetLogged:
 		return spec.Alter{Action: "set_logged", Options: map[string]string{"logged": "true"}}, true, nil
 	case pg_query.AlterTableType_AT_SetUnLogged:
