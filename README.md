@@ -55,9 +55,13 @@ brew install --cask deltascope
 Pin a specific release:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v0.521.0/install.sh | \
-  DELTASCOPE_VERSION=v0.521.0 sh
+curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v1.0.0/install.sh | \
+  DELTASCOPE_VERSION=v1.0.0 sh
 ```
+
+### Stability & Maintenance (`v1.0.0`)
+
+Starting with `v1.0.0`, DeltaScope follows SemVer `v1.x` compatibility for its core audit engine and public contracts: `pkg/deltascope`, CLI flags and JSON output, YAML `preset` + `overrides`, Inline Suppression, and the HTTP and MCP interfaces. Ongoing maintenance focuses on fixes tracked in issues and updates for upstream database major versions. [PostgreSQL 18 tracking (#149)](https://github.com/Fanduzi/DeltaScope/issues/149)
 
 ## MCP
 
@@ -250,7 +254,7 @@ Audit formats are `markdown` (default), `json`, `github-actions`, `github-summar
 Use the composite action for a one-step audit with inline annotations and a job summary:
 
 ```yaml
-- uses: Fanduzi/deltascope@v0.521.0
+- uses: Fanduzi/deltascope@v1.0.0
   with:
     dialect: postgresql
     preset: safety

@@ -6,6 +6,36 @@ The format follows Keep a Changelog and the project uses semantic versioning for
 
 ## [Unreleased]
 
+## [v1.0.0] - 2026-12-05
+
+### Added
+
+- The first stable release establishes SemVer `v1.x` compatibility for the core audit engine and public contracts, including the Go SDK, CLI flags and JSON output, YAML `preset` + `overrides`, Inline Suppression, and HTTP and MCP interfaces.
+- Recognize PostgreSQL transaction and safe session-parameter wrappers in migration batches. `ROLLBACK` invalidates `Prospective Schema State`, and `SET`/`RESET search_path` and `RESET ALL` invalidate schema resolution.
+- Model plain inline column `UNIQUE` in MySQL/TiDB `CREATE TABLE` as an unnamed unique index.
+- Export SDK aliases for `UnsupportedDetail`, `Diagnostic`, `Statement`, `ImpactEstimate`, and `PlacementPolicyFact`.
+
+### Changed
+
+- Add `utf8mb4_unicode_ci`, `utf8mb4_0900_ai_ci`, and `utf8mb4_0900_bin` to the column collation allowlist. The `safety` and `standard` presets now disable column charset and collation allowlist and match checks. `strict` keeps them enabled.
+- Align CLI, HTTP, and MCP capabilities with shipped behavior and clarify that `--deployment-evidence-file` requires `target` in the evidence file.
+- Update the library, HTTP API, and CLI references, landing examples, and SEO pages. Remove unused historical landing translations.
+
+### Fixed
+
+- Accept target-to-source `WHERE` join conditions in PostgreSQL `UPDATE ... FROM` and `DELETE ... USING`, while still flagging explicit unqualified `CROSS JOIN` and source-only Cartesian filters.
+- Use the PostgreSQL 17 reserved-keyword list for PostgreSQL identifier checks.
+- Restore `PlacementPolicyProvider` forwarding and add `MySQLResourceGroupFactsProvider` forwarding in HTTP and MCP.
+- Report the resolved version in CLI JSON for `config status`, `rules list`, and `rules explain`, including `go install` builds.
+- Run release-sequence, no-overclaim, and no-leak checks for every version.
+
+### Removed
+
+- Remove the pre-1.0 deprecated `PostgreSQLQueryAccessSession` and `MySQLTiDBQueryAccessSession` APIs, their constructors and analyzers, six legacy error sentinels, and unused `ErrQueryAccessUnsupportedDialect`. Migrate to `OnlineQueryAccessSession`, `NewOnlineQueryAccessSessionFromConn`, `AnalyzeOnlineQueryAccessWithSession`, and the `ErrOnlineQueryAccess*` sentinels.
+- Move `NewOnlineQueryAccessSessionFromIdentifiedConn` out of the public SDK. Use `NewOnlineQueryAccessSessionFromConn` to create a session.
+
+[Release notes](docs/releases/release-notes-v1.0.0.md) · [中文发行说明](docs/releases/release-notes-v1.0.0.zh-CN.md)
+
 ## [v0.521.0] - 2026-12-05
 
 ### Added

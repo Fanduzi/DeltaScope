@@ -4,7 +4,13 @@ This roadmap tracks near-term engineering milestones and explicit follow-up work
 
 It is not a promise of exhaustive SQL grammar support. DeltaScope continues to prioritize tested, auditable, offline-first coverage over broad syntax claims.
 
-## Latest Completed Milestone: v0.521.0 Minimal PostgreSQL Prospective Schema State
+## Latest Completed Milestone: v1.0.0 Stable Release
+
+Milestones M1–M3 shipped in v0.520.0 and v0.521.0. The v1.0.0 readiness milestone delivers the fixes identified in real migrations, finalizes the public SDK and transport contracts, and updates the reference docs and landing page. [Release notes](releases/release-notes-v1.0.0.md) · [中文发行说明](releases/release-notes-v1.0.0.zh-CN.md)
+
+DeltaScope is now in stable maintenance. The core audit engine and public contracts follow SemVer `v1.x` compatibility. Maintenance focuses on fixes tracked in issues and follows upstream database major versions as their dependencies become available. The PostgreSQL 18 watch is passive until `pg_query_go` ships `libpg_query` 18 support. [#149](https://github.com/Fanduzi/DeltaScope/issues/149)
+
+## Previous Completed Milestone: v0.521.0 Minimal PostgreSQL Prospective Schema State
 
 v0.521.0 ships Milestone 3 (`#159`–`#161`), adding minimal, fail-closed, case-sensitive PostgreSQL `Prospective Schema State` while keeping PostgreSQL outside the MySQL/TiDB `batchState` engine, 1,024-statement quota, and `unknown_table_state` Audit Evidence Gap floor, and preserving strict PG17 live catalog non-fabrication. [Release notes](releases/release-notes-v0.521.0.md) · [中文发行说明](releases/release-notes-v0.521.0.zh-CN.md)
 
@@ -329,8 +335,7 @@ Published Query Access boundaries that deferred items must not rewrite by docume
 - Decision: [Common Pure-Effect Admissibility](decisions/2026-07-16-query-access-common-pure-effects.md) (v0.400.0)
 - Decision: [MySQL/TiDB Builtin Semantic Manifests](decisions/2026-07-18-query-access-mysql-tidb-builtin-semantic-manifests.md) (v0.410.0)
 - Shipped surfaces remain SDK `AnalyzeQueryAccess`, CLI `query-access analyze`, and HTTP `POST /v1/query-access/analyze`. **MCP does not include a query-access tool.**
-- An opt-in PostgreSQL SDK path is also available through a caller-owned `*sql.Conn`: `NewPostgreSQLQueryAccessSessionFromConn` and `AnalyzePostgreSQLQueryAccessWithSession`. It is manifest-gated and does not change the default SDK, CLI, or HTTP fail-closed behavior.
-- An opt-in MySQL/TiDB SDK path is also available through a caller-owned `*sql.Conn`: `NewMySQLTiDBQueryAccessSessionFromConn` and `AnalyzeMySQLTiDBQueryAccessWithSession`, with explicit profiles `mysql-5.7` / `mysql-8.0` / `mysql-8.4` / `tidb-8.5`. Default SDK, CLI, and HTTP remain fail-closed for function-bearing MySQL/TiDB queries.
+- For online SDK analysis on PostgreSQL and MySQL/TiDB, use `NewOnlineQueryAccessSessionFromConn` with a caller-owned pinned `*sql.Conn`, then call `AnalyzeOnlineQueryAccessWithSession`. The Observed Server Identity determines the Online Capability.
 - Query Access emits structured **requirements** for a caller-owned authorization step. It does **not** authenticate callers, evaluate grants, enforce row-level security, apply column masking, auto-grant privileges, or rewrite SQL. Static analysis is not a substitute for database authorization or runtime controls.
 
 ### PostgreSQL upstream parser watch (`#149`)
