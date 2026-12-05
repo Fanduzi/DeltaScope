@@ -55,8 +55,8 @@ brew install --cask deltascope
 固定版本安装：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v0.520.0/install.sh | \
-  DELTASCOPE_VERSION=v0.520.0 sh
+curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v0.521.0/install.sh | \
+  DELTASCOPE_VERSION=v0.521.0 sh
 ```
 
 ## MCP
@@ -195,6 +195,7 @@ overrides:
 
 - **覆盖与错误**：`coverage.status` 为 `complete`、`unverified` 或 `incomplete`。已识别但不支持的语句保留在 `statements` 中，标记 `coverage.status=incomplete` 并携带有界 `unsupported` 证据，verdict 至少为 `review`，通过 `ErrUnsupportedStatement`（SDK）、CLI 退出 1、HTTP 400 或 MCP `isError=true` 暴露。缺失的元数据事实成为非 finding 的 `evidence_gaps`（`rule_id`、`reason_code`、`required_facts`）：语句标记为 `unverified`，将原本为 `pass` 的 verdict 提升至至少 `review`（不会降级 `reject`），并按 warning 等效权重参与 `--fail-on`。详见 [CLI 参考](docs/reference/cli.zh-CN.md)。
 - **有序审计配额（MySQL/TiDB）**：每个请求最多处理 1024 条顶层、已归一化 statement。后续语句保留在结果中，标记 `coverage.status=incomplete` 并携带 `audit.resource_limit` 证据；这不是 policy rule，真正的 parser failure 仍优先。详见[有序审计语句配额](docs/reference/audit-capability-matrix.zh-CN.md#ordered-audit-statement-quota)。
+- **PostgreSQL 最小 Prospective Schema State**：在单批次及多文件 `--order ordered` 审计（在线与离线）中按精确大小写跟踪表存在性与同批次新建普通表的列名，独立于 MySQL/TiDB 的 1,024 条配额和 `unknown_table_state` 缺口，且不伪造实时 PG17 目录证据。详见[PostgreSQL 最小 Prospective Schema State](docs/reference/audit-capability-matrix.zh-CN.md#postgresql-minimal-prospective-schema-state)。
 - **存储对象生命周期（MySQL/TiDB）**：存储过程、函数、触发器、事件的体只做静态分析，绝不执行；定义或删除对象不会改动同名外层表。详见[存储对象生命周期与外层表状态](docs/reference/audit-capability-matrix.zh-CN.md#stored-object-lifecycle-and-outer-table-state)。
 - **版本与实例事实**：离线用 `--target-version [v]MAJOR.MINOR.PATCH` 提供版本；在线以观测到的服务器身份为准，原始 banner 不会出现在输出中。缺失事实产生有界 `evidence_gaps`，绝不按默认值处理。详见[版本身份与实例事实](docs/reference/audit-capability-matrix.zh-CN.md#version-identity-and-instance-facts)。
 
@@ -249,7 +250,7 @@ deltascope audit --file ./migrations.sql --format github-summary --fail-on none 
 单步完成审核、内联注解和任务摘要：
 
 ```yaml
-- uses: Fanduzi/deltascope@v0.520.0
+- uses: Fanduzi/deltascope@v0.521.0
   with:
     dialect: postgresql
     preset: safety

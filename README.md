@@ -55,8 +55,8 @@ brew install --cask deltascope
 Pin a specific release:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v0.520.0/install.sh | \
-  DELTASCOPE_VERSION=v0.520.0 sh
+curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v0.521.0/install.sh | \
+  DELTASCOPE_VERSION=v0.521.0 sh
 ```
 
 ## MCP
@@ -195,6 +195,7 @@ Omitting both `--preset` and `--config` keeps the shipped `strict` default polic
 
 - **Coverage and errors**: `coverage.status` is `complete`, `unverified`, or `incomplete`. Recognized-but-unsupported statements stay in `statements` with `coverage.status=incomplete` and bounded `unsupported` evidence, floor the verdict to at least `review`, and surface through `ErrUnsupportedStatement` (SDK), CLI exit 1, HTTP 400, or MCP `isError=true`. Missing metadata facts produce separate `evidence_gaps` entries with `rule_id`, `reason_code`, and `required_facts`. These entries mark the statement `unverified`, floor the verdict to `review`, and carry warning-equivalent `--fail-on` weight. See [CLI reference](docs/reference/cli.md).
 - **Ordered audit quota (MySQL/TiDB)**: at most 1024 top-level normalized statements per request. Later statements stay in the result as `coverage.status=incomplete` with `audit.resource_limit` evidence; this is not a policy rule, and a genuine parser failure still takes precedence. See the [ordered-audit quota contract](docs/reference/audit-capability-matrix.md#ordered-audit-statement-quota-mysqltidb).
+- **PostgreSQL Minimal Prospective Schema State**: tracks exact case-sensitive table existence and batch-created ordinary table column names across single-batch and multi-file `--order ordered` audits (online and offline), while staying outside the MySQL/TiDB 1,024-statement quota and `unknown_table_state` gaps and never fabricating live PG17 catalog proof. See [PostgreSQL Minimal Prospective Schema State](docs/reference/audit-capability-matrix.md#postgresql-minimal-prospective-schema-state).
 - **Stored-object lifecycle (MySQL/TiDB)**: procedure, function, trigger, and event bodies are analyzed statically but never executed, and defining or dropping an object does not mutate a same-named outer table. See [stored-object lifecycle and outer table state](docs/reference/audit-capability-matrix.md#stored-object-lifecycle-and-outer-table-state-mysqltidb).
 - **Version and instance facts**: pass the offline version with `--target-version [v]MAJOR.MINOR.PATCH`; online the observed server identity is authoritative, and the raw banner is never emitted. Missing facts become bounded `evidence_gaps`, never assumed defaults. See [version identity and instance facts](docs/reference/audit-capability-matrix.md#version-identity-and-instance-facts).
 
@@ -249,7 +250,7 @@ Audit formats are `markdown` (default), `json`, `github-actions`, `github-summar
 Use the composite action for a one-step audit with inline annotations and a job summary:
 
 ```yaml
-- uses: Fanduzi/deltascope@v0.520.0
+- uses: Fanduzi/deltascope@v0.521.0
   with:
     dialect: postgresql
     preset: safety

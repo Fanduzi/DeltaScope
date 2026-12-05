@@ -22,7 +22,7 @@
     "operatingSystem": "macOS, Linux",
     "description": "Offline-first SQL audit engine for MySQL, TiDB, and PostgreSQL. Catches risky DDL and DML before they reach a database.",
     "url": "https://github.com/Fanduzi/DeltaScope",
-    "softwareVersion": "v0.520.0",
+    "softwareVersion": "v0.521.0",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "license": "https://opensource.org/licenses/Apache-2.0"
   }
@@ -634,7 +634,7 @@
   <div class="i18n-root" id="i18n-root">
     <nav>
       <div class="container">
-        <a href="#" class="nav-logo">
+        <a href="#i18n-root" class="nav-logo">
           <div class="nav-logo-icon">DS</div>
           <span class="nav-logo-text">DeltaScope</span>
         </a>
@@ -660,7 +660,7 @@
     <section class="hero">
       <div class="container" style="position:relative;">
         <div class="hero-badge animate-fade-up" style="animation-delay:0.05s;">
-          <span class="tag tag-new" data-i18n="hero.badge">v0.520.0 — Policy Presets, Inline Suppression &amp; Multi-File CLI</span>
+          <span class="tag tag-new" data-i18n="hero.badge">v0.521.0 — Minimal PostgreSQL Prospective Schema State</span>
         </div>
         <h1 class="animate-fade-up" style="animation-delay:0.12s;" data-i18n="hero.title">DeltaScope reviews SQL changes before they reach production</h1>
         <p class="hero-sub animate-fade-up" style="animation-delay:0.2s;" data-i18n="hero.sub">Run it in CI, locally, or through MCP to catch unsafe DDL and DML patterns across MySQL, TiDB, and PostgreSQL. DeltaScope turns migrations into actionable findings with rule IDs, finding levels, and CI-friendly output formats.</p>
@@ -1081,15 +1081,24 @@ Statement 1: CREATE TABLE
           <article class="release-spotlight">
             <div class="release-kicker" data-i18n="releases.currentLabel">Current release</div>
             <div class="release-version-row">
-            <div class="release-version">v0.520.0</div>
+            <div class="release-version">v0.521.0</div>
             <span class="tag tag-new" style="font-size:0.65rem;" data-i18n="releases.currentFocus">release focus</span>
           </div>
-            <div class="release-title" data-i18n="releases.currentTitle">Policy Presets, Inline Suppression &amp; Multi-File CLI</div>
-            <div class="release-copy" data-i18n="releases.items.v05200">v0.520.0 adds built-in policy presets (safety, standard, strict) and field-level YAML overrides, removes default-policy false positives, introduces fail-closed inline SQL suppression and multi-file/ordered migration-chain CLI auditing, upgrades the composite GitHub Action, and converges repository hygiene and internal architecture. Static analysis only; not SQL execution or authorization.</div>
-            <a class="release-link" href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.520.0.md" target="_blank" rel="noopener" data-i18n="releases.currentLink" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.520.0.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.520.0.zh-CN.md">Read release notes →</a>
+            <div class="release-title" data-i18n="releases.currentTitle">Minimal PostgreSQL Prospective Schema State</div>
+            <div class="release-copy" data-i18n="releases.items.v05210">v0.521.0 adds Minimal PostgreSQL Prospective Schema State across single-batch and ordered multi-file audits (online and offline): case-sensitive table-existence lifecycle tracking, exact column-name tracking for batch-created ordinary tables, live PG17 E2E and transport parity, zero public JSON schema changes, and strict non-fabrication of live catalog proof. Static analysis only; not SQL execution or authorization.</div>
+            <a class="release-link" href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.521.0.md" target="_blank" rel="noopener" data-i18n="releases.currentLink" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.521.0.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.521.0.zh-CN.md">Read release notes →</a>
           </article>
 
           <div class="release-grid">
+            <article class="release-card">
+              <div class="release-card-head">
+                <div class="release-card-version">v0.520.0</div>
+                <div class="release-card-label" data-i18n="releases.labels.v05200">Policy Presets &amp; Inline Suppression</div>
+              </div>
+              <div class="release-card-copy" data-i18n="releases.items.v05200">v0.520.0 adds built-in policy presets (safety, standard, strict) and field-level YAML overrides, removes default-policy false positives, introduces fail-closed inline SQL suppression and multi-file/ordered migration-chain CLI auditing, upgrades the composite GitHub Action, and converges repository hygiene and internal architecture. Static analysis only; not SQL execution or authorization.</div>
+              <a class="release-card-link" href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.520.0.md" target="_blank" rel="noopener" data-i18n="releases.links.v05200" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.520.0.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.520.0.zh-CN.md">Open v0.520.0 notes →</a>
+            </article>
+
             <article class="release-card">
               <div class="release-card-head">
                 <div class="release-card-version">v0.515.0</div>
@@ -1106,15 +1115,6 @@ Statement 1: CREATE TABLE
               </div>
               <div class="release-card-copy" data-i18n="releases.items.v05140">v0.514.0 adds the missing-target blocker to metadata-connected PostgreSQL INSERT, UPDATE, and DELETE audits with one mutation target. Qualified targets use their own schema; offline audits make no existence claim. Also includes expanded DML fixtures and a Homebrew deprecation fix. Static analysis only; not SQL execution or authorization.</div>
               <a class="release-card-link" href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.514.0.md" target="_blank" rel="noopener" data-i18n="releases.links.v05140" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.514.0.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.514.0.zh-CN.md">Open v0.514.0 notes →</a>
-            </article>
-
-            <article class="release-card">
-              <div class="release-card-head">
-                <div class="release-card-version">v0.513.0</div>
-                <div class="release-card-label" data-i18n="releases.labels.v05130">Full Acceptance Programme</div>
-              </div>
-              <div class="release-card-copy" data-i18n="releases.items.v05130">v0.513.0 completes the evidence-backed semantic-acceptance programme: PostgreSQL 17 official DDL acceptance, an official DML denominator across MySQL/TiDB/PostgreSQL, two version-applicability debts discharged, and the first parser-upgrade candidate graduated to real audit — 50 canonical golden tasks, 3,360 cases, all passing at one HEAD. Static analysis only; not SQL execution or authorization.</div>
-              <a class="release-card-link" href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.513.0.md" target="_blank" rel="noopener" data-i18n="releases.links.v05130" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.513.0.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.513.0.zh-CN.md">Open v0.513.0 notes →</a>
             </article>
 
             <article class="release-card archive">
@@ -1195,11 +1195,11 @@ Statement 1: CREATE TABLE
       <div class="container">
         <div class="footer-grid">
           <div class="footer-brand">
-            <a href="#" class="nav-logo" style="margin-bottom:0;">
+            <a href="#i18n-root" class="nav-logo" style="margin-bottom:0;">
               <div class="nav-logo-icon">DS</div>
               <span class="nav-logo-text">DeltaScope</span>
             </a>
-            <p data-i18n="footer.brand">Offline-first DDL and DML audit engine for MySQL, TiDB, and PostgreSQL. v0.520.0 adds policy presets, incremental YAML overrides, fail-closed inline SQL suppression, multi-file migration-chain CLI auditing, and an upgraded composite GitHub Action. Static analysis only; not SQL execution or authorization.</p>
+            <p data-i18n="footer.brand">Offline-first DDL and DML audit engine for MySQL, TiDB, and PostgreSQL. v0.521.0 adds Minimal PostgreSQL Prospective Schema State for table-existence and batch-created ordinary table column tracking across single-batch and ordered multi-file audits. Static analysis only; not SQL execution or authorization.</p>
             <div class="badge-row">
               <span class="tag tag-go">Go</span>
               <span class="tag tag-cli">Apache 2.0</span>
@@ -1211,7 +1211,7 @@ Statement 1: CREATE TABLE
               <li><a href="https://github.com/Fanduzi/DeltaScope#install" target="_blank" rel="noopener" data-i18n="footer.links.install">Install</a></li>
               <li><a href="https://github.com/Fanduzi/DeltaScope#quick-start" target="_blank" rel="noopener" data-i18n="footer.links.quickstart">Quick Start</a></li>
               <li><a href="https://github.com/Fanduzi/DeltaScope/releases" target="_blank" rel="noopener" data-i18n="footer.links.releases">Releases</a></li>
-              <li><a href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.520.0.md" target="_blank" rel="noopener" data-i18n="footer.links.latest" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.520.0.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.520.0.zh-CN.md">Release Notes v0.520.0</a></li>
+              <li><a href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.521.0.md" target="_blank" rel="noopener" data-i18n="footer.links.latest" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.521.0.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.521.0.zh-CN.md">Release Notes v0.521.0</a></li>
             </ul>
           </div>
           <div class="footer-col">
@@ -1255,7 +1255,7 @@ Statement 1: CREATE TABLE
           install: 'Install'
         },
         hero: {
-          badge: 'v0.520.0 — Policy Presets, Inline Suppression & Multi-File CLI',
+          badge: 'v0.521.0 — Minimal PostgreSQL Prospective Schema State',
           title: 'DeltaScope reviews SQL changes before they reach production',
           sub: 'Run it in CI, locally, or through MCP to catch unsafe DDL and DML patterns across MySQL, TiDB, and PostgreSQL. DeltaScope turns migrations into actionable findings with rule IDs, finding levels, and CI-friendly output formats.',
           ctaPrimary: 'Install DeltaScope',
@@ -1382,9 +1382,10 @@ Statement 1: CREATE TABLE
           sub: 'The landing page highlights the current release and a short set of recent milestones. Older versions stay in the release archive so this page does not become a changelog.',
           currentLabel: 'Current release',
           currentFocus: 'release focus',
-          currentTitle: 'Policy Presets, Inline Suppression & Multi-File CLI',
+          currentTitle: 'Minimal PostgreSQL Prospective Schema State',
           currentLink: 'Read release notes →',
           labels: {
+            v05200: 'Policy Presets & Inline Suppression',
             v05150: 'PostgreSQL 17 DDL Checks',
             v05140: 'PostgreSQL DML Target Checks',
             v05130: 'Full Acceptance Programme',
@@ -1438,6 +1439,7 @@ Statement 1: CREATE TABLE
             v01200: 'PostgreSQL Migration Safety Metadata'
           },
           links: {
+            v05200: 'Open v0.520.0 notes →',
             v05150: 'Open v0.515.0 notes →',
             v05140: 'Open v0.514.0 notes →',
             v05130: 'Open v0.513.0 notes →',
@@ -1494,6 +1496,7 @@ Statement 1: CREATE TABLE
           archiveDesc: 'Browse the full release history when you want older milestones, detailed changelogs, or download artifacts beyond the latest focus items.',
           archiveLink: 'View all release notes →',
           items: {
+            v05210: 'v0.521.0 adds Minimal PostgreSQL Prospective Schema State across single-batch and ordered multi-file audits (online and offline): case-sensitive table-existence lifecycle tracking, exact column-name tracking for batch-created ordinary tables, live PG17 E2E and transport parity, zero public JSON schema changes, and strict non-fabrication of live catalog proof. Static analysis only; not SQL execution or authorization.',
             v05200: 'v0.520.0 adds built-in policy presets (safety, standard, strict) and field-level YAML overrides, removes default-policy false positives, introduces fail-closed inline SQL suppression and multi-file/ordered migration-chain CLI auditing, upgrades the composite GitHub Action, and converges repository hygiene and internal architecture. Static analysis only; not SQL execution or authorization.',
             v05150: 'v0.515.0 adds catalog-backed table, partition, index, and dependency checks for PostgreSQL 17 and improves foreign-key protection for standalone index drops on MySQL and TiDB.',
             v05140: 'v0.514.0 adds the missing-target blocker to metadata-connected PostgreSQL INSERT, UPDATE, and DELETE audits with one mutation target. Qualified targets use their own schema; offline audits make no existence claim. Also includes expanded DML fixtures and a Homebrew deprecation fix. Static analysis only; not SQL execution or authorization.',
@@ -1558,14 +1561,14 @@ Statement 1: CREATE TABLE
           secondary: 'Read Quick Start'
         },
         footer: {
-          brand: 'Offline-first DDL and DML audit engine for MySQL, TiDB, and PostgreSQL. v0.520.0 adds policy presets, incremental YAML overrides, fail-closed inline SQL suppression, multi-file migration-chain CLI auditing, and an upgraded composite GitHub Action. Static analysis only; not SQL execution or authorization.',
+          brand: 'Offline-first DDL and DML audit engine for MySQL, TiDB, and PostgreSQL. v0.521.0 adds Minimal PostgreSQL Prospective Schema State for table-existence and batch-created ordinary table column tracking across single-batch and ordered multi-file audits. Static analysis only; not SQL execution or authorization.',
           start: 'Start',
           docs: 'Workflow Docs',
           community: 'Community',
           copyright: '© 2026 Fanduzi. DeltaScope is Apache 2.0 licensed.',
           version: '',
           links: {
-            install: 'Install', quickstart: 'Quick Start', releases: 'Releases', latest: 'Release Notes v0.520.0',
+            install: 'Install', quickstart: 'Quick Start', releases: 'Releases', latest: 'Release Notes v0.521.0',
             migration: 'Migration Review', ci: 'CI Gate', ai: 'AI Agents', reference: 'Reference Docs', author: 'Author'
           }
         }
@@ -1583,7 +1586,7 @@ Statement 1: CREATE TABLE
           install: '安装'
         },
         hero: {
-          badge: 'v0.520.0 —— 策略预设、内联豁免与多文件审计',
+          badge: 'v0.521.0 —— PostgreSQL 最小 Prospective Schema State',
           title: 'DeltaScope 在 SQL 变更进入生产前完成审查',
           sub: '你可以在 CI、本地命令行或 MCP 中运行它，提前发现 MySQL、TiDB 和 PostgreSQL 的高风险 DDL/DML 模式，并输出带规则 ID、级别和修复建议的审查结果。',
           ctaPrimary: '安装 DeltaScope',
@@ -1710,9 +1713,10 @@ Statement 1: CREATE TABLE
           sub: '首页只突出当前版本和少量近期里程碑；更早版本放到发布归档，避免首页变成 changelog。',
           currentLabel: '当前版本',
           currentFocus: '版本焦点',
-          currentTitle: '策略预设、内联豁免与多文件审计',
+          currentTitle: 'PostgreSQL 最小 Prospective Schema State',
           currentLink: '查看发布说明 →',
           labels: {
+            v05200: '策略预设、内联豁免与多文件审计',
             v05150: 'PostgreSQL 17 DDL 审核',
             v05140: 'PostgreSQL DML 目标检查',
             v05130: '验收计划完成',
@@ -1766,6 +1770,7 @@ Statement 1: CREATE TABLE
             v01200: 'PostgreSQL 迁移安全语义元数据'
           },
           links: {
+            v05200: '查看 v0.520.0 发布说明 →',
             v05150: '查看 v0.515.0 发布说明 →',
             v05140: '查看 v0.514.0 发布说明 →',
             v05130: '查看 v0.513.0 发布说明 →',
@@ -1808,7 +1813,6 @@ Statement 1: CREATE TABLE
             v02400: '查看 v0.240.0 发布说明 →',
             v02300: '查看 v0.230.0 发布说明 →',
             v02200: '查看 v0.220.0 发布说明 →',
-            v02100: '查看 v0.210.0 发布说明 →',
             v02000: '查看 v0.200.0 发布说明 →',
             v01900: '查看 v0.190.0 发布说明 →',
             v01800: '查看 v0.180.0 发布说明 →',
@@ -1823,6 +1827,7 @@ Statement 1: CREATE TABLE
           archiveDesc: '如果你想查看更早的里程碑、完整 changelog 或下载历史产物，可以从这里进入完整发布历史。',
           archiveLink: '查看全部发布说明 →',
           items: {
+            v05210: 'v0.521.0 为 PostgreSQL 单批次与多文件有序审计（在线和离线）新增最小 Prospective Schema State：严格区分大小写的表存在性生命周期跟踪、同批次新建普通表精确列名跟踪、实时 PG17 E2E 与全接入面验证、公开 JSON 零改动，需要 PG17 实时目录证据的检查仍须查阅目录。仅静态分析；不执行 SQL，也不是鉴权。',
             v05200: 'v0.520.0 新增内置策略预设（safety、standard、strict）和字段级 YAML overrides，修复默认策略误报，加入 fail-closed 内联 SQL 豁免和多文件/有序迁移链 CLI 审核，升级 GitHub Actions 复合操作，并清理历史验证产物、拆分过大的 Go 文件。仅静态分析；不执行 SQL，也不是鉴权。',
             v05150: 'v0.515.0 增加基于目录证据的 PostgreSQL 17 表、分区、索引和依赖检查，并完善 MySQL 与 TiDB 的外键依赖索引删除审核。',
             v05140: 'v0.514.0 为已连接元数据且只有一个写入目标的 PostgreSQL INSERT、UPDATE 和 DELETE 审计增加目标表不存在 blocker。限定目标使用自身 schema；离线审计不声称已验证表存在性。同时补充跨方言 DML fixture，并修复 Homebrew 弃用提示。仅静态分析；不执行 SQL，也不是鉴权。',
@@ -1886,14 +1891,14 @@ Statement 1: CREATE TABLE
           secondary: '查看 Quick Start'
         },
         footer: {
-          brand: '面向 MySQL、TiDB 和 PostgreSQL 的离线优先 DDL / DML 审计引擎。v0.520.0 新增策略预设、增量 YAML overrides、fail-closed 内联 SQL 豁免、多文件迁移链 CLI 审核和升级后的 GitHub Actions 复合操作。仅静态分析；不执行 SQL，也不是鉴权。',
+          brand: '面向 MySQL、TiDB 和 PostgreSQL 的离线优先 DDL / DML 审计引擎。v0.521.0 为单批次和多文件有序审计新增 PostgreSQL 最小 Prospective Schema State，覆盖表存在性与同批次新建普通表列名跟踪。仅静态分析；不执行 SQL，也不是鉴权。',
           start: '开始',
           docs: '工作流文档',
           community: '社区',
           copyright: '© 2026 Fanduzi. DeltaScope 采用 Apache 2.0 许可。',
           version: '',
           links: {
-            install: '安装', quickstart: 'Quick Start', releases: '发布版本', latest: 'v0.520.0 发布说明',
+            install: '安装', quickstart: 'Quick Start', releases: '发布版本', latest: 'v0.521.0 发布说明',
             migration: '迁移审查', ci: 'CI 门禁', ai: 'AI Agent', reference: '参考文档', author: '作者'
           }
         }
@@ -1926,8 +1931,9 @@ Statement 1: CREATE TABLE
         if (typeof value === 'string') node.innerHTML = value.replace(/\n/g, '<br>');
       });
 
-      document.querySelectorAll('[data-i18n-href-' + lang + ']').forEach((node) => {
-        node.setAttribute('href', node.getAttribute('data-i18n-href-' + lang));
+      const hrefLang = lang === 'zh-CN' ? 'zh' : lang;
+      document.querySelectorAll('[data-i18n-href-' + hrefLang + ']').forEach((node) => {
+        node.setAttribute('href', node.getAttribute('data-i18n-href-' + hrefLang));
       });
 
       langButtons.forEach((btn) => btn.classList.toggle('active', btn.dataset.lang === lang));
@@ -1953,8 +1959,10 @@ Statement 1: CREATE TABLE
 
     document.querySelectorAll('a[href^="#"]').forEach((anchor) => {
       anchor.addEventListener('click', function(e) {
+        const href = this.getAttribute('href');
+        if (!href || href === '#') return;
         e.preventDefault();
-        const target = document.querySelector(this.getAttribute('href'));
+        const target = document.querySelector(href);
         if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       });
     });

@@ -6,6 +6,23 @@ The format follows Keep a Changelog and the project uses semantic versioning for
 
 ## [Unreleased]
 
+## [v0.521.0] - 2026-12-05
+
+### Added
+
+- Minimal PostgreSQL `Prospective Schema State` for table-existence lifecycle (`#159`): case-sensitive four-state (`untracked`, `present`, `absent`, `unknown`) overlay attached to `pgEnrichmentSession` (online after stale-catalog invalidation and all 53 PG17 passes; offline without mutating untouched statements or emitting `unknown_table_state` gaps), covering `CREATE TABLE`, `DROP TABLE` / `DROP ... CASCADE`, single-action `RENAME TO` / `SET SCHEMA`, `ATTACH`/`DETACH PARTITION`, shared `pg_class` relation/schema invalidations, temp/`search_path`/three-part fail-closed isolation, stale `TRUNCATE` `table_rows` clearing, and skipping live `EXPLAIN` on prospective/stale targets while preserving `ImpactSourceShape`.
+- Prospective column tracking for batch-created ordinary PostgreSQL tables (`#160`): exact case-sensitive user column name tracking admitted only for plain ordinary `CREATE TABLE` (excluding `LIKE`, `INHERITS`, `OF type`, partitioned, temporary, catalog-qualified, expression-refused, and untracked/unknown `IF NOT EXISTS`), single-action `ADD`/`DROP`/`RENAME COLUMN` transitions, preservation across valid `RENAME TO`/`SET SCHEMA`, invalidation on multi-action `ALTER TABLE`/`ATTACH PARTITION`/`INHERITS`/`INHERIT`, bounded rule resolution (`ddl.alter.add_column.exists.forbid`, `ddl.alter.drop_column.exists.require` with fail-closed `column.pg_dependencies` Audit Evidence Gaps on inbound dependency risk, `ddl.alter.rename_column.exists.require`, `ddl.alter.rename_column.target.exists.forbid`, and standalone `ddl.create_index.columns.exists.require`), withholding prospective snapshots from column-attribute rules (preventing false BIGINT PK blockers), and strict PG17 live catalog non-fabrication.
+- Ordered multi-file PostgreSQL CLI (`--order ordered` vs `--order independent`), HTTP/MCP/SDK prospective integration and JSON non-leak suites, PostgreSQL prospective SQL corpus fixtures, live Docker PG17 CLI E2E Cases 18–22, and updated English/Chinese CLI references and audit capability matrices (`#161`).
+
+### Non-Goals
+
+- Not SQL execution, authorization, or a SQL syntax/grammar coverage claim.
+- Zero public JSON schema changes (all internal prospective markers are `json:"-"`); `level` remains the public Finding Level field (no `severity` field).
+- PostgreSQL stays outside the MySQL/TiDB `batchState` engine, the 1,024-statement `audit.resource_limit` quota, and `unknown_table_state` Audit Evidence Gaps.
+- Not prospective primary-key/index/constraint/partition/column-type modeling, `DROP COLUMN CASCADE` effect projection, multi-action `ALTER TABLE` resolution, full temp-table/`search_path` simulation, or prospective-aware live schema inference without explicit `--schema` / `--database`. Five PostgreSQL parser-upgrade candidates remain pinned pending upstream `pg_query_go` (`#149`).
+
+[Release notes](docs/releases/release-notes-v0.521.0.md) · [中文发行说明](docs/releases/release-notes-v0.521.0.zh-CN.md)
+
 ## [v0.520.0] - 2026-12-05
 
 ### Added
