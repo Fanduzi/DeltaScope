@@ -3,7 +3,9 @@ package mcpapi
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 	"time"
 
@@ -43,29 +45,24 @@ func newAuditSQLTool(config Config) func(context.Context, *sdkmcp.CallToolReques
 		// and preset conflicts are input errors and must win over any connection
 		// lookup or open.
 		if err := spec.ValidateTargetVersion(input.TargetVersion); err != nil {
-			toolResult, toolErr := toolError(mapAuditToolError(err), err.Error())
-			return toolResult, nil, toolErr
+			return auditToolFailure(err)
 		}
 		if _, err := domainpolicy.ParsePreset(input.Preset); err != nil {
-			toolResult, toolErr := toolError(mapAuditToolError(err), err.Error())
-			return toolResult, nil, toolErr
+			return auditToolFailure(err)
 		}
 		if configPath := strings.TrimSpace(input.ConfigPath); configPath != "" {
 			if _, err := apppolicy.LoadWithOptions(apppolicy.LoadOptions{
 				Path:   configPath,
 				Preset: strings.TrimSpace(input.Preset),
 			}); err != nil {
-				wrapped := fmt.Errorf("load policy: %w", err)
-				toolResult, toolErr := toolError(mapAuditToolError(wrapped), wrapped.Error())
-				return toolResult, nil, toolErr
+				return auditToolFailure(fmt.Errorf("load policy: %w", err))
 			}
 		}
 		connection, err := ResolveAuditConnection(input, ResolveConnectionOptions{
 			ConnectionsPath: strings.TrimSpace(config.ConnectionsPath),
 		})
 		if err != nil {
-			toolResult, toolErr := toolError(mapAuditToolError(err), err.Error())
-			return toolResult, nil, toolErr
+			return auditToolFailure(err)
 		}
 		if connection.Enabled {
 			return auditSQLWithMetadata(ctx, input, connection, config.MetadataConnectTimeout)
@@ -101,7 +98,7 @@ func auditSQLOffline(ctx context.Context, input AuditSQLParams) (*sdkmcp.CallToo
 	})
 	if err != nil {
 		if len(result.Diagnostics) > 0 {
-			return toolDiagnosticError(mapAuditToolError(err), err.Error(), AuditSQLResult{
+			return auditToolDiagnosticFailure(err, AuditSQLResult{
 				Result: result,
 				Context: AuditContext{
 					Mode:           "offline",
@@ -113,8 +110,7 @@ func auditSQLOffline(ctx context.Context, input AuditSQLParams) (*sdkmcp.CallToo
 				},
 			}), nil, nil
 		}
-		toolResult, toolErr := toolError(mapAuditToolError(err), err.Error())
-		return toolResult, nil, toolErr
+		return auditToolFailure(err)
 	}
 	toolResult, payload := successAuditResult(result, AuditContext{
 		Mode:           "offline",
@@ -133,20 +129,19 @@ func auditSQLWithMetadata(ctx context.Context, input AuditSQLParams, connection 
 		explicitDialectValue = strings.TrimSpace(connection.Dialect)
 	}
 	if err := validateSupportedAuditDialect(explicitDialectValue); err != nil {
-		toolResult, toolErr := toolError(mapAuditToolError(err), err.Error())
-		return toolResult, nil, toolErr
+		return auditToolFailure(err)
 	}
 	dialect, _ := resolvePublicDialect(explicitDialectValue)
 
 	connectTimeout, set, err := ifaceconn.ParseConnectTimeout(ifaceconn.ConnectionInput{ConnectTimeout: connection.ConnectTimeout})
 	if err != nil {
-		toolResult, toolErr := toolError("connection_invalid", err.Error())
-		return toolResult, nil, toolErr
+		return auditToolFailure(err)
 	}
 	if !set {
 		connectTimeout = defaultConnectTimeout
 	}
 
+	schemaHint := metadataSchemaHint(connection)
 	prepared, err := prepareMetadataAudit(ctx, auditmeta.Request{
 		SQL: input.SQL,
 		Connection: auditmeta.ConnectionConfig{
@@ -168,11 +163,15 @@ func auditSQLWithMetadata(ctx context.Context, input AuditSQLParams, connection 
 		ExplicitDialect:      explicitDialectValue != "",
 		ExplicitSchema:       connection.Schema,
 		ExplicitSchemaSource: metadataSchemaSource(connection),
-		SchemaHint:           metadataSchemaHint(connection),
+		SchemaHint:           schemaHint,
 	})
 	if err != nil {
-		toolResult, toolErr := toolError(mapAuditToolError(err), err.Error())
-		return toolResult, nil, toolErr
+		var prepErr *auditmeta.Error
+		if errors.As(err, &prepErr) && prepErr.Kind == auditmeta.ErrorSchemaHintRequired {
+			toolResult, toolErr := toolError("connection_invalid", "schema is required; set "+schemaHint)
+			return toolResult, nil, toolErr
+		}
+		return auditToolFailure(err)
 	}
 	defer prepared.Client.Close()
 
@@ -187,7 +186,7 @@ func auditSQLWithMetadata(ctx context.Context, input AuditSQLParams, connection 
 	})
 	if err != nil {
 		if len(result.Diagnostics) > 0 {
-			return toolDiagnosticError(mapAuditToolError(err), err.Error(), AuditSQLResult{
+			return auditToolDiagnosticFailure(err, AuditSQLResult{
 				Result: result,
 				Context: AuditContext{
 					Mode:           "metadata-aware",
@@ -199,8 +198,7 @@ func auditSQLWithMetadata(ctx context.Context, input AuditSQLParams, connection 
 				},
 			}), nil, nil
 		}
-		toolResult, toolErr := toolError(mapAuditToolError(err), err.Error())
-		return toolResult, nil, toolErr
+		return auditToolFailure(err)
 	}
 	toolResult, payload := successAuditResult(result, AuditContext{
 		Mode:           "metadata-aware",
@@ -308,9 +306,14 @@ func toDomainDialect(dialect publicapi.Dialect) spec.Dialect {
 	}
 }
 
+var schemaHintRef = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+
 func metadataSchemaHint(connection ResolvedConnection) string {
-	if connection.Source == MetadataSourceConnectionRef && strings.TrimSpace(connection.RefName) != "" {
-		return fmt.Sprintf(`connections.%s.schema in %s`, connection.RefName, connection.RefPath)
+	if connection.Source == MetadataSourceConnectionRef {
+		if schemaHintRef.MatchString(connection.RefName) {
+			return "connections." + connection.RefName + ".schema"
+		}
+		return "schema in the named connection"
 	}
 	return "connection.schema"
 }

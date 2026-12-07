@@ -113,7 +113,7 @@ func httpCapabilitiesPayload() httpCapabilitiesResponse {
 			"target_version",
 			"connection_id",
 		},
-		InputRules:        []string{"connection_id references a named connection in the server runtime config", "top-level schema overrides the named connection schema when both are set", "top-level dialect overrides the named connection dialect when both are set", "connection_id supports mysql, tidb, and postgresql metadata-aware audit"},
+		InputRules:        []string{"connection_id references a named connection in the server runtime config", "top-level schema overrides the named connection schema when both are set", "top-level dialect overrides the named connection dialect for audit validation against the live server", "the named connection dialect selects the connection protocol", "connection_id supports mysql, tidb, and postgresql metadata-aware audit"},
 		ResultFields:      []string{"verdict", "coverage", "summary", "statements", "global_findings", "unsupported", "rejected_suppressions", "explanation", "diagnostics", "version", "context"},
 		ContextFields:     []string{"mode", "dialect", "dialect_source", "schema", "schema_source", "metadata_source", "note", "unproven"},
 		StructuredErrors:  []string{"invalid_json", "bad_request", "invalid_request", "invalid_mode", "invalid_profile", "profile_dialect_mismatch", "dialect_mismatch", "connection_invalid", "connection_not_found", "connection_failed", "authentication_failed", "identity_error", "purpose_not_allowed", "not_authorized", "config_invalid", "auth_required", "auth_invalid", "rate_limited", "timeout", "canceled", "request_timeout", "request_canceled", "internal_error", "not_found"},

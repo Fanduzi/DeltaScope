@@ -6,7 +6,7 @@ Application wrapper for loading effective audit policy.
 
 | File | Responsibility |
 |------|---------------|
-| load.go | Delegates policy loading (with optional preset and config file) to infrastructure-backed config adapters and re-exports preset error sentinels |
+| load.go | Loads effective policy and carries a preflight-loaded policy to the audit in its request context |
 | load_test.go | Verifies default, YAML, preset, and preset-conflict loading |
 
 ## Exports
@@ -14,12 +14,14 @@ Application wrapper for loading effective audit policy.
 - `LoadOptions`
 - `Load(path string)`
 - `LoadWithOptions(opts LoadOptions)`
+- `WithLoadedPolicy(ctx, opts, policy)`
+- `LoadForAudit(ctx, opts)` reuses a preflight policy when the path and preset match
 - `LoadBytesWithOptions(content []byte, preset string)`
 - `ErrInvalidPreset`
 - `ErrPresetConflict`
 
 ## Dependencies
-- Upstream: future CLI and application audit use cases
+- Upstream: audit use cases and transport preflights
 - Downstream: `internal/domain/policy`, `internal/infrastructure/config/viper`
 
 ## Update Rule

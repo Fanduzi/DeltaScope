@@ -181,6 +181,8 @@ Use `connection_ref` when:
 
 ## Common Errors
 
+The audit tool returns the same client-safe message in the text and structured error response. It omits driver diagnostics, database endpoints, credentials, and local config paths.
+
 | Code | Meaning | Usual fix |
 | --- | --- | --- |
 | `bad_request` | The request shape is invalid or missing required fields. | Check the tool input JSON and field names. |

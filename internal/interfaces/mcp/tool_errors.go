@@ -2,12 +2,14 @@
 package mcpapi
 
 import (
+	"context"
 	"errors"
 	"strings"
 
 	appaudit "github.com/Fanduzi/DeltaScope/internal/application/audit"
 	auditmeta "github.com/Fanduzi/DeltaScope/internal/application/auditmeta"
 	"github.com/Fanduzi/DeltaScope/internal/application/connresolve"
+	publicapi "github.com/Fanduzi/DeltaScope/pkg/deltascope"
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -39,6 +41,82 @@ func toolDiagnosticError(code, message string, result AuditSQLResult) *sdkmcp.Ca
 			&sdkmcp.TextContent{Text: message},
 		},
 		StructuredContent: toolDiagnosticErrorPayload{AuditSQLResult: result, Code: code, Message: message},
+	}
+}
+
+func auditToolFailure(err error) (*sdkmcp.CallToolResult, any, error) {
+	code := mapAuditToolError(err)
+	result, toolErr := toolError(code, mapAuditToolErrorMessage(err, code))
+	return result, nil, toolErr
+}
+
+func auditToolDiagnosticFailure(err error, result AuditSQLResult) *sdkmcp.CallToolResult {
+	message := "statement was not audited because the selected dialect parser could not parse it"
+	if errors.Is(err, publicapi.ErrUnsupportedStatement) {
+		message = "audit includes unsupported statements"
+	}
+	return toolDiagnosticError(mapAuditToolError(err), message, result)
+}
+
+// mapAuditToolErrorMessage selects client guidance without reflecting error text.
+func mapAuditToolErrorMessage(err error, code string) string {
+	var pgCapability *appaudit.PostgreSQLCapabilityBoundaryError
+	var prepErr *auditmeta.Error
+	switch {
+	case errors.Is(err, appaudit.ErrEmptySQL):
+		return "audit SQL must not be empty"
+	case errors.Is(err, appaudit.ErrUnknownDialect):
+		return "unsupported dialect: use mysql, tidb, or postgresql"
+	case errors.Is(err, appaudit.ErrInvalidTargetVersion):
+		return "invalid target_version: use [v]MAJOR.MINOR.PATCH"
+	case errors.Is(err, appaudit.ErrTargetVersionMismatch):
+		return "target_version does not match the observed server version"
+	case errors.Is(err, appaudit.ErrDialectProductMismatch):
+		return "dialect does not match the observed server product"
+	case errors.Is(err, appaudit.ErrInvalidPreset):
+		return "unsupported preset: use safety, standard, or strict"
+	case errors.Is(err, appaudit.ErrPresetConflict):
+		return "preset conflict: the requested preset differs from the policy file preset"
+	case errors.Is(err, context.DeadlineExceeded):
+		return "operation timed out"
+	case errors.Is(err, context.Canceled):
+		return "request canceled"
+	case errors.As(err, &pgCapability):
+		return "PostgreSQL support requires a PG-capable DeltaScope build; rebuild with -tags postgresql or use a PostgreSQL-capable DeltaScope binary"
+	case errors.As(err, &prepErr):
+		switch prepErr.Kind {
+		case auditmeta.ErrorInvalidSQL:
+			return "statement was not audited because the selected dialect parser could not parse it"
+		case auditmeta.ErrorDialectMismatch:
+			return "dialect disagrees with server"
+		case auditmeta.ErrorPostgreSQLDatabaseRequired:
+			return "connection.database is required when connection.schema is set for PostgreSQL"
+		case auditmeta.ErrorMySQLDatabaseSchemaConflict:
+			return "connection.database and connection.schema must match for MySQL and TiDB"
+		}
+	}
+
+	switch code {
+	case "config_invalid":
+		if strings.HasPrefix(err.Error(), "load policy:") {
+			return "invalid policy configuration"
+		}
+		return "invalid connections configuration"
+	case "connection_invalid":
+		switch message := err.Error(); message {
+		case "connection_ref and connection are mutually exclusive",
+			"connection must include at least one non-password field",
+			"connection must include host/user, socket/user, or connection_ref",
+			"connection socket cannot be combined with host/port TCP options",
+			"connection connect_timeout must be a valid positive duration such as 5s",
+			"connection password sources are mutually exclusive":
+			return message
+		}
+		return "invalid connection settings"
+	case "connection_failed":
+		return "connection failed"
+	default:
+		return "audit failed"
 	}
 }
 

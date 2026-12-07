@@ -136,7 +136,7 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 		return report.Result{}, err
 	}
 
-	policyCfg, err := apppolicy.LoadWithOptions(apppolicy.LoadOptions{
+	policyCfg, err := apppolicy.LoadForAudit(ctx, apppolicy.LoadOptions{
 		Path:   request.ConfigPath,
 		Preset: request.Preset,
 	})

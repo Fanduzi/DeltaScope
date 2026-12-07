@@ -4,6 +4,10 @@ Versioned release notes for published DeltaScope tags.
 
 v1.0.0 is the current line. Official v0.510.0 GitHub Actions run 33302045413 passed provenance then failed in TestAuditCommandLoadsTLSCAFile before any assets; candidate notes remain as release-notes-v0.510.0.md and release-notes-v0.510.0.zh-CN.md. v0.510.0 is not a successful published GitHub Release.
 
+## Archive checksums
+
+Starting with v1.0.1, `install.sh` and the composite action verify the archive's SHA-256 before extraction. They try the platform manifest `deltascope_<version>_<os>_<arch>_checksums.txt` first. If it cannot be downloaded, they try `deltascope_<version>_checksums.txt`. The downloaded manifest must contain exactly one valid entry for the archive.
+
 ## Contents
 
 - [v1.0.0](release-notes-v1.0.0.md)

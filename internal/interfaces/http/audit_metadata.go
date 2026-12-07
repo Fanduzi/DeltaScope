@@ -5,7 +5,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	appaudit "github.com/Fanduzi/DeltaScope/internal/application/audit"
@@ -20,7 +19,6 @@ import (
 )
 
 var prepareHTTPMetadataAudit = auditmeta.Prepare
-var loadHTTPPolicy = apppolicy.Load
 
 type auditRunContext struct {
 	Mode           string   `json:"mode,omitempty"`
@@ -121,18 +119,33 @@ func executeRegistryAwareAudit(
 		return auditResponse{}, mapRegistryAuthorizeError(err)
 	}
 
-	configSnapshotPath, cleanupConfigSnapshot, err := snapshotHTTPPolicy(configPath, request.Preset)
-	if err != nil {
-		return auditResponse{}, err
+	policyOptions := apppolicy.LoadOptions{Preset: request.Preset}
+	auditCtx := ctx
+	if strings.TrimSpace(configPath) != "" {
+		policyOptions.Path = configPath
+		policyCfg, err := apppolicy.LoadWithOptions(policyOptions)
+		if err != nil {
+			return auditResponse{}, fmt.Errorf("load policy: %w", err)
+		}
+		auditCtx = apppolicy.WithLoadedPolicy(ctx, policyOptions, policyCfg)
 	}
-	defer cleanupConfigSnapshot()
+
+	connDialect := spec.Dialect(strings.ToLower(strings.TrimSpace(conn.Dialect)))
+	requestedDialect := connDialect
+	if dialect, source := resolveHTTPAuditDialect(string(request.Dialect)); source == "request" {
+		switch dialect {
+		case deltascope.DialectMySQL, deltascope.DialectTiDB, deltascope.DialectPostgreSQL:
+			requestedDialect = toMetadataDialect(dialect)
+		default:
+			return auditResponse{}, appaudit.ErrUnknownDialect
+		}
+	}
 
 	connectTimeout, _, _ := runtimeconfig.ParseConnectTimeout(conn.ConnectTimeout)
 	if connectTimeout == 0 {
 		connectTimeout = metadataDefault.ConnectTimeout
 	}
 
-	connDialect := deltascope.Dialect(strings.ToLower(strings.TrimSpace(conn.Dialect)))
 	schema := strings.TrimSpace(conn.Schema)
 	if strings.TrimSpace(request.Schema) != "" {
 		schema = strings.TrimSpace(request.Schema)
@@ -148,11 +161,11 @@ func executeRegistryAwareAudit(
 			Password:       conn.ResolvedPassword(),
 			Database:       strings.TrimSpace(conn.Database),
 			ConnectTimeout: connectTimeout,
-			Dialect:        toMetadataDialect(connDialect),
+			Dialect:        connDialect,
 			TLSMode:        strings.ToLower(strings.TrimSpace(conn.TLSMode)),
 			CACert:         conn.ResolvedCACert(),
 		},
-		RequestedDialect:     toMetadataDialect(connDialect),
+		RequestedDialect:     requestedDialect,
 		ExplicitDialect:      true,
 		ExplicitSchema:       schema,
 		ExplicitSchemaSource: "registry",
@@ -163,10 +176,10 @@ func executeRegistryAwareAudit(
 	}
 	defer prepared.Client.Close()
 
-	result, err := auditFn(ctx, deltascope.Request{
+	result, err := auditFn(auditCtx, deltascope.Request{
 		SQL:              request.SQL,
 		Dialect:          deltascope.Dialect(prepared.Dialect),
-		ConfigPath:       configSnapshotPath,
+		ConfigPath:       policyOptions.Path,
 		Preset:           request.Preset,
 		Schema:           prepared.Schema,
 		MetadataProvider: newPublicMetadataProvider(prepared.Client),
@@ -203,48 +216,6 @@ func mapRegistryAuthorizeError(err error) error {
 		return online.ErrPrincipalNotAllowed
 	}
 	return err
-}
-
-func snapshotHTTPPolicy(configPath string, preset string) (string, func(), error) {
-	if strings.TrimSpace(configPath) == "" {
-		return "", func() {}, nil
-	}
-
-	content, err := os.ReadFile(configPath)
-	if err != nil {
-		return "", func() {}, fmt.Errorf("load policy: %w", err)
-	}
-
-	tempFile, err := os.CreateTemp("", "deltascope-http-policy-*.yaml")
-	if err != nil {
-		return "", func() {}, fmt.Errorf("load policy: %w", err)
-	}
-	tempPath := tempFile.Name()
-	cleanup := func() {
-		_ = os.Remove(tempPath)
-	}
-
-	if _, err := tempFile.Write(content); err != nil {
-		_ = tempFile.Close()
-		cleanup()
-		return "", func() {}, fmt.Errorf("load policy: %w", err)
-	}
-	if err := tempFile.Close(); err != nil {
-		cleanup()
-		return "", func() {}, fmt.Errorf("load policy: %w", err)
-	}
-
-	if strings.TrimSpace(preset) != "" {
-		if _, err := apppolicy.LoadWithOptions(apppolicy.LoadOptions{Path: tempPath, Preset: preset}); err != nil {
-			cleanup()
-			return "", func() {}, fmt.Errorf("load policy: %w", err)
-		}
-	} else if _, err := loadHTTPPolicy(tempPath); err != nil {
-		cleanup()
-		return "", func() {}, fmt.Errorf("load policy: %w", err)
-	}
-
-	return tempPath, cleanup, nil
 }
 
 func resolveHTTPAuditDialect(raw string) (deltascope.Dialect, string) {

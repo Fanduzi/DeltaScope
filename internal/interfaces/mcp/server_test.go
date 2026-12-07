@@ -642,8 +642,11 @@ connections:
 	if !strings.Contains(gotSchemaHint, `connections.prod_readonly.schema`) {
 		t.Fatalf("unexpected schema hint: %q", gotSchemaHint)
 	}
-	if !strings.Contains(body["message"].(string), `connections.prod_readonly.schema`) {
-		t.Fatalf("unexpected message: %#v", body["message"])
+	if message := body["message"].(string); !strings.Contains(message, `connections.prod_readonly.schema`) || strings.Contains(message, path) {
+		t.Fatalf("unexpected message: %q", message)
+	}
+	if text := requireAuditToolText(t, result); strings.Contains(text, path) {
+		t.Fatal("MCP text exposed the server connections config path")
 	}
 }
 
@@ -1008,6 +1011,10 @@ func TestAuditSQLToolReturnsStructuredErrorForIncompleteDirectConnection(t *test
 	body := result.StructuredContent.(map[string]any)
 	if body["code"] != "connection_invalid" {
 		t.Fatalf("unexpected error code: %#v", body["code"])
+	}
+	const want = "connection must include host/user, socket/user, or connection_ref"
+	if body["message"] != want || requireAuditToolText(t, result) != want {
+		t.Fatal("expected both error fields to retain the bounded connection validation guidance")
 	}
 }
 

@@ -4,7 +4,7 @@ Date: 2026-12-08
 
 Status: Accepted
 
-Related issue: [#162](https://github.com/Fanduzi/DeltaScope/issues/162)
+Related issues: [#162](https://github.com/Fanduzi/DeltaScope/issues/162), [#163](https://github.com/Fanduzi/DeltaScope/issues/163)
 
 ## Context
 
@@ -44,6 +44,33 @@ reports `ddl.mysql.*` under MySQL, and metadata notes identify the advertised
 fact categories. Malformed planner input leaves the audit on the existing
 non-planner estimate path.
 
+## Transport and installer boundaries
+
+- For HTTP Audit with `connection_id`, the registry selects the protocol and
+  supplies the default expected dialect. An explicit `dialect` takes precedence
+  for validation. `auditmeta.Prepare` requires the detected dialect to match
+  before the audit can run. An unknown request dialect returns `400 bad_request`
+  before opening a connection. A live mismatch returns `400 dialect_mismatch`.
+  This preserves operator control of credentials, TLS, and the protocol while
+  letting callers require a specific server product. [HTTP API](../reference/http-api.md)
+- Validate and load server policy before opening a metadata connection. Carry
+  the loaded policy in the request context, scoped to the original config path
+  and preset. The audit hook can delegate through the public SDK using its
+  existing signature. Edits to the file take effect on the next request.
+- MCP keeps its structured error codes and partial audit results. Both error
+  message fields use bounded text for metadata, config, validation, parser,
+  and unsupported errors. Schema hints name the relevant setting without
+  relaying driver messages or local config paths. [MCP guide](../recipe/use-deltascope-mcp.md)
+- GitHub Actions annotations escape message data and property delimiters, so
+  newlines and special characters stay within their annotation.
+- `install.sh` and the composite action verify the archive's SHA-256 before
+  extraction. Platform manifests take precedence because release jobs replace
+  native archives and the generic manifest may cover only Linux amd64.
+  If the platform manifest is unavailable, use the release-wide manifest.
+  The selected manifest must contain exactly one valid digest for the exact
+  archive filename. Missing manifests, invalid entries, and digest mismatches
+  stop installation. [Release asset naming](../releases/README.md)
+
 ## Deferred scope
 
 SRS dependency reads remain an internal capability. Parser comment handling
@@ -56,6 +83,18 @@ The regression tests cover external SDK calls in both build modes, the
 metadata capability chain, catalog and registry agreement, inbound FK
 snapshot ownership, zero database calls on rejected planner input, and
 closed and unclosed recognizer inputs.
+
+The HTTP route tests exercise the real dialect check with a controlled metadata
+client and verify policy reuse when the file changes during preparation. MCP
+checks both response fields for driver and path redaction. Renderer tests check
+complete escaped commands. Installer tests verify valid archives and reject
+corrupted archives and missing or ambiguous checksum entries before extraction.
+
+- [HTTP tests](../../internal/interfaces/http/audit_metadata_test.go)
+- [MCP tests](../../internal/interfaces/mcp/audit_tool_test.go)
+- [Renderer tests](../../internal/infrastructure/output/githubactions/render_test.go)
+- [Shell tests](../../scripts/test_install.sh)
+- [Action tests](../../scripts/test_action_yml.py)
 
 ## Consequences
 

@@ -109,10 +109,37 @@ runs:
         bin_dir="${RUNNER_TEMP:-/tmp}/deltascope-bin"
         mkdir -p "$bin_dir"
         archive=$(mktemp "$bin_dir/archive.XXXXXX")
-        trap 'rm -f "$archive"' EXIT
+        trap 'rm -f "$archive" "${checksums:-}"' EXIT
+        checksums=$(mktemp "$bin_dir/checksums.XXXXXX")
+        release_url="https://github.com/Fanduzi/DeltaScope/releases/download/$DS_VERSION"
         asset="deltascope_${DS_VERSION#v}_${os}_${arch}.tar.gz"
         echo "Installing DeltaScope $DS_VERSION for $os/$arch"
-        curl -fsSL --connect-timeout 15 --max-time 60 "https://github.com/Fanduzi/DeltaScope/releases/download/$DS_VERSION/$asset" -o "$archive"
+        curl -fsSL --connect-timeout 15 --max-time 60 "$release_url/$asset" -o "$archive"
+        # Older releases may ship only the release-wide manifest.
+        if ! curl -fsSL --connect-timeout 15 --max-time 60 "$release_url/${asset%.tar.gz}_checksums.txt" -o "$checksums" 2>/dev/null &&
+           ! curl -fsSL --connect-timeout 15 --max-time 60 "$release_url/deltascope_${DS_VERSION#v}_checksums.txt" -o "$checksums" 2>/dev/null; then
+          echo "Could not download release checksums for $asset" >&2
+          exit 1
+        fi
+        python3 - "$archive" "$checksums" "$asset" <<'PY'
+        import hashlib
+        import re
+        import sys
+        from pathlib import Path
+
+        archive, checksums, asset = sys.argv[1:]
+        asset_bytes = asset.encode('ascii')
+        fields_by_line = (line.split() for line in Path(checksums).read_bytes().splitlines())
+        entries = [fields for fields in fields_by_line if len(fields) >= 2 and fields[1] == asset_bytes]
+        if len(entries) != 1 or len(entries[0]) != 2 or not re.fullmatch(rb'[0-9a-fA-F]{64}', entries[0][0]):
+            raise SystemExit(f'Missing or invalid SHA-256 entry for {asset}')
+        digest = hashlib.sha256()
+        with open(archive, 'rb') as source:
+            for chunk in iter(lambda: source.read(1024 * 1024), b''):
+                digest.update(chunk)
+        if digest.hexdigest().encode('ascii') != entries[0][0].lower():
+            raise SystemExit(f'SHA-256 checksum mismatch for {asset}')
+        PY
         tar -xzf "$archive" -C "$bin_dir" deltascope
         chmod +x "$bin_dir/deltascope"
         printf '%s\n' "$bin_dir" >> "$GITHUB_PATH"

@@ -152,7 +152,8 @@ curl http://127.0.0.1:8083/v1/capabilities
   "input_rules": [
     "connection_id references a named connection in the server runtime config",
     "top-level schema overrides the named connection schema when both are set",
-    "top-level dialect overrides the named connection dialect when both are set",
+    "top-level dialect overrides the named connection dialect for audit validation against the live server",
+    "the named connection dialect selects the connection protocol",
     "connection_id supports mysql, tidb, and postgresql metadata-aware audit"
   ],
   "result_fields": ["verdict", "summary", "statements", "global_findings", "explanation", "context"],
@@ -160,6 +161,7 @@ curl http://127.0.0.1:8083/v1/capabilities
   "structured_errors": [
     "invalid_json",
     "bad_request",
+    "dialect_mismatch",
     "connection_invalid",
     "connection_failed",
     "authentication_failed",
@@ -247,7 +249,7 @@ curl http://127.0.0.1:8083/v1/rules/dml.where.require
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `sql` | string | 是 | 待审计的一条或多条 SQL 语句 |
-| `dialect` | string | 否 | `mysql`、`tidb` 或 `postgresql`，省略时默认为 `mysql` |
+| `dialect` | string | 否 | `mysql`、`tidb` 或 `postgresql`。离线审计默认为 `mysql`。设置 `connection_id` 后，服务端按命名连接的方言选择连接协议，并优先用请求中的 `dialect` 校验实际服务器方言。省略时，用命名连接的方言校验。 |
 | `schema` | string | 否 | 离线审计和元数据感知审计都可使用的可选 schema 名称；如果同时提供顶层 `schema` 和命名连接的 `schema`，以顶层值为准 |
 | `preset` | string | 否 | 可选内置策略预设：`safety`、`standard` 或 `strict`。预设值无效或与服务端配置文件中的 `preset:` 冲突时返回 `400 bad_request`。 |
 | `connection_id` | string | 否 | 引用服务端 runtime config 中定义的命名连接。命名连接提供 host、port、user、schema、dialect 和凭据配置。HTTP 请求不能直接提交凭据。 |
@@ -396,6 +398,7 @@ curl http://127.0.0.1:8083/v1/rules/dml.where.require
 | 400 | `invalid_json` | 请求体不是合法 JSON、包含未知字段（`connection` / `connection_ref` 具名例外除外）、包含多个 JSON 对象，或超过 1 MiB 请求体大小限制 |
 | 400 | `invalid_request` | 请求包含已移除的 `connection` 对象，或包含 MCP 的 `connection_ref`。HTTP 使用 `connection_id`，不接受 `connection_ref` 作为别名 |
 | 400 | `bad_request` | `sql` 字段为空、`dialect` 值无法识别，或请求的 `preset` 无效/与服务端配置文件中的 `preset:` 冲突 |
+| 400 | `dialect_mismatch` | 实际服务器方言与预期的审计方言不一致。预期方言优先取请求中的 `dialect`，省略时取命名连接的方言。 |
 | 400 | `connection_invalid` | `connection_id` 引用了服务端 runtime config 中不存在的命名连接、命名连接格式无效，或在元数据感知执行中触发了 schema-hint-required / schema 推断不明确的场景 |
 | 502 | `connection_failed` | DeltaScope 无法打开元数据连接、探测方言，或无法从实时数据库解析 schema 信息 |
 | 401 | `auth_required` | 在开启认证且路径受保护时，请求缺少 `X-API-Key` |

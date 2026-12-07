@@ -41,7 +41,7 @@ Thin MCP adapter for exposing DeltaScope audit and rule-discovery capabilities t
 | `audit_resource_limit_a7_test.go` | Verifies the T05-A7 MCP contract: a 1025-statement TiDB `audit_sql` call returns `isError=true` with the `bad_request` diagnostic envelope, the retained `review`/`incomplete` result keeping the first 1024 statements complete and one `audit.resource_limit` entry with ordered_state metadata |
 | `audit_version_t04b_test.go` | Verifies issue #83 T04-B transport contract: `target_version` projects the canonical `version` block under `isError=false`, malformed or mismatched input returns `isError=true` as a `bad_request`-shaped tool error, and missing/out-of-range versions produce bounded `evidence_gaps` |
 | `server_ddl_lifecycle_mysql_test.go` | Verifies MCP lifecycle findings for MySQL/TiDB DDL, including `isError=true` tool errors for supported statements that still carry extracted-but-unaudited option aspects (sequence option lists, per-spec account `identified` auth); T20 promotes TiDB `CREATE PLACEMENT POLICY` out of that set — it now audits through the placement outcome (issue #99) |
-| `tool_errors.go` | Shapes stable structured MCP tool errors; connection-open failures go through connresolve.Classify then MCP codes |
+| `tool_errors.go` | Selects stable MCP error codes and bounded client messages for audit, configuration, and metadata failures |
 
 ## Exports
 
@@ -62,6 +62,7 @@ Thin MCP adapter for exposing DeltaScope audit and rule-discovery capabilities t
 - Audit results also carry additive `unsupported` (`[]spec.UnsupportedDetail`) and `diagnostics` (`[]spec.Diagnostic`) arrays. Parser-error tool results retain valid audited statements/findings, the shared partial-result review floor, and normal MCP context inside `structuredContent`, add a bounded code/message, and remain errors so clients cannot treat a partial audit as success; empty arrays are omitted and are not listed in `result_fields`.
 - `connect_timeout` is an accepted direct and named connection input (duration string like `5s`) and is advertised as `connection.connect_timeout`; empty/omitted/`0s` falls back to runtime config default, invalid/negative values return `connection_invalid`.
 - In addition to the structured errors `get_capabilities` advertises, recovered tool panics return `internal_error`; this code is not part of the advertised `structured_errors` list.
+- Audit errors use bounded messages in both `content[0].text` and `structuredContent.message`, keeping driver output, endpoints, credentials, and local file paths out of those fields.
 - `tool_errors.go` maps `connection connect_timeout` validation errors to `connection_invalid`.
 
 ## Dependencies

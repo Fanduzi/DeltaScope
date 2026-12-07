@@ -141,6 +141,16 @@ download_file() {
   fi
 }
 
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then
+    sha256sum
+  elif command -v shasum >/dev/null 2>&1; then
+    shasum -a 256
+  else
+    fail "missing SHA-256 tool: need sha256sum or shasum"
+  fi
+}
+
 prefix_bare_semver() {
   version="$1"
   bare="$(printf '%s\n' "${version}" | sed -n '/^[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$/p')"
@@ -323,6 +333,7 @@ install_one() {
   log "install directory ${INSTALL_DIR} is not writable; installed ${name} to ${fallback_dir}/${name}"
 }
 
+need_cmd awk
 need_cmd tar
 need_cmd mktemp
 need_cmd install
@@ -350,9 +361,11 @@ summarize_install
 
 VERSION_NO_V="${VERSION#v}"
 ARCHIVE="deltascope_${VERSION_NO_V}_${OS}_${ARCH}.tar.gz"
-URL="https://github.com/${REPO}/releases/download/${VERSION}/${ARCHIVE}"
+RELEASE_URL="https://github.com/${REPO}/releases/download/${VERSION}"
+URL="${RELEASE_URL}/${ARCHIVE}"
 TMP_DIR="$(mktemp -d)"
 ARCHIVE_PATH="${TMP_DIR}/${ARCHIVE}"
+CHECKSUM_PATH="${TMP_DIR}/checksums.txt"
 
 cleanup() {
   rm -rf "${TMP_DIR}"
@@ -362,6 +375,27 @@ trap cleanup EXIT INT TERM
 
 log "downloading ${URL}"
 download_file "${URL}" "${ARCHIVE_PATH}"
+
+# Native archives have their own manifests. Older releases may ship only the release-wide manifest.
+if ! download_file "${RELEASE_URL}/${ARCHIVE%.tar.gz}_checksums.txt" "${CHECKSUM_PATH}" 2>/dev/null &&
+   ! download_file "${RELEASE_URL}/deltascope_${VERSION_NO_V}_checksums.txt" "${CHECKSUM_PATH}" 2>/dev/null; then
+  fail "could not download release checksums for ${ARCHIVE}"
+fi
+if ! EXPECTED_SHA256="$(CHECKSUM_ASSET="${ARCHIVE}" awk '
+  $2 == ENVIRON["CHECKSUM_ASSET"] {
+    matches++
+    if (NF == 2 && length($1) == 64 && $1 ~ /^[0-9a-fA-F]+$/) digest = tolower($1)
+  }
+  END {
+    if (matches != 1 || digest == "") exit 1
+    print digest
+  }
+' "${CHECKSUM_PATH}")"; then
+  fail "missing or invalid SHA-256 entry for ${ARCHIVE}"
+fi
+SHA256_OUTPUT="$(sha256 < "${ARCHIVE_PATH}")" || fail "could not compute SHA-256 for ${ARCHIVE}"
+[ "${SHA256_OUTPUT%% *}" = "${EXPECTED_SHA256}" ] || fail "SHA-256 checksum mismatch for ${ARCHIVE}"
+
 tar -xzf "${ARCHIVE_PATH}" -C "${TMP_DIR}"
 
 for binary in ${BINARIES}; do

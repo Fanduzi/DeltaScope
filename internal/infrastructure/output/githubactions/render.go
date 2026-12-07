@@ -31,11 +31,12 @@ func Render(result report.Result, options Options) ([]byte, error) {
 		lines = append(lines, formatAnnotation(finding, options))
 	}
 	for _, item := range result.Unsupported {
+		message := escapeValue(item.Feature + ": " + item.Reason)
 		if item.File != "" {
 			params := sourceParams(item.File, item.Line, item.Column)
-			lines = append(lines, fmt.Sprintf("::notice %s,title=Unsupported Statement %d::%s", params, item.Index+1, escapeValue(item.Feature+": "+item.Reason)))
+			lines = append(lines, fmt.Sprintf("::notice %s,title=Unsupported Statement %d::%s", params, item.Index+1, message))
 		} else {
-			lines = append(lines, fmt.Sprintf("::notice title=Unsupported Statement %d::%s: %s", item.Index+1, item.Feature, item.Reason))
+			lines = append(lines, fmt.Sprintf("::notice title=Unsupported Statement %d::%s", item.Index+1, message))
 		}
 	}
 	for _, diagnostic := range result.Diagnostics {
@@ -60,7 +61,7 @@ func formatParserDiagnostic(diagnostic spec.Diagnostic, options Options) string 
 	}
 	params := "title=Parser Error"
 	if options.Path != "" {
-		params = "file=" + escapeValue(options.Path) + "," + params
+		params = "file=" + escapeProperty(options.Path) + "," + params
 	}
 	if diagnostic.Line > 0 {
 		params = fmt.Sprintf("%s,line=%d", params, diagnostic.Line)
@@ -73,7 +74,7 @@ func formatParserDiagnostic(diagnostic spec.Diagnostic, options Options) string 
 
 func formatAnnotation(finding rule.Finding, options Options) string {
 	level := mapLevel(finding.Level)
-	title := escapeValue(fmt.Sprintf("[%s] %s", finding.Level, finding.RuleID))
+	title := escapeProperty(fmt.Sprintf("[%s] %s", finding.Level, finding.RuleID))
 
 	// Build the message before escaping so the inserted newlines are encoded
 	// once. Suggestion precedes the explain command so remediation reads first.
@@ -89,18 +90,21 @@ func formatAnnotation(finding rule.Finding, options Options) string {
 			return fmt.Sprintf("::%s %s,title=%s::%s", level, sourceParams(location.File, location.Line, location.Column), title, escapedMessage)
 		}
 		if options.Path != "" {
-			return fmt.Sprintf("::%s file=%s,line=%d,col=%d,title=%s::%s", level, escapeValue(options.Path), finding.Location.Line, finding.Location.Column, title, escapedMessage)
+			return fmt.Sprintf("::%s file=%s,line=%d,col=%d,title=%s::%s", level, escapeProperty(options.Path), finding.Location.Line, finding.Location.Column, title, escapedMessage)
 		}
 		return fmt.Sprintf("::%s line=%d,col=%d,title=%s::%s", level, finding.Location.Line, finding.Location.Column, title, escapedMessage)
 	}
 	return fmt.Sprintf("::%s title=%s::%s", level, title, escapedMessage)
 }
 
-var escapeProperty = strings.NewReplacer(",", "%2C", ":", "%3A")
+var propertyDelimiters = strings.NewReplacer(",", "%2C", ":", "%3A")
+
+func escapeProperty(s string) string {
+	return propertyDelimiters.Replace(escapeValue(s))
+}
 
 func sourceParams(file string, line, column int) string {
-	path := escapeProperty.Replace(escapeValue(file))
-	params := "file=" + path
+	params := "file=" + escapeProperty(file)
 	if line > 0 {
 		params += fmt.Sprintf(",line=%d", line)
 		if column > 0 {

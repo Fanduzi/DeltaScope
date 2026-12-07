@@ -38,7 +38,7 @@ SQL audit for MySQL, TiDB, and PostgreSQL — works offline, or connect to the d
 
 ## Install
 
-The repository installer script is the generic portable installer. It resolves the same release archives CI publishes.
+The v1.0.1 installer requires `sha256sum` or `shasum` and verifies the downloaded archive against the release's published SHA-256 checksum before extracting it.
 If GitHub API discovery is unavailable, it falls back to the public latest-release redirect; set `DELTASCOPE_VERSION=vX.Y.Z` to bypass discovery when needed.
 
 ```bash
@@ -251,7 +251,7 @@ Audit formats are `markdown` (default), `json`, `github-actions`, `github-summar
 
 ### GitHub Actions Composite Action
 
-Use the composite action for a one-step audit with inline annotations and a job summary:
+Use the composite action for a one-step audit with inline annotations and a job summary. Starting with v1.0.1, its install step verifies the release archive's SHA-256 checksum before extraction.
 
 ```yaml
 - uses: Fanduzi/deltascope@v1.0.0

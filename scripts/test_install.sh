@@ -109,11 +109,23 @@ case "${url}" in
       printf 'Location: %s [following]\n' "${target}" >&2
     fi
     ;;
-  https://github.com/Fanduzi/DeltaScope/releases/download/*)
+  "${FAKE_RELEASE_URL}/${FAKE_ASSET}")
     printf 'asset\n' >> "${log}"
     printf 'download-url:%s\n' "${url}" >> "${log}"
-    [ -n "${output}" ] && [ "${output}" != '-' ] || exit 1
     cp "${FAKE_ARCHIVE}" "${output}"
+    if [ "${FAKE_CHECKSUM_MODE}" = corrupted ]; then
+      printf 'corruption' >> "${output}"
+    fi
+    ;;
+  "${FAKE_RELEASE_URL}/${FAKE_ASSET%.tar.gz}_checksums.txt")
+    printf 'platform-checksum\n' >> "${log}"
+    [ "${FAKE_CHECKSUM_MODE}" != generic ] && [ "${FAKE_CHECKSUM_MODE}" != missing ] || exit 22
+    cp "${FAKE_CHECKSUMS}" "${output}"
+    ;;
+  "${FAKE_RELEASE_URL}/deltascope_${FAKE_RAW_VERSION}_checksums.txt")
+    printf 'generic-checksum\n' >> "${log}"
+    [ "${FAKE_CHECKSUM_MODE}" = generic ] || exit 22
+    cp "${FAKE_CHECKSUMS}" "${output}"
     ;;
   *)
     printf 'unexpected URL: %s\n' "${url}" >&2
@@ -123,7 +135,14 @@ esac
 EOF
   chmod +x "${CASE_DIR}/fake-downloader"
 
-  for tool in cp cut head id install mkdir mktemp rm sed tail tar tr uname; do
+  cat > "${CASE_DIR}/tools/tar" <<'EOF'
+#!/bin/sh
+printf 'extract\n' >> "${FAKE_LOG}"
+exec "${FAKE_TAR}" "$@"
+EOF
+  chmod +x "${CASE_DIR}/tools/tar"
+
+  for tool in awk cp cut head id install mkdir mktemp rm sed tail tr uname; do
     command_path="$(command -v "${tool}")"
     ln -s "${command_path}" "${CASE_DIR}/tools/${tool}"
   done
@@ -131,17 +150,53 @@ EOF
 
 run_case() {
   local name="$1" client="$2" api_mode="$3" redirect_mode="$4" version="$5"
-  local status
+  local checksum_mode="${6:-platform}" hash_mode="${7:-available}"
+  local status os arch tag asset digest fixture_hash tool
 
   setup_case "${name}-${client}"
   ln -s "${CASE_DIR}/fake-downloader" "${CASE_DIR}/tools/${client}"
   : > "${CASE_DIR}/calls.log"
+
+  case "$(uname -s)" in Darwin) os=darwin ;; Linux) os=linux ;; esac
+  case "$(uname -m)" in x86_64|amd64) arch=amd64 ;; arm64|aarch64) arch=arm64 ;; esac
+  tag="${version:-v1.2.3}"
+  case "${tag}" in [0-9]*) tag="v${tag}" ;; esac
+  asset="deltascope_${tag#v}_${os}_${arch}.tar.gz"
+
+  if command -v sha256sum >/dev/null; then
+    fixture_hash="$(sha256sum < "${CASE_DIR}/archive.tar.gz")"
+  else
+    fixture_hash="$(shasum -a 256 < "${CASE_DIR}/archive.tar.gz")"
+  fi
+  digest="${fixture_hash%% *}"
+  if [ "${hash_mode}" = shasum ]; then
+    ln -s "$(command -v shasum)" "${CASE_DIR}/tools/shasum"
+  elif [ "${hash_mode}" = available ]; then
+    for tool in sha256sum shasum; do
+      if command -v "${tool}" >/dev/null; then
+        ln -s "$(command -v "${tool}")" "${CASE_DIR}/tools/${tool}"
+      fi
+    done
+  fi
+  printf '%s  %s\n' "${digest}" "${asset}.other" > "${CASE_DIR}/checksums.txt"
+  if [ "${checksum_mode}" != no-entry ]; then
+    printf '%s  %s\n' "${digest}" "${asset}" >> "${CASE_DIR}/checksums.txt"
+  fi
+  if [ "${checksum_mode}" = duplicate ]; then
+    printf '%s  %s\n' "${digest}" "${asset}" >> "${CASE_DIR}/checksums.txt"
+  fi
 
   set +e
   env \
     PATH="${CASE_DIR}/tools" \
     FAKE_LOG="${CASE_DIR}/calls.log" \
     FAKE_ARCHIVE="${CASE_DIR}/archive.tar.gz" \
+    FAKE_CHECKSUMS="${CASE_DIR}/checksums.txt" \
+    FAKE_ASSET="${asset}" \
+    FAKE_RAW_VERSION="${tag#v}" \
+    FAKE_RELEASE_URL="https://github.com/Fanduzi/DeltaScope/releases/download/${tag}" \
+    FAKE_CHECKSUM_MODE="${checksum_mode}" \
+    FAKE_TAR="$(command -v tar)" \
     FAKE_API_MODE="${api_mode}" \
     FAKE_REDIRECT_MODE="${redirect_mode}" \
     DELTASCOPE_REPO='Fanduzi/DeltaScope' \
@@ -216,11 +271,23 @@ expect_no_call() {
   fi
 }
 
-expect_only_asset_call() {
+expect_pinned_downloads() {
   local description="$1"
 
-  if [ "$(grep -Ec '^(api|redirect|asset)$' "${CASE_DIR}/calls.log")" -eq 1 ] \
-    && grep -Fxq 'asset' "${CASE_DIR}/calls.log"; then
+  if [ "$(grep -E '^(api|redirect|asset|platform-checksum|generic-checksum)$' "${CASE_DIR}/calls.log")" = $'asset\nplatform-checksum' ]; then
+    pass "${description}"
+  else
+    fail "${description}"
+  fi
+}
+
+expect_checksum_rejection() {
+  local description="$1" message="$2"
+
+  if [ "${CASE_STATUS}" -ne 0 ] \
+    && grep -Fq "${message}" "${CASE_DIR}/stderr" \
+    && ! grep -Fxq 'extract' "${CASE_DIR}/calls.log" \
+    && [ ! -e "${CASE_DIR}/install/deltascope" ]; then
     pass "${description}"
   else
     fail "${description}"
@@ -263,12 +330,12 @@ for client in curl wget; do
 
   run_case pinned "${client}" failure failure v1.2.3
   expect_success "${client}: pinned install succeeds without discovery"
-  expect_only_asset_call "${client}: pinned install calls only the release asset"
+  expect_pinned_downloads "${client}: pinned install downloads the release archive and platform manifest"
   expect_download_tag "${client}: prefixed semver pin requests the v-prefixed tag" 'v1.2.3'
 
   run_case pinned-unprefixed "${client}" failure failure 0.510.3
   expect_success_with_version "${client}: unprefixed semver pin installs the v-prefixed release" 'v0.510.3'
-  expect_only_asset_call "${client}: unprefixed semver pin calls only the release asset"
+  expect_pinned_downloads "${client}: unprefixed pin downloads the release archive and platform manifest"
   expect_download_tag "${client}: unprefixed semver pin requests the v-prefixed tag" 'v0.510.3'
 
   run_case pinned-prefixed-issue-tag "${client}" failure failure v0.510.3
@@ -278,7 +345,31 @@ for client in curl wget; do
   run_case pinned-nonsemver "${client}" failure failure latest
   expect_success_with_version "${client}: non-semver pin is not rewritten" 'latest'
   expect_download_tag "${client}: non-semver pin keeps the original download tag" 'latest'
+
+  run_case generic-checksum "${client}" failure failure v1.2.3 generic
+  expect_success "${client}: release-wide checksum verifies when the platform manifest is unavailable"
+  expect_discovery_calls "${client}: checksum fallback tries both manifests" platform-checksum generic-checksum
+
+  run_case corrupted "${client}" failure failure v1.2.3 corrupted
+  expect_checksum_rejection "${client}: corrupted archive is rejected before extraction" 'SHA-256 checksum mismatch'
+
+  run_case missing-checksums "${client}" failure failure v1.2.3 missing
+  expect_checksum_rejection "${client}: unavailable manifests are rejected before extraction" 'could not download release checksums'
+
+  for checksum_mode in no-entry duplicate; do
+    run_case "${checksum_mode}" "${client}" failure failure v1.2.3 "${checksum_mode}"
+    expect_checksum_rejection "${client}: ${checksum_mode} is rejected before extraction" 'missing or invalid SHA-256 entry'
+    expect_no_call "${client}: ${checksum_mode} does not trigger a checksum fallback" generic-checksum
+  done
 done
+
+run_case missing-hash-tool curl failure failure v1.2.3 platform missing
+expect_checksum_rejection 'missing SHA-256 tools fail before extraction' 'missing SHA-256 tool'
+
+if command -v shasum >/dev/null; then
+  run_case shasum curl failure failure v1.2.3 platform shasum
+  expect_success 'shasum verifies when sha256sum is unavailable'
+fi
 
 printf '\nResults: %d passed, %d failed\n' "${PASSED}" "${FAILED}"
 [ "${FAILED}" -eq 0 ] && echo 'All tests passed.' || exit 1

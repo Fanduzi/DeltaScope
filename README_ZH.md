@@ -38,7 +38,7 @@
 
 ## 安装
 
-安装脚本会拉取 CI 发布到 GitHub Release 的同一套安装包。
+从 v1.0.1 起，安装脚本需要 `sha256sum` 或 `shasum`，并在解压前使用 GitHub Release 发布的 SHA-256 校验值验证安装包。
 如果 GitHub API 版本发现不可用，脚本会回退到公开的 latest-release 重定向；需要时可设置 `DELTASCOPE_VERSION=vX.Y.Z` 跳过版本发现。
 
 ```bash
@@ -251,7 +251,7 @@ deltascope audit --file ./migrations.sql --format github-summary --fail-on none 
 
 ### GitHub Actions Composite Action
 
-单步完成审核、内联注解和任务摘要：
+单步完成审核、内联注解和任务摘要。从 v1.0.1 起，安装步骤会在解压前验证发布包的 SHA-256 校验值。
 
 ```yaml
 - uses: Fanduzi/deltascope@v1.0.0

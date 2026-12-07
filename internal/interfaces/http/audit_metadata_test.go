@@ -4,6 +4,9 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -234,6 +237,115 @@ func TestExecuteAuditRequestReturnsMetadataAwareContextForRegistryConnection(t *
 	}
 	if !client.closed {
 		t.Fatalf("expected metadata client close to be called")
+	}
+}
+
+func TestHandlerRegistryAuditDialect(t *testing.T) {
+	registry := newTestRegistryAuthDisabled(t, "fixture", []string{"audit"})
+	previous := prepareHTTPMetadataAudit
+	t.Cleanup(func() { prepareHTTPMetadataAudit = previous })
+
+	for _, tc := range []struct {
+		name     string
+		field    string
+		detected spec.Dialect
+		status   int
+		code     string
+	}{
+		{"registry default", "", spec.DialectMySQL, http.StatusOK, ""},
+		{"matching request", `,"dialect":"mysql"`, spec.DialectMySQL, http.StatusOK, ""},
+		{"override", `,"dialect":" TiDB "`, spec.DialectTiDB, http.StatusOK, ""},
+		{"live mismatch", `,"dialect":"postgresql"`, spec.DialectMySQL, http.StatusBadRequest, "dialect_mismatch"},
+		{"invalid request", `,"dialect":"unknown"`, spec.DialectMySQL, http.StatusBadRequest, "bad_request"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &metadataAuditTestClient{detectDialect: tc.detected}
+			opened := false
+			prepareHTTPMetadataAudit = func(ctx context.Context, req auditmeta.Request) (*auditmeta.PreparedAudit, error) {
+				req.OpenClient = func(conn auditmeta.ConnectionConfig) (auditmeta.Client, error) {
+					opened = true
+					if conn.Dialect != spec.DialectMySQL {
+						t.Errorf("connection dialect = %q, want registry mysql", conn.Dialect)
+					}
+					return client, nil
+				}
+				return auditmeta.Prepare(ctx, req)
+			}
+			handler, err := NewHandler("", "test", WithRegistry(registry))
+			if err != nil {
+				t.Fatal(err)
+			}
+			status, body := postT04BAudit(t, handler, `{"sql":"SELECT 1","connection_id":"fixture"`+tc.field+`}`)
+			if status != tc.status {
+				t.Fatalf("status = %d, want %d: %v", status, tc.status, body)
+			}
+			if wantOpen := tc.code != "bad_request"; opened != wantOpen || client.closed != wantOpen {
+				t.Fatalf("metadata opened = %t, closed = %t, want both %t", opened, client.closed, wantOpen)
+			}
+			if tc.code != "" {
+				if got := body["error"].(map[string]any)["code"]; got != tc.code {
+					t.Fatalf("code = %v, want %q", got, tc.code)
+				}
+				return
+			}
+			runContext := body["context"].(map[string]any)
+			if runContext["dialect"] != string(tc.detected) || runContext["dialect_source"] != "detected" {
+				t.Fatalf("unexpected audit context: %v", runContext)
+			}
+		})
+	}
+}
+
+func TestHandlerRegistryAuditUsesPreflightPolicy(t *testing.T) {
+	registry := newTestRegistryAuthDisabled(t, "fixture", []string{"audit"})
+	dir := t.TempDir()
+	path := filepath.Join(dir, "policy.yaml")
+	if err := os.WriteFile(path, []byte("preset: safety\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("TMPDIR", filepath.Join(dir, "missing-temp-dir"))
+
+	previous := prepareHTTPMetadataAudit
+	t.Cleanup(func() { prepareHTTPMetadataAudit = previous })
+	prepared, audited := 0, 0
+	prepareHTTPMetadataAudit = func(context.Context, auditmeta.Request) (*auditmeta.PreparedAudit, error) {
+		prepared++
+		// The current request must use the policy already validated before opening.
+		if err := os.WriteFile(path, []byte("preset: ["), 0o600); err != nil {
+			return nil, err
+		}
+		return &auditmeta.PreparedAudit{Client: &metadataAuditTestClient{}, Dialect: spec.DialectMySQL, Schema: "app"}, nil
+	}
+	handler, err := NewHandler(path, "test", WithRegistry(registry), WithAuditFunc(func(ctx context.Context, req deltascope.Request) (deltascope.Result, error) {
+		audited++
+		if req.ConfigPath != path || req.Preset != " safety " {
+			t.Errorf("audit hook received config path %q and preset %q", req.ConfigPath, req.Preset)
+		}
+		return deltascope.Audit(ctx, req)
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const request = `{"sql":"SELECT 1","connection_id":"fixture","preset":" safety "}`
+	status, body := postT04BAudit(t, handler, request)
+	if status != http.StatusOK || body["verdict"] != "pass" {
+		t.Fatalf("preflight snapshot: status = %d, body = %v", status, body)
+	}
+
+	status, body = postT04BAudit(t, handler, request)
+	if status != http.StatusInternalServerError || body["error"].(map[string]any)["code"] != "config_invalid" {
+		t.Fatalf("invalid YAML: status = %d, body = %v", status, body)
+	}
+	if err := os.WriteFile(path, []byte("preset: strict\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	status, body = postT04BAudit(t, handler, request)
+	if status != http.StatusBadRequest || body["error"].(map[string]any)["code"] != "bad_request" {
+		t.Fatalf("preset conflict: status = %d, body = %v", status, body)
+	}
+	if prepared != 1 || audited != 1 {
+		t.Fatalf("prepared = %d, audited = %d, want one call each", prepared, audited)
 	}
 }
 

@@ -163,7 +163,8 @@ curl http://127.0.0.1:8083/v1/capabilities
   "input_rules": [
     "connection_id references a named connection in the server runtime config",
     "top-level schema overrides the named connection schema when both are set",
-    "top-level dialect overrides the named connection dialect when both are set",
+    "top-level dialect overrides the named connection dialect for audit validation against the live server",
+    "the named connection dialect selects the connection protocol",
     "connection_id supports mysql, tidb, and postgresql metadata-aware audit"
   ],
   "result_fields": ["verdict", "coverage", "summary", "statements", "global_findings", "unsupported", "rejected_suppressions", "explanation", "diagnostics", "version", "context"],
@@ -268,7 +269,7 @@ Audits one or more SQL statements. The request body must be a single JSON object
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `sql` | string | Yes | One or more SQL statements to audit |
-| `dialect` | string | No | `mysql`, `tidb`, or `postgresql`. Defaults to `mysql` when omitted. PostgreSQL requires a PG-capable server binary. |
+| `dialect` | string | No | `mysql`, `tidb`, or `postgresql`. An offline audit defaults to `mysql`. With `connection_id`, the explicit value overrides the expected server dialect, which otherwise defaults to the named connection's dialect. The named connection selects the connection protocol. PostgreSQL requires a PG-capable server binary. |
 | `schema` | string | No | Optional schema name used by offline and metadata-aware audits. When both top-level `schema` and the named connection's `schema` are supplied, the top-level value takes precedence. |
 | `preset` | string | No | Optional built-in policy preset: `safety`, `standard`, or `strict`. Invalid preset values or conflicts with the server config file's `preset:` return `400 bad_request`. |
 | `target_version` | string | No | Target Database Version in `[v]MAJOR.MINOR.PATCH` form. Supplies the offline version fact or constrains the observed server version for a named connection. |
@@ -432,7 +433,7 @@ When no rule fires, `verdict` is `pass`. Empty `findings` and `global_findings` 
 | 400 | `invalid_json` | Request body is not valid JSON, contains unknown fields (other than the named `connection` / `connection_ref` exceptions), contains more than one JSON object, or exceeds the 1 MiB request-body limit |
 | 400 | `invalid_request` | Request includes the removed `connection` object, or MCP's `connection_ref`. HTTP uses `connection_id` and does not accept `connection_ref` as an alias |
 | 400 | `bad_request` | Empty `sql` (`sql must not be empty`), an unrecognized dialect, an invalid or conflicting preset, a malformed `target_version`, or a request version or dialect that conflicts with the observed Version Identity. |
-| 400 | `dialect_mismatch` | The named connection's dialect disagrees with the server (`dialect disagrees with server`). |
+| 400 | `dialect_mismatch` | The live server disagrees with the expected audit dialect, taken from the request when present or the named connection otherwise (`dialect disagrees with server`). |
 | 400 | `schema_required` | Schema inference requires an explicit schema (`schema is required`). |
 | 400 | `invalid_sql` | SQL could not be parsed during metadata preparation (`invalid SQL`). |
 | 401 | `auth_required` | Request is missing `X-API-Key` when auth is enabled and the path is protected |

@@ -4,6 +4,7 @@ package mcpapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -12,9 +13,70 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Fanduzi/DeltaScope/internal/application/auditmeta"
 	"github.com/Fanduzi/DeltaScope/internal/domain/policy"
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 )
+
+func TestAuditSQLRedactsMetadataAndConfigErrors(t *testing.T) {
+	const driverText = "parse failed for mysql://audit:private-password@private-host:3306 using /private/driver-ca.pem"
+	policyPath := filepath.Join(t.TempDir(), "private-policy.yaml")
+	previous := prepareMetadataAudit
+	t.Cleanup(func() { prepareMetadataAudit = previous })
+	session, err := connectClientSession(context.Background(), NewServer(Config{Version: "test-version"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+
+	for _, tc := range []struct {
+		name    string
+		kind    auditmeta.ErrorKind
+		code    string
+		message string
+	}{
+		{"connection open", auditmeta.ErrorConnectionOpen, "connection_failed", "connection failed"},
+		{"dialect detection", auditmeta.ErrorDialectDetect, "connection_failed", "connection failed"},
+		{"schema lookup", auditmeta.ErrorSchemaLookupFailed, "connection_failed", "connection failed"},
+		{"schema hint", auditmeta.ErrorSchemaHintRequired, "connection_invalid", "schema is required; set connection.schema"},
+		{"SQL parse", auditmeta.ErrorInvalidSQL, "bad_request", "statement was not audited because the selected dialect parser could not parse it"},
+		{"missing policy", "", "config_invalid", "invalid policy configuration"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prepareMetadataAudit = func(context.Context, auditmeta.Request) (*auditmeta.PreparedAudit, error) {
+				if tc.kind == "" {
+					t.Error("metadata preparation was called for an invalid policy")
+				}
+				return nil, &auditmeta.Error{Kind: tc.kind, Message: driverText, Err: errors.New(driverText)}
+			}
+			args := map[string]any{
+				"sql":        "SELECT 1",
+				"connection": map[string]any{"host": "private-host", "user": "audit"},
+			}
+			if tc.kind == "" {
+				args["config_path"] = policyPath
+			}
+			result, err := session.CallTool(context.Background(), &sdkmcp.CallToolParams{Name: "audit_sql", Arguments: args})
+			if err != nil {
+				t.Fatalf("call audit_sql: %v", err)
+			}
+			body := requireAuditStructuredMap(t, result)
+			if !result.IsError || body["code"] != tc.code {
+				t.Fatalf("expected tool error with code %q, got %#v", tc.code, body)
+			}
+			text := requireAuditToolText(t, result)
+			if body["message"] != tc.message || text != tc.message {
+				t.Fatal("structured and text errors must contain only the bounded message")
+			}
+			serialized := marshalAuditStructuredJSON(t, result) + text
+			for _, leaked := range []string{"mysql://", "private-password", "private-host", "driver-ca.pem", "private-policy.yaml"} {
+				if strings.Contains(serialized, leaked) {
+					t.Fatalf("private detail %q reached the MCP response", leaked)
+				}
+			}
+		})
+	}
+}
 
 func TestAuditSQLCallTextIncludesFindingSummary(t *testing.T) {
 	t.Parallel()

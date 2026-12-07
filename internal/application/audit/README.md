@@ -307,7 +307,7 @@ their existing bounded table.
 - `Extract(parsed ParsedSQL)`
 - `EvaluateStatements(registry, statements)`
 - `AuditSQL(ctx, request)`
-- `Request` (includes optional `Preset` forwarded to `application/policy.LoadWithOptions`)
+- `Request` (includes optional `Preset` forwarded to the shared policy loader, which can reuse a policy validated in transport preflight)
 - `SourceFile`, `ParseFiles`, `ValidateSourceFiles`
 - `ErrInvalidPreset`, `ErrPresetConflict`
 - `MetadataRequest`

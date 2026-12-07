@@ -1,6 +1,6 @@
 # GitHub Actions Output Renderer
 
-Renders audit findings as GitHub Actions workflow commands for inline PR/CI annotations. File-backed findings, parser diagnostics, and unsupported notices use escaped source paths and file-local coordinates.
+Renders audit findings as GitHub Actions workflow commands for inline PR/CI annotations. The renderer escapes command messages, titles, and both per-item and fallback source paths. File-backed findings, parser diagnostics, and unsupported notices use file-local coordinates.
 
 ## Files
 

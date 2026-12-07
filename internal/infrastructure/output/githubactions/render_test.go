@@ -10,6 +10,46 @@ import (
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
 )
 
+func TestRenderEscapesUnsupportedMessagesAndAnnotationProperties(t *testing.T) {
+	t.Parallel()
+
+	const filename = "migrations/01%,:\r\nnext.sql"
+	const escapedFilename = "migrations/01%25%2C%3A%0D%0Anext.sql"
+	const message = "coverage: 50%, retry\r\nnext line"
+	const escapedMessage = "coverage: 50%25, retry%0D%0Anext line"
+	result := report.Result{
+		GlobalFindings: []rule.Finding{{
+			RuleID:   "rule%,:\nname",
+			Level:    rule.LevelWarning,
+			Message:  message,
+			Location: &rule.Location{Line: 2, Column: 3},
+		}},
+		Unsupported: []spec.UnsupportedDetail{
+			{Index: 0, Feature: "ddl\nfeature", Reason: message},
+			{Index: 1, Feature: "ddl\nfeature", Reason: message, File: filename, Line: 6, Column: 7},
+		},
+		Diagnostics: []spec.Diagnostic{{
+			Classification: spec.DiagnosticParserError,
+			Reason:         message,
+			Line:           4,
+			Column:         5,
+		}},
+	}
+	got, err := Render(result, Options{Path: filename})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.Join([]string{
+		"::warning file=" + escapedFilename + ",line=2,col=3,title=[warning] rule%25%2C%3A%0Aname::" + escapedMessage + "%0AExplain: deltascope rules explain rule%25,:%0Aname",
+		"::notice title=Unsupported Statement 1::ddl%0Afeature: " + escapedMessage,
+		"::notice file=" + escapedFilename + ",line=6,col=7,title=Unsupported Statement 2::ddl%0Afeature: " + escapedMessage,
+		"::error file=" + escapedFilename + ",title=Parser Error,line=4,col=5::" + escapedMessage,
+	}, "\n")
+	if string(got) != want {
+		t.Fatalf("annotations:\n%s\nwant:\n%s", got, want)
+	}
+}
+
 func TestRenderMapsBlockerToError(t *testing.T) {
 	t.Parallel()
 	result := report.Result{

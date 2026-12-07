@@ -1,18 +1,22 @@
 #!/usr/bin/env python3
 """Hermetic contract tests for action.yml.
 
-The tests never touch the external network: a fake deltascope binary supplies
-audit results, and a loopback HTTP server stands in for the GitHub comments API.
+The tests never touch the external network: local release fixtures drive the
+install step, a fake deltascope binary supplies audit results, and a loopback
+HTTP server stands in for the GitHub comments API.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
+import platform
 import re
 import shutil
 import socket
 import subprocess
+import tarfile
 import tempfile
 import threading
 import unittest
@@ -251,7 +255,7 @@ class ActionContractTest(unittest.TestCase):
         version = re.search(r'^\s*DefaultVersion\s*=\s*"(v\d+\.\d+\.\d+)"',
                             version_source, re.MULTILINE)
         self.assertIsNotNone(version, "DefaultVersion not found in pkg/deltascope/version.go")
-        self.assertRegex(self.text, r"(?m)^# Caller usage: uses: Fanduzi/deltascope@"
+        self.assertRegex(self.text, r"(?m)^# Caller usage: uses: Fanduzi/DeltaScope@"
                          + re.escape(version.group(1)) + r"$")
         self.assertNotIn("severity", self.text.lower())
         action_uses = [line for line in self.text.splitlines()
@@ -293,6 +297,93 @@ class ActionContractTest(unittest.TestCase):
         self.assertFalse(proxies.keys() & env.keys())
         self.assertEqual(env["NO_PROXY"], "127.0.0.1,localhost")
         self.assertEqual(env["no_proxy"], env["NO_PROXY"])
+
+
+class InstallStepTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.body = extract_run(ACTION.read_text(encoding="utf-8"), "install")
+
+    def test_install_verifies_archive_before_extraction(self):
+        os_name = {"Linux": "linux", "Darwin": "darwin"}[platform.system()]
+        arch = {"x86_64": "amd64", "arm64": "arm64", "aarch64": "arm64"}[platform.machine()]
+        tag = "v1.2.3"
+        archive_base = f"deltascope_1.2.3_{os_name}_{arch}"
+        asset = f"{archive_base}.tar.gz"
+        platform_checksums = f"{archive_base}_checksums.txt"
+        generic_checksums = "deltascope_1.2.3_checksums.txt"
+        for mode, error in (
+            ("platform", None),
+            ("generic", None),
+            ("corrupted", "SHA-256 checksum mismatch"),
+            ("missing", "Could not download release checksums"),
+            ("no-entry", "Missing or invalid SHA-256 entry"),
+            ("duplicate", "Missing or invalid SHA-256 entry"),
+        ):
+            with self.subTest(mode=mode):
+                workspace = Workspace()
+                self.addCleanup(workspace.cleanup)
+                release = workspace.root / "release"
+                release.mkdir()
+                archive = release / asset
+                binary = workspace.fake / "deltascope"
+                with tarfile.open(archive, "w:gz") as package:
+                    package.add(binary, arcname="deltascope")
+                digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+                if mode == "corrupted":
+                    with archive.open("ab") as downloaded:
+                        downloaded.write(b"corruption")
+                if mode != "missing":
+                    entry = f"{digest}  {asset}\n"
+                    manifest = f"{digest}  {asset}.other\n"
+                    if mode != "no-entry":
+                        manifest += entry
+                    if mode == "duplicate":
+                        manifest += entry
+                    name = generic_checksums if mode == "generic" else platform_checksums
+                    (release / name).write_text(manifest, encoding="ascii")
+
+                curl = workspace.fake / "curl"
+                curl.write_text(f'''#!/usr/bin/env python3
+import os
+import shutil
+import sys
+from pathlib import Path
+
+url, flag, dest = sys.argv[-3:]
+prefix = "https://github.com/Fanduzi/DeltaScope/releases/download/{tag}/"
+assert flag == "-o" and url.startswith(prefix)
+asset = url[len(prefix):]
+assert "/" not in asset
+with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as log:
+    print(asset, file=log)
+source = Path("release", asset)
+if not source.is_file():
+    raise SystemExit(22)
+shutil.copyfile(source, dest)
+''', encoding="utf-8")
+                curl.chmod(0o755)
+                github_path = workspace.runner / "path"
+                run = workspace.run_script(self.body, DS_VERSION=tag, GITHUB_PATH=str(github_path),
+                                           PATH=f"{workspace.fake}{os.pathsep}{os.environ['PATH']}")
+                downloads = [asset, platform_checksums]
+                if mode in ("generic", "missing"):
+                    downloads.append(generic_checksums)
+                self.assertEqual(workspace.log.read_text(encoding="utf-8").splitlines(), downloads)
+                installed = workspace.runner / "deltascope-bin" / "deltascope"
+                if error is None:
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(installed.read_bytes(), binary.read_bytes())
+                    self.assertEqual(workspace.output.read_text(encoding="utf-8"), f"binary={installed}\n")
+                    self.assertEqual(github_path.read_text(encoding="utf-8"), f"{installed.parent}\n")
+                else:
+                    self.assertNotEqual(run.returncode, 0)
+                    self.assertIn(error, run.stderr)
+                    self.assertFalse(installed.exists())
+                    self.assertFalse(github_path.exists())
+                    self.assertEqual(workspace.output.read_text(encoding="utf-8"), "")
+                self.assertEqual(list(installed.parent.glob("archive.*")), [])
+                self.assertEqual(list(installed.parent.glob("checksums.*")), [])
 
 
 class AuditStepTest(unittest.TestCase):
