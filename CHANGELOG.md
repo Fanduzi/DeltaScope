@@ -6,6 +6,28 @@ The format follows Keep a Changelog and the project uses semantic versioning for
 
 ## [Unreleased]
 
+## [v1.0.1] - 2026-12-08
+
+### Added
+
+- A `contracts` CI job runs the MCP launcher tests, verification-hygiene check, public-docs example check, action and installer tests, and the docs-example, release-asset, release-workflow-hygiene, and release-consistency checker tests on every pull request and `main` push.
+- Version-agnostic release checks require both release-notes files, a changelog heading, and a release-index link for every version.
+
+### Changed
+
+- The installer and composite action verify the release archive's SHA-256 before extraction, using the platform manifest first and the release-wide manifest as a fallback.
+- HTTP audits validate and load policy before opening a metadata connection. An explicit `dialect` takes precedence for registry-backed connections, and an unknown request dialect returns `400 bad_request` before connecting.
+- PostgreSQL effect-identity reads share one catalog for the session and transaction paths, and raw-config validation is shared by `config lint`, `config status`, and the viper loader.
+
+### Fixed
+
+- SDK callers can assign the exported impact constants to `ImpactEstimate` fields. Audits preserve optional MySQL privilege and SRS readers, and copy partition placement maps and inbound foreign-key snapshots at their boundaries.
+- Rule discovery reports metadata requirements, `EvidenceGaps` support, and dialect prefixes consistently with the shipped rules.
+- The PostgreSQL impact planner accepts only one plain `EXPLAIN` over `UPDATE` or `DELETE` and otherwise keeps the non-planner estimate path. MySQL-family resource-group and tablespace recognizers reject unclosed comments.
+- MCP returns bounded error text in both message fields, and GitHub Actions annotations escape newlines and property delimiters.
+
+[Release notes](docs/releases/release-notes-v1.0.1.md) · [中文发行说明](docs/releases/release-notes-v1.0.1.zh-CN.md)
+
 ## [v1.0.0] - 2026-12-05
 
 ### Added

@@ -5,7 +5,7 @@ import "runtime/debug"
 const (
 	// DefaultVersion is the repository's current default semantic version.
 	// It is used only when Go build information is absent.
-	DefaultVersion = "v1.0.0"
+	DefaultVersion = "v1.0.1"
 
 	// Logo is the canonical ASCII DeltaScope banner used by human-facing commands.
 	Logo = "    ____       ____        _____                     \n" +

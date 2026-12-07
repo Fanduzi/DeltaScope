@@ -55,13 +55,15 @@ brew install --cask deltascope
 固定版本安装：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v1.0.0/install.sh | \
-  DELTASCOPE_VERSION=v1.0.0 sh
+curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v1.0.1/install.sh | \
+  DELTASCOPE_VERSION=v1.0.1 sh
 ```
 
-### 稳定性与维护策略（`v1.0.0`）
+在 Linux amd64 上手动下载时，请使用 [v1.0.1 安装包](https://github.com/Fanduzi/DeltaScope/releases/download/v1.0.1/deltascope_1.0.1_linux_amd64.tar.gz)及其校验清单 [`deltascope_1.0.1_linux_amd64_checksums.txt`](https://github.com/Fanduzi/DeltaScope/releases/download/v1.0.1/deltascope_1.0.1_linux_amd64_checksums.txt)。其他平台的安装包见 [v1.0.1 发布页面](https://github.com/Fanduzi/DeltaScope/releases/tag/v1.0.1)。
 
-从 `v1.0.0` 起，DeltaScope 的核心审核引擎和公开接口遵循 SemVer `v1.x` 兼容性约定，涵盖 `pkg/deltascope`、CLI 参数和 JSON 输出、YAML `preset` + `overrides`、内联豁免（Inline Suppression）及 HTTP 和 MCP 接口。后续维护以 issue 中记录的问题修复和上游数据库大版本适配为主。[PostgreSQL 18 跟踪（#149）](https://github.com/Fanduzi/DeltaScope/issues/149)
+### 稳定性与维护策略
+
+DeltaScope 的核心审核引擎和公开接口遵循 SemVer `v1.x` 兼容性约定，涵盖 `pkg/deltascope`、CLI 参数和 JSON 输出、YAML `preset` + `overrides`、内联豁免（Inline Suppression）及 HTTP 和 MCP 接口。后续维护以 issue 中记录的问题修复和上游数据库大版本适配为主。[PostgreSQL 18 跟踪（#149）](https://github.com/Fanduzi/DeltaScope/issues/149)
 
 ## MCP
 
@@ -254,7 +256,7 @@ deltascope audit --file ./migrations.sql --format github-summary --fail-on none 
 单步完成审核、内联注解和任务摘要。从 v1.0.1 起，安装步骤会在解压前验证发布包的 SHA-256 校验值。
 
 ```yaml
-- uses: Fanduzi/deltascope@v1.0.0
+- uses: Fanduzi/deltascope@v1.0.1
   with:
     dialect: postgresql
     preset: safety

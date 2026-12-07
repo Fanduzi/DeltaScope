@@ -4,11 +4,15 @@ This roadmap tracks near-term engineering milestones and explicit follow-up work
 
 It is not a promise of exhaustive SQL grammar support. DeltaScope continues to prioritize tested, auditable, offline-first coverage over broad syntax claims.
 
-## Latest Completed Milestone: v1.0.0 Stable Release
+## Latest Completed Milestone: v1.0.1 Quality Hardening
+
+v1.0.1 fixes SDK impact estimates, rule discovery, metadata forwarding, and parser boundaries. It also aligns HTTP and MCP audit handling, verifies installer checksums, and runs the fast contract checks on every pull request and `main` push. [Release notes](releases/release-notes-v1.0.1.md) · [中文发行说明](releases/release-notes-v1.0.1.zh-CN.md) · [Decision record](decisions/2026-12-08-v1-0-1-quality-hardening.md)
+
+DeltaScope is in stable maintenance. The core audit engine and public contracts follow SemVer `v1.x` compatibility. Maintenance focuses on fixes tracked in issues and follows upstream database major versions as their dependencies become available. The PostgreSQL 18 watch is passive until `pg_query_go` ships `libpg_query` 18 support. [#149](https://github.com/Fanduzi/DeltaScope/issues/149)
+
+## Previous Completed Milestone: v1.0.0 Stable Release
 
 Milestones M1–M3 shipped in v0.520.0 and v0.521.0. The v1.0.0 readiness milestone delivers the fixes identified in real migrations, finalizes the public SDK and transport contracts, and updates the reference docs and landing page. [Release notes](releases/release-notes-v1.0.0.md) · [中文发行说明](releases/release-notes-v1.0.0.zh-CN.md)
-
-DeltaScope is now in stable maintenance. The core audit engine and public contracts follow SemVer `v1.x` compatibility. Maintenance focuses on fixes tracked in issues and follows upstream database major versions as their dependencies become available. The PostgreSQL 18 watch is passive until `pg_query_go` ships `libpg_query` 18 support. [#149](https://github.com/Fanduzi/DeltaScope/issues/149)
 
 ## Previous Completed Milestone: v0.521.0 Minimal PostgreSQL Prospective Schema State
 
