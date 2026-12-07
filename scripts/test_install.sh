@@ -142,7 +142,7 @@ exec "${FAKE_TAR}" "$@"
 EOF
   chmod +x "${CASE_DIR}/tools/tar"
 
-  for tool in awk cp cut head id install mkdir mktemp rm sed tail tr uname; do
+  for tool in awk cp cut gzip head id install mkdir mktemp rm sed tail tr uname; do
     command_path="$(command -v "${tool}")"
     ln -s "${command_path}" "${CASE_DIR}/tools/${tool}"
   done
