@@ -39,6 +39,16 @@ func TestT13R1PublicProviderClonePreservesPartitionFacts(t *testing.T) {
 	if source.PartitionNames[0] != "p0" {
 		t.Fatal("cloned PartitionNames aliased the provider-owned member list")
 	}
+	source.PartitionPlacements = map[string]string{"p0": "p_old"}
+	provider = publicMetadataProvider{provider: &fakeMetadataProvider{snapshot: source}}
+	mapped, err = provider.LoadTableSnapshot(context.Background(), spec.DialectMySQL, "golden", "tp")
+	if err != nil {
+		t.Fatalf("clone placements: %v", err)
+	}
+	mapped.PartitionPlacements["p0"] = "p_new"
+	if source.PartitionPlacements["p0"] != "p_old" {
+		t.Fatal("cloned PartitionPlacements aliased the provider-owned map")
+	}
 
 	provider = publicMetadataProvider{provider: &fakeMetadataProvider{snapshot: sourceEmpty}}
 	mappedEmpty, err := provider.LoadTableSnapshot(context.Background(), spec.DialectMySQL, "golden", "plain")

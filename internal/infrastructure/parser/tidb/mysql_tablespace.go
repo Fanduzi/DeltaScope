@@ -54,8 +54,8 @@ var tablespaceScalarOptions = map[string]bool{
 // input is not a pure MySQL-form statement and must take the ordinary
 // grammar path — the recognizer never emits partial claims.
 func parseMySQLTablespace(sqlText string) (ast.StmtNode, bool) {
-	toks := tokenizeSQL(sqlText)
-	if len(toks) == 0 {
+	toks, unclosed := tokenizeSQLState(sqlText)
+	if unclosed || len(toks) == 0 {
 		return nil, false
 	}
 	if last := toks[len(toks)-1]; last.kind == tokPunct && last.text(sqlText) == ";" {

@@ -3,6 +3,7 @@
 package postgresql
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
@@ -23,6 +24,6 @@ type Result struct {
 
 func New() *Parser { return &Parser{} }
 
-func (p *Parser) Parse(_ string) (Result, error) {
+func (p *Parser) Parse(_ context.Context, _ string) (Result, error) {
 	return Result{}, fmt.Errorf("PostgreSQL support requires the PG-capable build; rebuild with -tags postgresql")
 }

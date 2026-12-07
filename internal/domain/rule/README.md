@@ -28,6 +28,7 @@ Rule contracts, registration, and finding types for audit evaluation. `Location.
 - `Registry`
 - `NewRegistry()`
 - `Contains(id string) bool`
+- `StatementRules() []StatementRule` returns a copy in registration order.
 - `RegisterStatement(rule StatementRule) error`
 - `RegisterGlobal(rule GlobalRule) error`
 

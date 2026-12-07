@@ -215,13 +215,12 @@ func (p *Provider) LoadPlanEstimate(ctx context.Context, statement spec.Statemen
 	default:
 		return nil, nil
 	}
-
-	rawSQL := strings.TrimSpace(statement.RawSQL)
-	if rawSQL == "" {
+	//nolint:gosec // The next check parses this exact SQL and admits only plain, single-statement EXPLAIN.
+	query := "EXPLAIN " + strings.TrimSpace(statement.RawSQL)
+	if !isPlainMutationExplain(query) {
 		return nil, nil
 	}
-
-	rows, err := p.db.QueryContext(ctx, "EXPLAIN "+rawSQL)
+	rows, err := p.db.QueryContext(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("explain statement: %w", err)
 	}

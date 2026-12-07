@@ -9,67 +9,6 @@ import (
 	pg_query "github.com/pganalyze/pg_query_go/v6"
 )
 
-// EffectCandidateKind is a bounded kind for internal effect candidates.
-type EffectCandidateKind string
-
-const (
-	// EffectCandidateOperator is an A_Expr (comparison/arithmetic/etc.) effect.
-	EffectCandidateOperator EffectCandidateKind = "operator"
-	// EffectCandidateFunction is a FuncCall / table-function / function-like effect.
-	// Aggregates use the same kind with IsAggregate=true.
-	EffectCandidateFunction EffectCandidateKind = "function"
-	// EffectCandidateCast is a TypeCast effect.
-	EffectCandidateCast EffectCandidateKind = "cast"
-)
-
-// OperandKindHint is a structural operand/argument clue for later type resolution.
-// It never carries literal values, SQL text, or OIDs.
-type OperandKindHint string
-
-const (
-	OperandKindColumn     OperandKindHint = "column"
-	OperandKindConst      OperandKindHint = "const"
-	OperandKindIntegerOne OperandKindHint = "integer_one"
-	OperandKindParam      OperandKindHint = "param"
-	OperandKindStar       OperandKindHint = "star"
-	OperandKindExpr       OperandKindHint = "expr"
-	OperandKindSubquery   OperandKindHint = "subquery"
-	OperandKindUnknown    OperandKindHint = "unknown"
-)
-
-// OperandColumnRef records the provenance of a resolved column operand.
-// Only populated for base_table bindings; CTE/derived columns are omitted (fail-closed).
-type OperandColumnRef struct {
-	Schema string
-	Table  string
-	Column string
-}
-
-// EffectCandidate is an internal, untrusted effect fact for future catalog
-// identity resolution. It is NOT a trust root and must never appear on
-// domain.Result, reason codes, or SDK/CLI/HTTP JSON.
-//
-// NamePath / TargetTypePath are internal spelling facts for the resolver only;
-// public outputs must continue to use only bounded unproven_* reason codes.
-type EffectCandidate struct {
-	Kind                 EffectCandidateKind
-	Ordinal              int
-	NamePath             []string
-	ExplicitSchema       bool
-	Arity                int
-	OperandKinds         []OperandKindHint
-	OperandColumnRefs    []OperandColumnRef
-	IsAggregate          bool
-	HasWindow            bool
-	HasFilter            bool
-	HasDistinct          bool `json:"-"`
-	HasAggOrder          bool `json:"-"`
-	HasWithinGroup       bool `json:"-"`
-	HasFrame             bool `json:"-"`
-	TargetTypePath       []string
-	ParserClassification string
-}
-
 // effectCollector is the single-pass accumulator for unproven effect presence
 // flags and structured candidates during the complete SelectStmt walk.
 type effectCollector struct {

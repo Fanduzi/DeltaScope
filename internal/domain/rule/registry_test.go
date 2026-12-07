@@ -273,6 +273,36 @@ func TestRegistryEvaluateStatementDetailedTracksSkippedRules(t *testing.T) {
 	}
 }
 
+func TestEvaluateStatementDetailedClassifiesMySQLAndTiDBDDLSkips(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		ruleID  string
+		applies spec.Dialect
+		skipped spec.Dialect
+	}{
+		{"ddl.mysql.server.drop.notice", spec.DialectMySQL, spec.DialectTiDB},
+		{"ddl.tidb.ttl.warn", spec.DialectTiDB, spec.DialectMySQL},
+		{"ddl.mysql.server.drop.notice", spec.DialectMySQL, spec.DialectPostgreSQL},
+		{"ddl.tidb.ttl.warn", spec.DialectTiDB, spec.DialectPostgreSQL},
+	} {
+		registry := rule.NewRegistry()
+		if err := registry.RegisterStatement(testDialectStatementRule{
+			id: tc.ruleID, dialect: tc.applies, level: rule.LevelNotice, message: "scoped",
+		}); err != nil {
+			t.Fatal(err)
+		}
+		eval, err := registry.EvaluateStatementDetailed(context.Background(), spec.Statement{
+			Kind: spec.KindDDL, Dialect: tc.skipped,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(eval.Skipped) != 1 || eval.Skipped[0].RuleID != tc.ruleID || eval.Skipped[0].Reason != rule.SkipReasonDialectMismatch {
+			t.Fatalf("%s on %s: skipped=%+v want dialect_mismatch", tc.ruleID, tc.skipped, eval.Skipped)
+		}
+	}
+}
+
 func TestEvaluateStatementDetailedPreservesFindings(t *testing.T) {
 	t.Parallel()
 	registry := rule.NewRegistry()

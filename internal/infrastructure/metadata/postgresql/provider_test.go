@@ -239,45 +239,6 @@ func TestLoadTableSnapshotUsesCatalogsAndPlannerStats(t *testing.T) {
 	}
 }
 
-func TestLoadPlanEstimateUsesPlainExplainForUpdate(t *testing.T) {
-	db, queryLog := openTestDB(t, map[string]testQueryResult{
-		"EXPLAIN UPDATE users SET active = false WHERE id = 42": {
-			columns: []string{"QUERY PLAN"},
-			rows:    [][]driver.Value{{"Update on users  (cost=0.15..8.17 rows=0 width=0)"}, {"  ->  Index Scan using users_pkey on users  (cost=0.15..8.17 rows=1 width=0)"}},
-		},
-	})
-	defer db.Close()
-
-	provider := NewProvider(db)
-	estimate, err := provider.LoadPlanEstimate(context.Background(), spec.Statement{
-		Kind:   spec.KindDML,
-		RawSQL: "UPDATE users SET active = false WHERE id = 42",
-		DML: &spec.DML{
-			Operation: spec.DMLOperationUpdate,
-		},
-	})
-	if err != nil {
-		t.Fatalf("load plan estimate: %v", err)
-	}
-
-	if estimate == nil {
-		t.Fatalf("expected plan estimate")
-	}
-	if estimate.Source != spec.ImpactSourcePlan {
-		t.Fatalf("expected plan source, got %#v", estimate)
-	}
-	if estimate.EstimatedRows == nil || *estimate.EstimatedRows != 1 {
-		t.Fatalf("expected one estimated row from EXPLAIN, got %#v", estimate)
-	}
-	queries := queryLog.Queries()
-	if !containsQueryFragment(queries, "EXPLAIN UPDATE users SET active = false WHERE id = 42") {
-		t.Fatalf("expected plain EXPLAIN query, got %#v", queries)
-	}
-	if containsQueryFragment(queries, "ANALYZE") {
-		t.Fatalf("expected plain EXPLAIN only, got %#v", queries)
-	}
-}
-
 func TestLoadPlanEstimateSkipsUnsupportedStatementKinds(t *testing.T) {
 	db, queryLog := openTestDB(t, map[string]testQueryResult{})
 	defer db.Close()

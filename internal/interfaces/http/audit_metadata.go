@@ -8,6 +8,7 @@ import (
 	"os"
 	"strings"
 
+	appaudit "github.com/Fanduzi/DeltaScope/internal/application/audit"
 	auditmeta "github.com/Fanduzi/DeltaScope/internal/application/auditmeta"
 	"github.com/Fanduzi/DeltaScope/internal/application/online"
 	apppolicy "github.com/Fanduzi/DeltaScope/internal/application/policy"
@@ -168,7 +169,7 @@ func executeRegistryAwareAudit(
 		ConfigPath:       configSnapshotPath,
 		Preset:           request.Preset,
 		Schema:           prepared.Schema,
-		MetadataProvider: publicMetadataProvider{client: prepared.Client},
+		MetadataProvider: newPublicMetadataProvider(prepared.Client),
 		TargetVersion:    request.TargetVersion,
 	})
 	runContext := &auditRunContext{
@@ -284,6 +285,17 @@ type publicMetadataProvider struct {
 	client auditmeta.Client
 }
 
+func newPublicMetadataProvider(client auditmeta.Client) deltascope.MetadataProvider {
+	provider := publicMetadataProvider{client: client}
+	if reader, ok := client.(appaudit.MySQLSRSDependencyReader); ok {
+		return struct {
+			publicMetadataProvider
+			appaudit.MySQLSRSDependencyReader
+		}{provider, reader}
+	}
+	return provider
+}
+
 type internalIndexOwnerResolver interface {
 	ResolveTableForIndex(ctx context.Context, dialect spec.Dialect, schema string, index string) (string, error)
 }
@@ -346,10 +358,19 @@ func (p publicMetadataProvider) LoadMySQLResourceGroupFacts(ctx context.Context,
 	return loader.LoadMySQLResourceGroupFacts(ctx, toMetadataDialect(dialect))
 }
 
+func (p publicMetadataProvider) LoadMySQLServerDropPrivilege(ctx context.Context, dialect deltascope.Dialect) (*deltascope.MySQLServerDropPrivilegeObservation, error) {
+	loader, ok := p.client.(appaudit.MySQLServerDropPrivilegeLoader)
+	if !ok {
+		return nil, nil
+	}
+	return loader.LoadMySQLServerDropPrivilege(ctx, toMetadataDialect(dialect))
+}
+
 var (
-	_ deltascope.PlanEstimateProvider            = publicMetadataProvider{}
-	_ deltascope.PlacementPolicyProvider         = publicMetadataProvider{}
-	_ deltascope.MySQLResourceGroupFactsProvider = publicMetadataProvider{}
+	_ deltascope.MySQLServerDropPrivilegeProvider = publicMetadataProvider{}
+	_ deltascope.PlanEstimateProvider             = publicMetadataProvider{}
+	_ deltascope.PlacementPolicyProvider          = publicMetadataProvider{}
+	_ deltascope.MySQLResourceGroupFactsProvider  = publicMetadataProvider{}
 )
 
 func (p publicMetadataProvider) ResolveObject(ctx context.Context, dialect spec.Dialect, request spec.ObjectLookupRequest) (*spec.ObjectSnapshot, error) {

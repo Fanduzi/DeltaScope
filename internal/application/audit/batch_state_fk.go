@@ -179,7 +179,7 @@ func (s *batchState) dropInboundEdges(_ context.Context, childKey batchTableKey,
 			continue
 		}
 		childSchema := s.effectiveSchema(childKey.schema, child)
-		kept := parentEntry.shape.ReferencedBy[:0]
+		kept := make([]spec.Table, 0, len(parentEntry.shape.ReferencedBy))
 		for _, existing := range parentEntry.shape.ReferencedBy {
 			if strings.EqualFold(existing.Schema, childSchema) && strings.EqualFold(existing.Name, child.Name) {
 				continue
@@ -190,7 +190,7 @@ func (s *batchState) dropInboundEdges(_ context.Context, childKey batchTableKey,
 			continue
 		}
 		newShape := cloneTableSnapshot(parentEntry.shape)
-		newShape.ReferencedBy = append([]spec.Table{}, kept...)
+		newShape.ReferencedBy = kept
 		s.entries[parentKey] = &batchTableEntry{state: parentEntry.state, shape: newShape, displaySchema: parentEntry.displaySchema, displayTable: parentEntry.displayTable}
 	}
 	return nil

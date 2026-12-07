@@ -155,7 +155,7 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 				defer client.Close()
 				dialect = resolvedDialect
 				schema = resolvedSchema
-				metadataProvider = cliMetadataProvider{client: client}
+				metadataProvider = newCLIMetadataProvider(client)
 				runContext = metadataContext
 			}
 

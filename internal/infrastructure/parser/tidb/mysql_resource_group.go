@@ -40,8 +40,8 @@ type mysqlResourceGroupStatement struct {
 // input is not a pure MySQL-form statement and must take the ordinary
 // grammar path — the recognizer never emits partial claims.
 func parseMySQLResourceGroup(sqlText string) (ast.StmtNode, bool) {
-	toks := tokenizeSQL(sqlText)
-	if len(toks) == 0 {
+	toks, unclosed := tokenizeSQLState(sqlText)
+	if unclosed || len(toks) == 0 {
 		return nil, false
 	}
 	// A trailing `;` is statement delimiter, not content.

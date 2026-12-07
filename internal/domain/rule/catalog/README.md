@@ -6,8 +6,8 @@ The inline table and column comment rules advertise MySQL and TiDB scope. Summar
 
 T18 view target, source and security rules apply to MySQL and TiDB; algorithm
 and check-option rules apply only to MySQL, and ignored-option review only to
-TiDB. Target, source, security and check-option assessments can use ordered
-relation metadata; algorithm and ignored-option reviews use declared syntax.
+TiDB. Target, source, security, algorithm and check-option assessments can
+use ordered relation metadata. Ignored-option review uses declared syntax.
 
 The PostgreSQL replica identity catalog entry advertises default blocker and live attachment metadata. The existing USING INDEX notice remains advisory.
 
@@ -45,6 +45,7 @@ The PostgreSQL ordinary-table owner target entry advertises the default blocker 
 | query.go | Structured query core: Query/Result types, Validate, QueryEntries with dialect/level/kind/category/search/limit filters |
 | catalog_test.go | Verifies catalog completeness, lookup stability, and metadata-aware flags |
 | catalog_discoverability_test.go | Verifies rule discoverability contract: completeness, field validity, deterministic ordering, dialect/category coverage, drift prevention |
+| catalog_consistency_test.go | Verifies every shipped `EvidenceReporter` rule is `MetadataAware` and every metadata note belongs to an aware entry; pins `ddl.mysql.*`, `ddl.pg.*`, and `ddl.tidb.*` dialect scopes (issue #162) |
 | query_test.go | Verifies query core: filters, validation, combined filters, limit, case-insensitive search, determinism, no severity |
 
 ## Exports
@@ -92,7 +93,7 @@ The PostgreSQL ordinary-table owner target entry advertises the default blocker 
 
 Catalog entries derive from the shipped default policy (`domainpolicy.Default()`) unioned with catalog-only opt-in rules. Catalog generation is not Default Policy keys only.
 - **Enabled/Level/Params**: read from default policy when present; catalog-only rules ship `default_enabled: false` with their intended enable-time level/params
-- **Dialects**: derived from rule ID prefix (`ddl.pg.*` → `postgresql`, `ddl.tidb.*` → `tidb`, `.merge.mysql.` → `mysql`, `.merge.tidb.` → `tidb`, inline comment checks `ddl.table.comment.require` / `ddl.column.comment.require`, the MODIFY unknown-prior-state advisory, `dml.table.exists.require`, and the T12 CHECK lifecycle IDs → `mysql`/`tidb`, `ddl.alter.alter_check.version.require` → `mysql` only, else → `common`)
+- **Dialects**: derived from rule ID prefix (`ddl.pg.*` → `postgresql`, `ddl.mysql.*` → `mysql`, `ddl.tidb.*` → `tidb`, `.merge.mysql.` → `mysql`, `.merge.tidb.` → `tidb`, inline comment checks `ddl.table.comment.require` / `ddl.column.comment.require`, the MODIFY unknown-prior-state advisory, `dml.table.exists.require`, and the T12 CHECK lifecycle IDs → `mysql`/`tidb`, `ddl.alter.alter_check.version.require` → `mysql` only, else → `common`)
 - **Category**: derived from rule ID segments (e.g., `ddl.table.*` → `table`, `ddl.alter.*` → `alter_table`, `dml.*` → `dml_safety`)
 - **Tags**: synthesized from kind + dialect + category + action suffix
 - **Source**: `policy` for shipped product metadata, including default-disabled catalog-only rules
@@ -102,7 +103,10 @@ The current catalog-only opt-in IDs are `dml.impact.estimate`, `dml.impact.rows.
 
 Catalog count is not Loaded count. Audit `rule_summary.loaded` is the registered statement-rule set. Default Policy foreign-key naming rules remain cataloged and enabled; `ddl.table.foreign_key.forbid` keeps them from being Loaded (`fk_forbid`).
 
-No other supplemental hand-maintained metadata is used. Remaining enrichment derives from the rule ID and shipped policy values, preventing drift.
+The `MetadataAware` flag, notes, and explanation labels share the metadata
+classification in `metadataKindsForRule`. The registry consistency test
+enables shipped rules and checks `rule.EvidenceReporter` coverage, with
+explicit exceptions for declaration-only checks.
 
 The metadata-aware DML target-table existence entry is an explicit dialect exception because its execution rule is intentionally MySQL/TiDB-only while retaining the stable `dml.*` ID family.
 

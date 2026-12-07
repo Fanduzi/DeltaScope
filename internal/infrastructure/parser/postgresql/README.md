@@ -54,7 +54,8 @@ Build-tagged PostgreSQL parser adapter for parser wiring and parser-neutral extr
 | extractor_dml.go | Extracts PostgreSQL DML mentioned tables, MutationTargets, private `PGTargetCatalogQualified` for three-part targets, and bounded predicate facts used by the shared offline impact estimator |
 | extractor_dml_postgresql_tag_test.go | Verifies literal/placeholder primary-key equality and conservative unknown predicate shapes |
 | query_access.go | Extracts query access facts (read classification, relations, column references, output lineage, unproven effect reasons) from PostgreSQL AST |
-| query_access_effect_candidates.go | Defines internal EffectCandidate facts and helpers collected during the complete effect traversal |
+| query_access_effect_candidates.go | Collects PostgreSQL query access effect candidates during the AST walk |
+| query_access_facts.go | Shares query access and effect candidate fact types across both builds |
 | query_access_effect_candidates_postgresql_tag_test.go | Verifies exact COUNT(1) statement envelopes and literal rejection |
 | query_access_stub.go | Returns ErrPostgreSQLNotAvailable for query access extraction when built without the `postgresql` tag |
 | parser_stub.go | Returns the PG-capable build guidance error when PostgreSQL support is not compiled in |

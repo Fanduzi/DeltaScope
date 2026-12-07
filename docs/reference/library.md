@@ -261,6 +261,10 @@ const (
 
 ### ImpactSource
 
+`ImpactSource`, `ImpactRisk`, and `ImpactConfidence` are aliases of the
+shared impact types. Their constants assign directly to `ImpactEstimate`
+fields returned by a custom `PlanEstimateProvider`.
+
 ```go
 const (
     ImpactSourceShape    ImpactSource = "shape"

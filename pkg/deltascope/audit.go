@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 
 	appaudit "github.com/Fanduzi/DeltaScope/internal/application/audit"
 	"github.com/Fanduzi/DeltaScope/internal/domain/report"
@@ -246,13 +247,13 @@ type Explanation struct {
 }
 
 // ImpactSource identifies the public origin of a statement-level DML impact estimate.
-type ImpactSource string
+type ImpactSource = spec.ImpactSource
 
 // ImpactRisk identifies the public conservative risk bucket for a DML statement.
-type ImpactRisk string
+type ImpactRisk = spec.ImpactRisk
 
 // ImpactConfidence identifies the public estimate-confidence bucket.
-type ImpactConfidence string
+type ImpactConfidence = spec.ImpactConfidence
 
 const (
 	ImpactSourceShape    ImpactSource = "shape"
@@ -380,7 +381,16 @@ func Audit(ctx context.Context, request Request) (Result, error) {
 	appRequest.TargetIdentity = request.TargetIdentity
 	appRequest.PrivilegeAuditMode = request.PrivilegeAuditMode
 	if request.MetadataProvider != nil {
-		appRequest.MetadataProvider = publicMetadataProvider{provider: request.MetadataProvider}
+		provider := publicMetadataProvider{provider: request.MetadataProvider}
+		appRequest.MetadataProvider = provider
+		// Ordered SRS binding needs a fresh dependency read; preserve that
+		// optional capability only when the caller's provider supplies it.
+		if reader, ok := request.MetadataProvider.(appaudit.MySQLSRSDependencyReader); ok {
+			appRequest.MetadataProvider = struct {
+				publicMetadataProvider
+				appaudit.MySQLSRSDependencyReader
+			}{provider, reader}
+		}
 	}
 
 	appRequest.TargetVersion = request.TargetVersion
@@ -536,9 +546,9 @@ func fromDomainImpact(impact *report.Impact) *Impact {
 	return &Impact{
 		EstimatedRows:  cloneInt64Ptr(impact.EstimatedRows),
 		EstimatedRatio: cloneFloat64Ptr(impact.EstimatedRatio),
-		RiskLevel:      ImpactRisk(impact.RiskLevel),
-		Confidence:     ImpactConfidence(impact.Confidence),
-		Source:         ImpactSource(impact.Source),
+		RiskLevel:      impact.RiskLevel,
+		Confidence:     impact.Confidence,
+		Source:         impact.Source,
 		ReasonCodes:    append([]string(nil), impact.ReasonCodes...),
 		Notes:          append([]string(nil), impact.Notes...),
 	}
@@ -683,6 +693,7 @@ func cloneTableSnapshot(in *spec.TableSnapshot) *spec.TableSnapshot {
 	if in.PartitionNames != nil {
 		out.PartitionNames = append([]string{}, in.PartitionNames...)
 	}
+	out.PartitionPlacements = maps.Clone(in.PartitionPlacements)
 	return &out
 }
 

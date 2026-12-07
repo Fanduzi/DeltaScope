@@ -18,7 +18,7 @@ func TestT18ViewLifecycleCatalogScopes(t *testing.T) {
 		{"ddl.view.target.valid", []string{"mysql", "tidb"}, true},
 		{"ddl.view.source.valid", []string{"mysql", "tidb"}, true},
 		{"ddl.view.security.definer.warn", []string{"mysql", "tidb"}, true},
-		{"ddl.view.algorithm.warn", []string{"mysql"}, false},
+		{"ddl.view.algorithm.warn", []string{"mysql"}, true},
 		{"ddl.view.check_option.valid", []string{"mysql"}, true},
 		{"ddl.view.options.ignored.warn", []string{"tidb"}, false},
 	} {

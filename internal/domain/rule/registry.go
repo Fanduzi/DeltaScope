@@ -116,6 +116,11 @@ func (r *Registry) LoadedStatementRuleCount() int {
 	return len(r.statementRules)
 }
 
+// StatementRules returns the registered statement rules in registration order.
+func (r *Registry) StatementRules() []StatementRule {
+	return append([]StatementRule(nil), r.statementRules...)
+}
+
 // Contains reports whether a statement or global rule ID is Loaded.
 func (r *Registry) Contains(id string) bool {
 	if r == nil {
@@ -168,6 +173,12 @@ func (r *Registry) EvaluateStatementDetailed(ctx context.Context, statement spec
 // reliably inferred. Rules where the reason is uncertain are not reported.
 func inferSkipReason(ruleID string, statement spec.Statement) SkipReason {
 	if strings.HasPrefix(ruleID, "ddl.pg.") && statement.Dialect != spec.DialectPostgreSQL {
+		return SkipReasonDialectMismatch
+	}
+	if strings.HasPrefix(ruleID, "ddl.tidb.") && statement.Dialect != spec.DialectTiDB {
+		return SkipReasonDialectMismatch
+	}
+	if strings.HasPrefix(ruleID, "ddl.mysql.") && statement.Dialect != spec.DialectMySQL {
 		return SkipReasonDialectMismatch
 	}
 	return ""

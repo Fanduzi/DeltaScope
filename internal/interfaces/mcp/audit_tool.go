@@ -182,7 +182,7 @@ func auditSQLWithMetadata(ctx context.Context, input AuditSQLParams, connection 
 		ConfigPath:       strings.TrimSpace(input.ConfigPath),
 		Preset:           strings.TrimSpace(input.Preset),
 		Schema:           prepared.Schema,
-		MetadataProvider: publicMetadataProvider{client: prepared.Client},
+		MetadataProvider: newPublicMetadataProvider(prepared.Client),
 		TargetVersion:    input.TargetVersion,
 	})
 	if err != nil {
@@ -338,6 +338,17 @@ type publicMetadataProvider struct {
 	client auditmeta.Client
 }
 
+func newPublicMetadataProvider(client auditmeta.Client) publicapi.MetadataProvider {
+	provider := publicMetadataProvider{client: client}
+	if reader, ok := client.(appaudit.MySQLSRSDependencyReader); ok {
+		return struct {
+			publicMetadataProvider
+			appaudit.MySQLSRSDependencyReader
+		}{provider, reader}
+	}
+	return provider
+}
+
 type internalIndexOwnerResolver interface {
 	ResolveTableForIndex(ctx context.Context, dialect spec.Dialect, schema string, index string) (string, error)
 }
@@ -401,10 +412,19 @@ func (p publicMetadataProvider) LoadMySQLResourceGroupFacts(ctx context.Context,
 	return loader.LoadMySQLResourceGroupFacts(ctx, toDomainDialect(dialect))
 }
 
+func (p publicMetadataProvider) LoadMySQLServerDropPrivilege(ctx context.Context, dialect publicapi.Dialect) (*publicapi.MySQLServerDropPrivilegeObservation, error) {
+	loader, ok := p.client.(appaudit.MySQLServerDropPrivilegeLoader)
+	if !ok {
+		return nil, nil
+	}
+	return loader.LoadMySQLServerDropPrivilege(ctx, toDomainDialect(dialect))
+}
+
 var (
-	_ publicapi.PlanEstimateProvider            = publicMetadataProvider{}
-	_ publicapi.PlacementPolicyProvider         = publicMetadataProvider{}
-	_ publicapi.MySQLResourceGroupFactsProvider = publicMetadataProvider{}
+	_ publicapi.MySQLServerDropPrivilegeProvider = publicMetadataProvider{}
+	_ publicapi.PlanEstimateProvider             = publicMetadataProvider{}
+	_ publicapi.PlacementPolicyProvider          = publicMetadataProvider{}
+	_ publicapi.MySQLResourceGroupFactsProvider  = publicMetadataProvider{}
 )
 
 func (p publicMetadataProvider) ResolveObject(ctx context.Context, dialect spec.Dialect, request spec.ObjectLookupRequest) (*spec.ObjectSnapshot, error) {

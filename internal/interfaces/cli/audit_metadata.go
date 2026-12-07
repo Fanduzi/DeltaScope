@@ -109,6 +109,25 @@ type cliMetadataProvider struct {
 	client auditmeta.Client
 }
 
+func newCLIMetadataProvider(client auditmeta.Client) appaudit.MetadataProvider {
+	provider := cliMetadataProvider{client: client}
+	if reader, ok := client.(appaudit.MySQLSRSDependencyReader); ok {
+		return struct {
+			cliMetadataProvider
+			appaudit.MySQLSRSDependencyReader
+		}{provider, reader}
+	}
+	return provider
+}
+
+func (p cliMetadataProvider) LoadMySQLServerDropPrivilege(ctx context.Context, dialect spec.Dialect) (*spec.MySQLServerDropPrivilegeObservation, error) {
+	loader, ok := p.client.(appaudit.MySQLServerDropPrivilegeLoader)
+	if !ok {
+		return nil, nil
+	}
+	return loader.LoadMySQLServerDropPrivilege(ctx, dialect)
+}
+
 func (p cliMetadataProvider) LoadInstanceFacts(ctx context.Context, dialect spec.Dialect, schema string) (*spec.InstanceFacts, error) {
 	return p.client.LoadInstanceFacts(ctx, dialect, schema)
 }

@@ -11,6 +11,8 @@ import (
 type spyPlacementAndRGClient struct {
 	placementCalled bool
 	rgCalled        bool
+	privilegeCalled bool
+	depsCalled      bool
 	seenDialect     spec.Dialect
 }
 
@@ -44,6 +46,42 @@ func (s *spyPlacementAndRGClient) LoadMySQLResourceGroupFacts(_ context.Context,
 	s.rgCalled = true
 	s.seenDialect = dialect
 	return &spec.InstanceFacts{Version: "8.0.46"}, nil
+}
+
+func (s *spyPlacementAndRGClient) LoadMySQLServerDropPrivilege(_ context.Context, dialect spec.Dialect) (*spec.MySQLServerDropPrivilegeObservation, error) {
+	s.privilegeCalled = true
+	s.seenDialect = dialect
+	return &spec.MySQLServerDropPrivilegeObservation{}, nil
+}
+
+func (s *spyPlacementAndRGClient) ResolveMySQLSRSDependencies(context.Context, uint32, *spec.VersionIdentity) (*spec.SRSDependencyFact, error) {
+	s.depsCalled = true
+	return &spec.SRSDependencyFact{}, nil
+}
+
+func TestHTTPPublicMetadataProviderForwardsOptionalCapabilities(t *testing.T) {
+	t.Parallel()
+
+	client := &spyPlacementAndRGClient{}
+	provider := publicMetadataProvider{client: client}
+	if _, err := provider.LoadMySQLServerDropPrivilege(context.Background(), deltascope.DialectMySQL); err != nil {
+		t.Fatalf("LoadMySQLServerDropPrivilege: %v", err)
+	}
+	if !client.privilegeCalled || client.seenDialect != spec.DialectMySQL {
+		t.Fatalf("privilege forwarding missing, called=%v dialect=%q", client.privilegeCalled, client.seenDialect)
+	}
+	reader, ok := newPublicMetadataProvider(client).(interface {
+		ResolveMySQLSRSDependencies(context.Context, uint32, *spec.VersionIdentity) (*spec.SRSDependencyFact, error)
+	})
+	if !ok {
+		t.Fatal("newPublicMetadataProvider dropped the SRS dependency reader")
+	}
+	if _, err := reader.ResolveMySQLSRSDependencies(context.Background(), 4326, nil); err != nil {
+		t.Fatal(err)
+	}
+	if !client.depsCalled {
+		t.Fatal("SRS dependency reader was not forwarded")
+	}
 }
 
 func TestHTTPPublicMetadataProviderForwardsPlacementAndResourceGroupFacts(t *testing.T) {

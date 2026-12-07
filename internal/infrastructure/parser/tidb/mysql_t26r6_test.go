@@ -14,6 +14,23 @@ import (
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
 )
 
+func TestResourceGroupAndTablespaceBlockCommentClosure(t *testing.T) {
+	t.Parallel()
+	for _, statement := range []string{
+		"CREATE RESOURCE GROUP rg TYPE = SYSTEM",
+		"CREATE TABLESPACE ts ADD DATAFILE 'ts.ibd'",
+	} {
+		t.Run(statement, func(t *testing.T) {
+			if err := parseErrT26(t, statement+" /* closed */"); err != nil {
+				t.Fatalf("closed comment: %v", err)
+			}
+			if err := parseErrT26(t, statement+" /* unclosed"); err == nil {
+				t.Fatal("unclosed block comment was accepted")
+			}
+		})
+	}
+}
+
 // R6-01: unclosed block comments make the whole-input claim fail at
 // the recognizer so the statement reaches the base parser's fixed
 // diagnostic path; closed comments are inert trivia and string

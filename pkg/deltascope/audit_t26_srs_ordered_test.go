@@ -4,15 +4,11 @@ package deltascope
 // public/API-layer evidence. These rows run through the REAL public
 // surface (Audit + Request), never the internal application exports.
 //
-// Capability fact at this boundary: publicMetadataProvider does not
-// forward ResolveMySQLSRSDependencies — the ordered channel's direct
-// deps-reader capability is structurally unreachable through the SDK,
-// so a second same-SRID statement takes the per-enrich full-key cache
-// path instead of the ordered consumption path. The public contract
-// (findings/gaps/coverage/verdict) is mechanism-agnostic — identical
-// under either. Arm/marker mechanics are proven by the internal
-// realchain companions; these rows assert the public-visible contract
-// plus the measured provider seam counters.
+// Capability fact at this boundary: publicMetadataProvider forwards
+// ResolveMySQLSRSDependencies only when the caller's provider supplies
+// it. A provider without the method keeps the per-enrich full-key cache
+// path; a capable provider reaches the ordered deps-reader path. The
+// public contract (findings/gaps/coverage/verdict) is mechanism-agnostic.
 
 import (
 	"context"
@@ -318,10 +314,10 @@ func TestT26SRSOrderedPublicPlainAbsentPair(t *testing.T) {
 	if result.Verdict != VerdictReject {
 		t.Fatalf("verdict=%v want reject — a proven absent refusal", result.Verdict)
 	}
-	// Provider seam: one full resolver forward — stmt2's identical
-	// full-key answer rides the per-enrich cache (the public boundary
-	// cannot wire the deps-reader capability); the privilege loader
-	// ran once.
+	// Provider seam: one full resolver forward for stmt1 — stmt2's
+	// identical full-key answer rides the per-enrich cache because this
+	// fixture does not supply the deps-reader capability; the privilege
+	// loader ran once.
 	if provider.resolverCalls != 1 || provider.loaderCalls != 1 || provider.factsCalls != 1 {
 		t.Fatalf("seams resolver/loader/facts=%d/%d/%d want 1/1/1",
 			provider.resolverCalls, provider.loaderCalls, provider.factsCalls)
@@ -705,21 +701,7 @@ func TestT26SRSOrderedPublicMalformedPin(t *testing.T) {
 	}
 }
 
-// --- R4-A1: capability forwarding discrimination --------------------------
-//
-// Bound source chain (verbatim, this commit):
-//   pkg/deltascope/audit.go:297-314 — Audit wraps request.MetadataProvider
-//     as publicMetadataProvider{provider: …} into appRequest.MetadataProvider.
-//   pkg/deltascope/audit.go:644-645 — type publicMetadataProvider struct;
-//     its method set is exactly the eight methods at 652-805 — no
-//     ResolveMySQLSRSDependencies.
-//   internal/application/audit/metadata.go:420-428 — capability judged by
-//     `state.provider.(MySQLSRSDependencyReader)` on the wired provider
-//     itself; metadata.go:80-82 documents that a request-level adapter or
-//     wrapper is never probed.
-// Therefore a user provider that DOES implement the reader still cannot
-// donate the capability through the SDK adapter — the ordered channel's
-// direct deps read is structurally unreachable at this boundary.
+// The capable-provider case verifies the SDK preserves the ordered reader.
 
 // opCapablePublicProvider is the discriminating fixture: a public
 // provider that genuinely implements the reader method (counted).
@@ -728,15 +710,14 @@ type opCapablePublicProvider struct {
 	depsCalls int
 }
 
-func (p *opCapablePublicProvider) ResolveMySQLSRSDependencies(_ context.Context, _ uint32) (*spec.SRSDependencyFact, error) {
+func (p *opCapablePublicProvider) ResolveMySQLSRSDependencies(_ context.Context, _ uint32, _ *spec.VersionIdentity) (*spec.SRSDependencyFact, error) {
 	p.depsCalls++
 	return &spec.SRSDependencyFact{}, nil
 }
 
-// TestT26SRSOrderedPublicCapableInput records the ACTUAL forwarding
-// result for a capable input: the SDK never calls the reader
-// (adapter lacks the method), and the second statement's behavior is
-// the same full-key cache fallback an incapable provider takes.
+// TestT26SRSOrderedPublicCapableInput proves the SDK preserves the
+// optional deps-reader capability: stmt1 takes the full resolver path,
+// stmt2 consumes the ordered absence and issues exactly one deps read.
 func TestT26SRSOrderedPublicCapableInput(t *testing.T) {
 	provider := &opCapablePublicProvider{opPublicProvider: opPublicAbsentProvider()}
 	result, err := Audit(context.Background(), Request{
@@ -751,13 +732,13 @@ func TestT26SRSOrderedPublicCapableInput(t *testing.T) {
 	if len(result.Statements) != 2 {
 		t.Fatalf("statements=%d want 2", len(result.Statements))
 	}
-	// The capable input's reader was never forwarded to: zero calls,
-	// same single full-resolver forward as the incapable fixture.
-	if provider.depsCalls != 0 {
-		t.Fatalf("deps-reader calls=%d want 0 — adapter must not forward the capability", provider.depsCalls)
+	// The capable input's reader was forwarded to exactly once: stmt2
+	// consumes the ordered absence and issues the fresh deps read.
+	if provider.depsCalls != 1 {
+		t.Fatalf("deps-reader calls=%d want 1 — adapter must forward the capability", provider.depsCalls)
 	}
 	if provider.resolverCalls != 1 {
-		t.Fatalf("resolver calls=%d want 1 — stmt2 rides the full-key cache fallback, same as incapable input", provider.resolverCalls)
+		t.Fatalf("resolver calls=%d want 1 — stmt1 takes the full resolver path", provider.resolverCalls)
 	}
 	// Public contract identical to the incapable row: two absent
 	// blockers, complete, reject.

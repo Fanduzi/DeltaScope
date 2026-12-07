@@ -62,6 +62,14 @@ func (c mysqlClient) LoadMySQLResourceGroupFacts(ctx context.Context, dialect sp
 	return c.provider.LoadMySQLResourceGroupFacts(ctx, dialect)
 }
 
+func (c mysqlClient) LoadMySQLServerDropPrivilege(ctx context.Context, dialect spec.Dialect) (*spec.MySQLServerDropPrivilegeObservation, error) {
+	return c.provider.LoadMySQLServerDropPrivilege(ctx, dialect)
+}
+
+func (c mysqlClient) ResolveMySQLSRSDependencies(ctx context.Context, srid uint32, version *spec.VersionIdentity) (*spec.SRSDependencyFact, error) {
+	return c.provider.ResolveMySQLSRSDependencies(ctx, srid, version)
+}
+
 func (c mysqlClient) Close() error {
 	return c.db.Close()
 }

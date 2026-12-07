@@ -101,25 +101,27 @@ func buildEntries() []Entry {
 	items := make([]Entry, 0, len(ids))
 	for _, ruleID := range ids {
 		policy := rules[ruleID]
+		notes := metadataNotesForRule(ruleID)
+		metadataAware := notes != nil
 		entry := Entry{
 			RuleID:          ruleID,
 			ConfigKey:       ruleID,
 			Summary:         summaryForRule(ruleID),
-			Description:     descriptionForRule(ruleID, policy),
+			Description:     descriptionForRule(ruleID, policy, metadataAware),
 			StatementKinds:  statementKindsForRule(ruleID),
 			DefaultEnabled:  policy.Enabled,
 			DefaultLevel:    policy.Level,
 			DefaultParams:   cloneParams(policy.Params),
-			MetadataAware:   metadataAwareRuleIDs[ruleID],
+			MetadataAware:   metadataAware,
 			TriggerExample:  triggerExampleForRule(ruleID),
 			ValidExample:    validExampleForRule(ruleID),
 			ConfigExample:   configExampleForRule(ruleID, policy),
 			RemediationHint: remediationForRule(ruleID),
 			Why:             whyForRule(ruleID),
-			Risk:            riskForRule(ruleID),
+			Risk:            riskForRule(ruleID, metadataAware),
 			Suggestion:      suggestionForRule(ruleID),
 			ConfigHints:     configHintsForRule(ruleID, policy),
-			MetadataNotes:   metadataNotesForRule(ruleID),
+			MetadataNotes:   notes,
 			Dialects:        dialectsForRule(ruleID),
 			Category:        categoryForRule(ruleID),
 			Tags:            tagsForRule(ruleID),
@@ -232,7 +234,7 @@ func summaryForRule(ruleID string) string {
 	}
 }
 
-func descriptionForRule(ruleID string, policy domainpolicy.RulePolicy) string {
+func descriptionForRule(ruleID string, policy domainpolicy.RulePolicy, metadataAware bool) string {
 	if ruleID == "ddl.routine.target.valid" {
 		return "Checks MySQL stored routine guard availability and observed qualified routine identity."
 	}
@@ -423,7 +425,7 @@ func descriptionForRule(ruleID string, policy domainpolicy.RulePolicy) string {
 	base := summaryForRule(ruleID)
 	scope := strings.Join(statementKindsForRule(ruleID), ", ")
 	metadata := "offline-safe"
-	if metadataAwareRuleIDs[ruleID] {
+	if metadataAware {
 		metadata = "metadata-aware"
 	}
 	return fmt.Sprintf("%s. Default level is %s, enabled=%t, scope=%s, and the shipped policy treats it as a %s rule.", base, policy.Level, policy.Enabled, scope, metadata)
@@ -627,11 +629,11 @@ func whyForRule(ruleID string) string {
 	}
 }
 
-func riskForRule(ruleID string) string {
+func riskForRule(ruleID string, metadataAware bool) string {
 	switch {
 	case strings.HasPrefix(ruleID, "dml."):
 		return "Ignoring this rule can allow high-impact data changes to proceed with less safety review."
-	case metadataAwareRuleIDs[ruleID]:
+	case metadataAware:
 		return "Ignoring this rule can hide live-schema or instance-state risks that only metadata reveals."
 	default:
 		return "Ignoring this rule can weaken schema-governance guarantees and make changes harder to review safely."
@@ -718,11 +720,19 @@ func metadataNotesForRule(ruleID string) *MetadataNotes {
 }
 
 func metadataKindsForRule(ruleID string) ([]MetadataKind, bool) {
-	if ruleID == "ddl.routine.target.valid" {
-		return []MetadataKind{MetadataKindSchema, MetadataKindInstance}, true
-	}
 	switch ruleID {
-	case "ddl.pg.create_view.options.valid":
+	case "ddl.routine.target.valid", "ddl.mysql.stored_object.target.valid",
+		"ddl.mysql.server.create.notice", "ddl.mysql.server.alter.notice", "ddl.mysql.server.drop.notice",
+		"ddl.mysql.srs.create.existence", "ddl.mysql.srs.create.exists_noop", "ddl.mysql.srs.create.name_conflict",
+		"ddl.mysql.srs.create.organization_conflict", "ddl.mysql.srs.create.privilege", "ddl.mysql.srs.drop.absent",
+		"ddl.mysql.srs.drop.absent_noop", "ddl.mysql.srs.drop.dependency", "ddl.mysql.srs.drop.privilege", "ddl.mysql.srs.drop.reserved",
+		"ddl.mysql.tablespace.applicability", "ddl.tidb.placement.exists.require", "ddl.tidb.placement.warn",
+		"ddl.tidb.sequence.valid", "ddl.tidb.sequence.cycle.warn", "ddl.tidb.sequence.restart.warn", "ddl.tidb.sequence.references.warn":
+		return []MetadataKind{MetadataKindSchema, MetadataKindInstance}, true
+	case "ddl.pg.create_view.options.valid", "ddl.create_trigger.ordering.version.require",
+		"ddl.mysql.alter_instance.privilege", "ddl.mysql.alter_instance.reload_tls", "ddl.mysql.alter_instance.rotate_master_key",
+		"ddl.mysql.resource_group.valid", "ddl.mysql.resource_group.affinity.warn", "ddl.mysql.resource_group.force.warn",
+		"ddl.mysql.resource_group.priority.warn", "ddl.tidb.resource_group.valid", "ddl.column.advanced.compatibility.require":
 		return []MetadataKind{MetadataKindInstance}, true
 	case "ddl.pg.alter.constraint_columns.valid", "ddl.pg.create_view.output.valid", "ddl.pg.create_table.like.target.valid", "ddl.pg.create_table.on_commit.valid", "ddl.pg.create_table.columns.valid", "ddl.pg.create_table.inherits.valid", "ddl.pg.create_table.default_partition.valid", "ddl.pg.create_table.foreign_key.valid", "ddl.pg.create_table.expression.valid", "ddl.pg.create_table.keys.valid", "ddl.pg.create_table.storage.valid", "ddl.pg.create_table.of.valid",
 		"ddl.pg.refresh_materialized_view.target.valid", "ddl.pg.drop_view.target.valid", "ddl.pg.alter_view.namespace.valid",
@@ -746,7 +756,7 @@ func metadataKindsForRule(ruleID string) ([]MetadataKind, bool) {
 		"ddl.pg.alter.validate_constraint.advisory", "ddl.pg.alter.drop_constraint.advisory":
 		return []MetadataKind{MetadataKindTargetTable, MetadataKindInstance}, true
 	case "ddl.view.target.valid", "ddl.view.source.valid", "ddl.view.security.definer.warn",
-		"ddl.view.check_option.valid":
+		"ddl.view.check_option.valid", "ddl.view.algorithm.warn":
 		return []MetadataKind{MetadataKindTargetTable}, true
 	case "dml.table.denylist.forbid", "ddl.table.denylist.forbid":
 		return []MetadataKind{MetadataKindSchema}, true
@@ -772,7 +782,7 @@ func metadataKindsForRule(ruleID string) ([]MetadataKind, bool) {
 	case "ddl.table.drop.rows.max_count", "ddl.table.truncate.rows.max_count":
 		return []MetadataKind{MetadataKindTargetTable}, true
 	}
-	if metadataAwareRuleIDs[ruleID] {
+	if targetTableMetadataRuleIDs[ruleID] {
 		return []MetadataKind{MetadataKindTargetTable}, true
 	}
 	return nil, false
@@ -828,6 +838,8 @@ func dialectsForRule(ruleID string) []string {
 		return []string{"mysql", "tidb"}
 	case strings.HasPrefix(ruleID, "ddl.pg."), ruleID == "ddl.table.truncate.cascade.warn":
 		return []string{"postgresql"}
+	case strings.HasPrefix(ruleID, "ddl.mysql."):
+		return []string{"mysql"}
 	case strings.HasPrefix(ruleID, "ddl.tidb."):
 		return []string{"tidb"}
 	case strings.Contains(ruleID, ".merge.mysql."):
@@ -1116,109 +1128,122 @@ func sourceForRule() string {
 
 const unknownPriorNullabilityAdvisoryRuleID = "ddl.alter.modify_column.explicit_nullability_change.unknown_prior_state.advisory"
 
-var metadataAwareRuleIDs = map[string]bool{
-	"ddl.routine.target.valid":                             true,
-	"ddl.mysql.stored_object.target.valid":                 true,
-	"ddl.drop_index.foreign_key.warn":                      true,
-	"ddl.pg.alter.move_all_tablespace.target.valid":        true,
-	"ddl.pg.alter.owner.target.valid":                      true,
-	"ddl.pg.alter.rename_table.target.valid":               true,
-	"ddl.pg.alter.set_schema.target.valid":                 true,
-	"ddl.pg.alter.add_foreign_key.targets.valid":           true,
-	"ddl.pg.alter.constraint_using_index.valid":            true,
-	"ddl.pg.alter.add_check.name.available":                true,
-	"ddl.pg.alter.column_type.destination.valid":           true,
-	"ddl.pg.alter.column_type.source.valid":                true,
-	"ddl.pg.alter.persistence.transition.valid":            true,
-	"ddl.pg.alter.access_method.target.valid":              true,
-	"ddl.pg.alter.tablespace.target.valid":                 true,
-	"ddl.pg.alter.reloptions.valid":                        true,
-	"ddl.pg.alter.replica_identity_using_index.valid":      true,
-	"ddl.pg.alter.column.storage.valid":                    true,
-	"ddl.pg.alter.column.compression.valid":                true,
-	"ddl.pg.alter.column.statistics.target.valid":          true,
-	"ddl.pg.alter.column.statistics.clamp.warn":            true,
-	"ddl.pg.alter.column.options.valid":                    true,
-	"ddl.pg.alter.drop_column.advisory":                    true,
-	"ddl.pg.alter.column.generation.transition.valid":      true,
-	"ddl.pg.alter.identity.sequence_options.valid":         true,
-	"ddl.pg.alter.identity.restart.warn":                   true,
-	"ddl.pg.alter.identity.cycle.warn":                     true,
-	"ddl.pg.alter.validate_constraint.target.require":      true,
-	"ddl.pg.alter.constraint_deferrability.target.require": true,
-	"ddl.pg.alter.drop_constraint.target.require":          true,
-	"ddl.pg.alter.validate_constraint.advisory":            true,
-	"ddl.pg.alter.drop_constraint.advisory":                true,
-	"ddl.view.target.valid":                                true,
-	"ddl.view.source.valid":                                true,
-	"ddl.view.security.definer.warn":                       true,
-	"ddl.view.check_option.valid":                          true,
+// These rules use a target-table snapshot and need no specialized metadata notes.
+var targetTableMetadataRuleIDs = map[string]bool{
+	"ddl.alter.add_column.exists.forbid":                   true,
+	"ddl.alter.add_index.duplicate.forbid":                 true,
+	"ddl.alter.add_index.exists.forbid":                    true,
+	"ddl.alter.add_index.redundant_left_prefix.forbid":     true,
+	"ddl.alter.add_index.redundant_unique_overlap.forbid":  true,
+	"ddl.alter.add_partition.applicability":                true,
+	"ddl.alter.add_partition.target":                       true,
+	"ddl.alter.alter_check.exists.require":                 true,
+	"ddl.alter.alter_check.version.require":                true,
+	"ddl.alter.alter_index.exists.require":                 true,
 	"ddl.alter.change_column.compatibility.require":        true,
 	"ddl.alter.change_column.exists.require":               true,
 	"ddl.alter.change_column.target.exists.forbid":         true,
-	"ddl.alter.drop_column.exists.require":                 true,
-	"ddl.alter.drop_index.exists.require":                  true,
+	"ddl.alter.charset_conversion.applicability":           true,
+	"ddl.alter.check_partition.applicability":              true,
+	"ddl.alter.check_partition.target":                     true,
+	"ddl.alter.coalesce_partition.applicability":           true,
+	"ddl.alter.column.dependency.require":                  true,
+	"ddl.alter.column_position.exists.require":             true,
+	"ddl.alter.discard_partition_tablespace.applicability": true,
+	"ddl.alter.discard_partition_tablespace.forbid":        true,
+	"ddl.alter.discard_partition_tablespace.target":        true,
+	"ddl.alter.discard_tablespace.applicability":           true,
+	"ddl.alter.discard_tablespace.forbid":                  true,
+	"ddl.alter.drop_check.exists.require":                  true,
+	"ddl.alter.drop_default.exists.require":                true,
 	"ddl.alter.drop_foreign_key.exists.require":            true,
+	"ddl.alter.drop_index.exists.require":                  true,
+	"ddl.alter.drop_partition.applicability":               true,
+	"ddl.alter.drop_partition.target":                      true,
 	"ddl.alter.drop_primary_key.exists.require":            true,
+	"ddl.alter.exchange_partition.applicability":           true,
+	"ddl.alter.exchange_partition.counterpart":             true,
+	"ddl.alter.exchange_partition.target":                  true,
+	"ddl.alter.import_partition_tablespace.applicability":  true,
+	"ddl.alter.import_partition_tablespace.target":         true,
+	"ddl.alter.import_tablespace.applicability":            true,
+	"ddl.alter.import_tablespace.warn":                     true,
+	"ddl.alter.keys_toggle.notice":                         true,
 	"ddl.alter.modify_column.compatibility.require":        true,
 	"ddl.alter.modify_column.exists.require":               true,
-	unknownPriorNullabilityAdvisoryRuleID:                  true,
+	"ddl.alter.online_ddl.applicability":                   true,
+	"ddl.alter.optimize_partition.applicability":           true,
+	"ddl.alter.optimize_partition.target":                  true,
+	"ddl.alter.partition_by.applicability":                 true,
+	"ddl.alter.rebuild_partition.applicability":            true,
+	"ddl.alter.rebuild_partition.target":                   true,
+	"ddl.alter.remove_partitioning.applicability":          true,
 	"ddl.alter.rename_column.exists.require":               true,
 	"ddl.alter.rename_column.target.exists.forbid":         true,
 	"ddl.alter.rename_column.version.require":              true,
 	"ddl.alter.rename_index.exists.require":                true,
-	"ddl.alter.alter_index.exists.require":                 true,
-	// T12 CHECK lifecycle rules read the target table's constraint members
-	// and the instance's CHECK arm facts.
-	"ddl.alter.alter_check.exists.require":     true,
-	"ddl.alter.drop_check.exists.require":      true,
-	"ddl.alter.alter_check.version.require":    true,
-	"ddl.constraint.check.not_enforced.notice": true,
-	"ddl.constraint.check.ignored.notice":      true,
-	"ddl.index.advanced.compatibility.require": true,
-	"ddl.table.drop.adaptive_hash.warn":        true,
-	"ddl.table.drop.exists.require":            true,
-	"ddl.table.drop.rows.max_count":            true,
-	// T23-R8: the standalone TiDB physical-layout statements read the
-	// bound target snapshot for existence and member/type adjudication.
-	"ddl.table.split_region.exists.require": true,
-	"ddl.table.compact.exists.require":      true,
-	"ddl.tidb.table.split_region.valid":     true,
-	"ddl.tidb.table.compact.valid":          true,
-	"ddl.table.exists.alter.require":        true,
-	"ddl.table.exists.create.forbid":        true,
-	"ddl.table.row_size.max_bytes.require":  true,
-	"ddl.table.truncate.adaptive_hash.warn": true,
-	"ddl.table.truncate.exists.require":     true,
-	"ddl.table.truncate.inbound_fk":         true,
-	"ddl.table.truncate.cascade.warn":       true,
-	// T17 schema-lifecycle rules read the ordered schema binding
-	// (Metadata.SchemaTarget). The name-keyed protection rules
-	// (denylist, system.modify) evaluate identically offline, so they
-	// stay out of this surface.
-	"ddl.database.create.exists.forbid": true,
-	"ddl.database.alter.exists.require": true,
-	"ddl.database.drop.exists.require":  true,
-	// The ENCRYPTION applicability answer reads the resolved instance
-	// version (Metadata.Version), not the ordered schema binding.
-	"ddl.database.option.encryption.applicability": true,
-	"ddl.table.truncate.rows.max_count":            true,
-	// T16 lifecycle rules consume the namespace-aware ordered bindings:
-	// rename endpoint pairs, LIKE/CTAS sources, and TiDB's local-temp
-	// refusal surface all read bound snapshot state.
-	"ddl.table.rename.dest.exists.forbid":       true,
-	"ddl.table.rename.source.exists.require":    true,
-	"ddl.table.like.source.exists.require":      true,
-	"ddl.table.create_as.source.exists.require": true,
-	"ddl.tidb.local_temporary.alter":            true,
-	"ddl.tidb.local_temporary.rename":           true,
-	"ddl.tidb.local_temporary.like":             true,
-	// T19 reads the ordered target's TTL configuration and prerequisites.
-	"ddl.tidb.ttl.warn":                      true,
-	"dml.table.denylist.forbid":              true,
-	"dml.table.exists.require":               true,
-	"ddl.table.denylist.forbid":              true,
-	"ddl.alter.add_column.exists.forbid":     true,
-	"ddl.alter.add_index.exists.forbid":      true,
-	"ddl.index.key_length.max_bytes.require": true,
+	"ddl.alter.reorganize_partition.applicability":         true,
+	"ddl.alter.reorganize_partition.target":                true,
+	"ddl.alter.repair_partition.applicability":             true,
+	"ddl.alter.repair_partition.target":                    true,
+	"ddl.alter.set_default.exists.require":                 true,
+	"ddl.alter.table_option.applicability":                 true,
+	"ddl.alter.truncate_partition.applicability":           true,
+	"ddl.alter.truncate_partition.target":                  true,
+	"ddl.constraint.check.ignored.notice":                  true,
+	"ddl.constraint.check.not_enforced.notice":             true,
+	"ddl.create_index.columns.exists.require":              true,
+	"ddl.drop_index.foreign_key.warn":                      true,
+	"ddl.index.advanced.compatibility.require":             true,
+	"ddl.index.duplicate.forbid":                           true,
+	"ddl.index.key_length.max_bytes.require":               true,
+	"ddl.index.redundant_left_prefix.forbid":               true,
+	"ddl.index.redundant_unique_overlap.forbid":            true,
+	"ddl.index.total.max_count":                            true,
+	"ddl.pg.alter.access_method.target.valid":              true,
+	"ddl.pg.alter.add_check.name.available":                true,
+	"ddl.pg.alter.add_foreign_key.targets.valid":           true,
+	"ddl.pg.alter.column_type.destination.valid":           true,
+	"ddl.pg.alter.column_type.source.valid":                true,
+	"ddl.pg.alter.constraint_using_index.valid":            true,
+	"ddl.pg.alter.move_all_tablespace.target.valid":        true,
+	"ddl.pg.alter.owner.target.valid":                      true,
+	"ddl.pg.alter.persistence.transition.valid":            true,
+	"ddl.pg.alter.reloptions.valid":                        true,
+	"ddl.pg.alter.rename_table.target.valid":               true,
+	"ddl.pg.alter.replica_identity_using_index.valid":      true,
+	"ddl.pg.alter.set_schema.target.valid":                 true,
+	"ddl.pg.alter.tablespace.target.valid":                 true,
+	"ddl.table.compact.exists.require":                     true,
+	"ddl.table.create_as.source.exists.require":            true,
+	"ddl.table.drop.exists.require":                        true,
+	"ddl.table.exists.alter.require":                       true,
+	"ddl.table.exists.create.forbid":                       true,
+	"ddl.table.like.source.exists.require":                 true,
+	"ddl.table.primary_key.auto_increment.require":         true,
+	"ddl.table.primary_key.bigint.require":                 true,
+	"ddl.table.primary_key.unsigned.require":               true,
+	"ddl.table.rename.dest.exists.forbid":                  true,
+	"ddl.table.rename.source.exists.require":               true,
+	"ddl.table.split_region.exists.require":                true,
+	"ddl.table.truncate.cascade.warn":                      true,
+	"ddl.table.truncate.exists.require":                    true,
+	"ddl.table.truncate.inbound_fk":                        true,
+	"ddl.tidb.alter.auto_random.valid":                     true,
+	"ddl.tidb.alter.table_options.valid":                   true,
+	"ddl.tidb.local_temporary.alter":                       true,
+	"ddl.tidb.local_temporary.like":                        true,
+	"ddl.tidb.local_temporary.rename":                      true,
+	"ddl.tidb.table.attributes.valid":                      true,
+	"ddl.tidb.table.auto_random.valid":                     true,
+	"ddl.tidb.table.cache.valid":                           true,
+	"ddl.tidb.table.compact.valid":                         true,
+	"ddl.tidb.table.options.valid":                         true,
+	"ddl.tidb.table.split_region.valid":                    true,
+	"ddl.tidb.table.tiflash.valid":                         true,
+	"ddl.tidb.ttl.warn":                                    true,
+	"dml.impact.ratio.max_percent":                         true,
+	"dml.impact.rows.max_count":                            true,
+	"dml.table.exists.require":                             true,
+	unknownPriorNullabilityAdvisoryRuleID:                  true,
 }

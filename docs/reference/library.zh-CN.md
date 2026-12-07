@@ -243,6 +243,10 @@ const (
 
 ### ImpactSource
 
+`ImpactSource`、`ImpactRisk` 和 `ImpactConfidence` 是共享 impact 类型的别名。
+在自定义 `PlanEstimateProvider` 中，可以直接把对应常量赋给
+`ImpactEstimate` 字段。
+
 ```go
 const (
     ImpactSourceShape    ImpactSource = "shape"
