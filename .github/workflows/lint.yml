@@ -30,6 +30,48 @@ jobs:
           version: v2.12.2
           args: --timeout=5m
 
+  contracts:
+    name: fast contract tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Run MCP launcher tests
+        run: npm test --prefix packages/deltascope-mcp
+
+      - name: Verify verification evidence hygiene
+        run: make verification-hygiene-gate
+
+      - name: Verify public docs examples
+        run: python3 scripts/verify_docs_examples.py
+
+      - name: Test GitHub action
+        run: python3 scripts/test_action_yml.py
+
+      - name: Test installer
+        run: bash scripts/test_install.sh
+
+      - name: Test docs example checker
+        run: python3 scripts/test_verify_docs_examples.py
+
+      - name: Test release asset verifier
+        run: python3 scripts/test_verify_release_assets.py
+
+      - name: Test release workflow hygiene verifier
+        run: python3 scripts/test_verify_release_workflow_hygiene.py
+
+      - name: Test release consistency checker
+        run: python3 scripts/test_verify_release_consistency.py
+
   unit:
     name: go test
     runs-on: ubuntu-latest

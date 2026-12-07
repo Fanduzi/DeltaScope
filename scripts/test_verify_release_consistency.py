@@ -174,6 +174,18 @@ def _correct_v0170_fixture():
     }
 
 
+def _build_release_surface_fixture(root, version):
+    original = _correct_v0170_fixture()
+    for rel in (
+        "docs/releases/README.md",
+        "docs/landing/index.html",
+    ):
+        _write(root, rel, original[rel].replace("v0.170.0", version))
+    for suffix in (".md", ".zh-CN.md"):
+        _write(root, f"docs/releases/release-notes-{version}{suffix}", f"# {version}\n")
+    _write(root, "CHANGELOG.md", f"# Changelog\n\n## [{version}] - 2026-12-08\n")
+
+
 class TestReleaseConsistency(unittest.TestCase):
     """Test release surface consistency checker expectations."""
 
@@ -505,13 +517,58 @@ class TestReleaseConsistency(unittest.TestCase):
             )
             self.assertTrue(len(errors) > 0, "Expected error for wrong count")
 
+    def test_passes_without_release_facts(self):
+        for version in ("v1.0.0", "v1.0.1"):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as tmp:
+                self.assertNotIn(version, vrc.RELEASE_FACTS)
+                root = Path(tmp)
+                _build_release_surface_fixture(root, version)
+                vrc.validate_all(root, version)
+
+    def test_rejects_missing_or_invalid_release_surfaces_without_release_facts(self):
+        for version in ("v1.0.0", "v1.0.1"):
+            en = f"docs/releases/release-notes-{version}.md"
+            zh = f"docs/releases/release-notes-{version}.zh-CN.md"
+            index = "docs/releases/README.md"
+            cases = (
+                (en, None, "missing or empty"),
+                (zh, None, "missing or empty"),
+                (zh, " \n", "missing or empty"),
+                (en, f"# {version}0\n", "does not reference"),
+                ("CHANGELOG.md", f"# Changelog\n\nSee {version}.\n", "missing heading"),
+                ("CHANGELOG.md", f"## [{version}0]\n", "missing heading"),
+                (index, f"- [{version}](release-notes-v0.170.0.md)\n", "missing link"),
+            )
+            for rel, content, message in cases:
+                with self.subTest(version=version, path=rel, content=content):
+                    with tempfile.TemporaryDirectory() as tmp:
+                        root = Path(tmp)
+                        _build_release_surface_fixture(root, version)
+                        if content is None:
+                            (root / rel).unlink()
+                        elif rel == index:
+                            _write(root, rel, content + _read(root, rel).split("\n", 3)[3])
+                        else:
+                            _write(root, rel, content)
+                        with self.assertRaisesRegex(vrc.ReleaseConsistencyError, message):
+                            vrc.validate_all(root, version)
+
     def test_validate_all_runs_universal_gates_without_release_facts(self):
-        """Versions absent from RELEASE_FACTS (e.g. v1.0.0) must still run sequence/overclaim/leak gates."""
+        version = "v1.0.0"
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            _build_fixture(root, {"docs/releases/README.md": "# Releases\n- [v0.160.0](release-notes-v0.160.0.md)\n"})
-            with self.assertRaises(vrc.ReleaseConsistencyError):
-                vrc.validate_all(root, "v1.0.0")
+            _build_release_surface_fixture(root, version)
+            _write(root, "docs/landing/index.html", "")
+            _write(
+                root,
+                f"docs/releases/release-notes-{version}.md",
+                f"# {version}\n\nFull PostgreSQL ALTER TABLE support.\n"
+                "The expression first_name || last_name is fully supported.\n",
+            )
+            with self.assertRaises(vrc.ReleaseConsistencyError) as raised:
+                vrc.validate_all(root, version)
+            for message in ("recent release cards", "contains overclaim", "contains forbidden term"):
+                self.assertIn(message, str(raised.exception))
 
 
 if __name__ == "__main__":

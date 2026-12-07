@@ -1259,6 +1259,38 @@ def _scoped_scan_content(root, version, template):
     return content, rel
 
 
+def _validate_release_surface(root, version, errors):
+    """Check release surfaces that every version must provide, without per-version facts."""
+    notes = (
+        f"docs/releases/release-notes-{version}.md",
+        f"docs/releases/release-notes-{version}.zh-CN.md",
+    )
+    token = rf"(?<![\w.]){re.escape(version)}(?![\w.])"
+    for rel in notes:
+        content = _read_file(root, rel)
+        if not content.strip():
+            errors.append(f"{rel} is missing or empty")
+        elif not re.search(token, content):
+            errors.append(f"{rel} does not reference {version}")
+
+    changelog = _read_file(root, "CHANGELOG.md")
+    if not re.search(
+        rf"(?m)^## \[?{re.escape(version)}\]?(?:\s|$)", changelog
+    ):
+        errors.append(f"CHANGELOG.md is missing heading for {version}")
+
+    readme = _read_file(root, "docs/releases/README.md")
+    if not re.search(
+        rf"\[[^\]]*{re.escape(version)}[^\]]*\]"
+        rf"\([^)]*release-notes-{re.escape(version)}\.md\)",
+        readme,
+    ):
+        errors.append(
+            f"docs/releases/README.md is missing link for {version} "
+            f"to release-notes-{version}.md"
+        )
+
+
 def _validate_release_sequence(root, version, errors):
     readme = _read_file(root, "docs/releases/README.md")
     versions = _extract_release_versions(readme)
@@ -1700,6 +1732,7 @@ def validate_all(root, version):
 
     errors = []
 
+    _validate_release_surface(root, version, errors)
     _validate_release_sequence(root, version, errors)
     _validate_no_overclaim(root, version, errors)
     _validate_no_leak(root, version, errors)

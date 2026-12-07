@@ -1,10 +1,10 @@
-# Decision Record for v1.0.1 audit boundary fixes
+# Decision Record for v1.0.1 quality hardening
 
 Date: 2026-12-08
 
 Status: Accepted
 
-Related issues: [#162](https://github.com/Fanduzi/DeltaScope/issues/162), [#163](https://github.com/Fanduzi/DeltaScope/issues/163), [#164](https://github.com/Fanduzi/DeltaScope/issues/164)
+Related issues: [#162](https://github.com/Fanduzi/DeltaScope/issues/162), [#163](https://github.com/Fanduzi/DeltaScope/issues/163), [#164](https://github.com/Fanduzi/DeltaScope/issues/164), [#165](https://github.com/Fanduzi/DeltaScope/issues/165)
 
 ## Context
 
@@ -12,6 +12,12 @@ Adapter method sets could hide MySQL privilege and SRS evidence. SDK callers
 could construct `ImpactEstimate` but could not populate its enum fields using
 the exported constants. Catalog discovery also disagreed with registered rule
 behavior, and the audit path had snapshot and SQL parsing boundary defects.
+
+Repository surfaces had separate drift. Three tracked files lived inside
+ignored directories, raw probe logs and scripts accumulated under
+`docs/work-plans/`, several fast non-Docker checks ran only on release or by
+hand, and `verify_release_consistency.py` skipped release-surface semantics
+for versions without a `RELEASE_FACTS` entry, including `v1.0.0`.
 
 ## Decision and rationale
 
@@ -44,6 +50,19 @@ behavior, and the audit path had snapshot and SQL parsing boundary defects.
   behavior. Logger file outputs expose an explicit close hook, and PostgreSQL
   `default_toast_compression` / `wal_compression` observations use dedicated
   non-serialized instance-fact fields instead of MySQL `InnoDB*` slots.
+- Remove the tracked tarball and skill copies that sat inside `/artifacts/`
+  and `.claude/`. The canonical `skills/` copies stay intact. Remove raw probe
+  logs and their generating scripts from `docs/work-plans/`; the Markdown
+  contracts and the four `roles.json` fixtures used by the `t07`–`t10`
+  contract scripts remain.
+- Run the fast non-Docker contract checks in a dedicated `contracts` CI job on
+  every pull request and `main` push. Keep `unit` and `postgresql-unit`
+  separate so Docker metadata E2E cannot enter the unit surface.
+- Run version-agnostic release-surface checks for every version before the
+  per-version `RELEASE_FACTS` checks: both release-notes files must exist, be
+  non-empty, and name the version; `CHANGELOG.md` must contain the version
+  heading; and `docs/releases/README.md` must link that version to its release
+  notes.
 
 ## Public contract
 
@@ -55,6 +74,18 @@ fact categories. Malformed planner input leaves the audit on the existing
 non-planner estimate path. The new PostgreSQL instance-fact fields stay out of
 SDK JSON, so the serialized facts shape is unchanged. `logger.NewLoggerWithCloser`
 is an internal package API; `NewLogger` keeps its signature.
+
+Every pull request and `main` push runs the MCP launcher tests, the
+verification-evidence hygiene gate, the public-docs example check, the GitHub
+Action and installer tests, and the docs-example, release-asset,
+release-workflow-hygiene, and release-consistency checker tests. All nine are
+unguarded, non-Docker checks.
+
+A release candidate must provide `docs/releases/release-notes-<version>.md`
+and `.zh-CN.md`, a matching `CHANGELOG.md` heading, and an index link to the
+English notes. `RELEASE_FACTS` remains the additive layer for per-version
+census, corpus, rule-count, and catalog claims; its absence no longer disables
+the universal release-surface checks.
 
 ## Transport and installer boundaries
 
@@ -88,6 +119,10 @@ is an internal package API; `NewLogger` keeps its signature.
 SRS dependency reads remain an internal capability. Parser comment handling
 in this change covers resource-group and tablespace recognition. Release
 packaging and live database verification belong to the release workflow.
+Docker-backed metadata E2E stays out of pull-request CI. Historical probe
+logs and scripts remain recoverable from Git history and their Markdown
+summaries. Per-version census and rule claims stay gated by `RELEASE_FACTS`
+until facts are added for that version.
 
 ## Verification evidence
 
@@ -104,17 +139,32 @@ checks both response fields for driver and path redaction. Renderer tests check
 complete escaped commands. Installer tests verify valid archives and reject
 corrupted archives and missing or ambiguous checksum entries before extraction.
 
+`scripts/test_pr_workflow_contract.py` proves the fast job is present, shared,
+and unguarded, and still rejects Docker markers in the unit jobs.
+`scripts/test_verify_release_consistency.py` rejects missing or empty EN/ZH
+release notes, missing version references, and a missing changelog heading or
+release-index link for `v1.0.0` and `v1.0.1`. `VERSION=v1.0.0 python3
+scripts/verify_release_consistency.py` passes against the repository.
+
 - [HTTP tests](../../internal/interfaces/http/audit_metadata_test.go)
 - [MCP tests](../../internal/interfaces/mcp/audit_tool_test.go)
 - [Renderer tests](../../internal/infrastructure/output/githubactions/render_test.go)
 - [Shell tests](../../scripts/test_install.sh)
 - [Action tests](../../scripts/test_action_yml.py)
+- [PR workflow contract tests](../../scripts/test_pr_workflow_contract.py)
+- [Fast contract CI job](../../.github/workflows/lint.yml)
+- [Release consistency tests](../../scripts/test_verify_release_consistency.py)
+- [Release consistency checker](../../scripts/verify_release_consistency.py)
 
 ## Consequences
 
 Additional adapter layers need to preserve optional SRS method sets. New
 catalog rules that implement `EvidenceGaps` need an accurate metadata
-classification or a documented declaration-only exception.
+classification or a documented declaration-only exception. A new release must
+land both release-notes files, its changelog heading, and its release-index
+link before the consistency gate can pass. A new fast PR gate belongs in the
+`contracts` job and in `scripts/test_pr_workflow_contract.py`, otherwise the
+wiring can regress silently.
 
 ## Links
 

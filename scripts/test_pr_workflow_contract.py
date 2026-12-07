@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression test for pull-request unit and SQL corpus gate wiring."""
+"""Regression test for pull-request unit, corpus, and fast contract gate wiring."""
 
 import re
 import unittest
@@ -27,6 +27,24 @@ METADATA_E2E_MARKERS = (
     "test_mcp_metadata_e2e",
     "cli-e2e-compose.yaml",
     "pg-e2e-compose.yaml",
+)
+
+FAST_CONTRACT_STEPS = (
+    ("Run MCP launcher tests", "npm test --prefix packages/deltascope-mcp"),
+    ("Verify verification evidence hygiene", "make verification-hygiene-gate"),
+    ("Verify public docs examples", "python3 scripts/verify_docs_examples.py"),
+    ("Test GitHub action", "python3 scripts/test_action_yml.py"),
+    ("Test installer", "bash scripts/test_install.sh"),
+    ("Test docs example checker", "python3 scripts/test_verify_docs_examples.py"),
+    ("Test release asset verifier", "python3 scripts/test_verify_release_assets.py"),
+    (
+        "Test release workflow hygiene verifier",
+        "python3 scripts/test_verify_release_workflow_hygiene.py",
+    ),
+    (
+        "Test release consistency checker",
+        "python3 scripts/test_verify_release_consistency.py",
+    ),
 )
 
 
@@ -68,6 +86,52 @@ def _step_span(lines, step_index: int) -> tuple[int, int]:
 
 
 class PullRequestWorkflowContractTest(unittest.TestCase):
+    def test_pr_workflow_runs_fast_contract_tests_unguarded(self):
+        for step_name, run in FAST_CONTRACT_STEPS:
+            with self.subTest(step=step_name):
+                self._assert_unguarded_named_run(
+                    _read(PR_WORKFLOW),
+                    step_name,
+                    run,
+                    require_pr_and_main=True,
+                )
+
+    def test_fast_contract_tests_share_an_unguarded_dedicated_job(self):
+        workflow = _read(PR_WORKFLOW)
+        self.assertRegex(workflow, r"(?m)^  contracts:\s*$")
+        lines = workflow.splitlines()
+        step_indexes = []
+        for step_name, _ in FAST_CONTRACT_STEPS:
+            step_index = next(
+                i
+                for i, line in enumerate(lines)
+                if line == f"      - name: {step_name}"
+            )
+            step_indexes.append(step_index)
+        job_indexes = {_job_span_for_step(lines, i)[0] for i in step_indexes}
+        self.assertEqual(len(job_indexes), 1)
+        job_index = job_indexes.pop()
+        self.assertEqual(lines[job_index], "  contracts:")
+        _, job_end = _job_span_for_step(lines, step_indexes[0])
+        self.assertFalse(
+            any(JOB_IF.match(line) for line in lines[job_index:job_end])
+        )
+
+    def test_contract_fails_when_fast_contract_step_is_guarded(self):
+        workflow = _read(PR_WORKFLOW)
+        guarded = workflow.replace(
+            "      - name: Test installer\n        run: bash scripts/test_install.sh\n",
+            "      - name: Test installer\n"
+            "        run: bash scripts/test_install.sh\n"
+            "        if: false\n",
+        )
+        with self.assertRaises(AssertionError):
+            self._assert_unguarded_named_run(
+                guarded,
+                "Test installer",
+                "bash scripts/test_install.sh",
+            )
+
     def test_pr_workflow_runs_stable_sql_corpus_gate(self):
         self._assert_unguarded_named_run(
             _read(PR_WORKFLOW),
