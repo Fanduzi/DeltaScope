@@ -98,6 +98,8 @@ Stable public package surface for library consumers.
   unobserved and `DefaultCharset` is the request database charset. Private
   `PGCompressionLZ4Known`/`PGCompressionLZ4Supported` distinguish an observed
   build enum answer from the selected compression default or no observation.
+  Non-serialized `PGDefaultToastCompression`/`PGWALCompression` carry PostgreSQL
+  GUC observations without reusing MySQL `InnoDB*` fact slots.
 - `TableSnapshot`
 - `PGRelationState` carries exact schema-local relation evidence for custom providers.
   Use `TableSnapshot.Schema` with the observed `Name`, and an empty `Kind` only

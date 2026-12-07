@@ -9,7 +9,7 @@ optional YAML config file. This is the core data layer for the future
 | File | Responsibility |
 |------|---------------|
 | `status.go` | `Inspect` derives ON/OFF, Loaded, effective level, default vs current snapshots, config effect (distinguishing incremental `overrides:` from whole-rule `rules:` replacement), preset resolution, strict `inline_suppression:` raw YAML acceptance, and FK-forbid suppression for one rule via rulepresence |
-| `status_test.go` | Verifies default-only, preset-only, incremental `overrides:`, replacement-danger, conflict/validation, cloning, JSON, default-disabled catalog-only rules, and FK-forbid suppression |
+| `status_test.go` | Verifies default-only, preset-only, incremental `overrides:`, replacement-danger, conflict/validation, shared-helper validation, cloning, JSON, default-disabled catalog-only rules, and FK-forbid suppression |
 
 ## Exports
 
@@ -34,7 +34,7 @@ optional YAML config file. This is the core data layer for the future
 - Validates the config with the same semantics as `deltascope config lint` (unknown rule,
   invalid level, unknown param, param type mismatch) so malformed configs error instead of
   producing partial status.
-- Clones all params maps before returning; it never mutates the default or effective policy.
+- Clones all params maps through `policy.CloneParams` before returning; it never mutates the default or effective policy.
 - Reports `status.loaded` separately from `status.enabled`. Under the shipped baseline the three
   `ddl.constraint.foreign_key.name.*` rules stay enabled and are not Loaded; `suppression.reason`
   is `fk_forbid`. Catalog-only `dml.impact.*` rules are inspectable as default-disabled without
@@ -67,5 +67,5 @@ distinctions faithfully rather than hiding whole-rule replacement hazards. See
 ## Update Rule
 
 - If members, interfaces, or dependencies change, update this file in the same change.
-- The semantic-validation helpers mirror `internal/interfaces/cli` lint behavior on
-  purpose; if those rules diverge, update both together.
+- Overlap, param type, and param clone helpers come from `internal/domain/policy`, shared
+  with `configlint` and the viper loader; change shared validation semantics there.

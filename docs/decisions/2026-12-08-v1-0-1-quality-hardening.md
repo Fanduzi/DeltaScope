@@ -4,7 +4,7 @@ Date: 2026-12-08
 
 Status: Accepted
 
-Related issues: [#162](https://github.com/Fanduzi/DeltaScope/issues/162), [#163](https://github.com/Fanduzi/DeltaScope/issues/163)
+Related issues: [#162](https://github.com/Fanduzi/DeltaScope/issues/162), [#163](https://github.com/Fanduzi/DeltaScope/issues/163), [#164](https://github.com/Fanduzi/DeltaScope/issues/164)
 
 ## Context
 
@@ -34,6 +34,16 @@ behavior, and the audit path had snapshot and SQL parsing boundary defects.
   `EXPLAIN` over an `UPDATE` or `DELETE`. Use the existing tagged parser and
   share query access fact types across builds. The two MySQL-family TiDB
   recognizers decline input when the tokenizer reports an unclosed comment.
+- Serve PostgreSQL effect-identity reads through one `sqlQuerier` catalog for
+  both the pinned connection and its REPEATABLE READ transaction, and resolve
+  candidates through one shared path. The dedicated `COUNT(1)` aggregate
+  lookup stays inside the atomic snapshot because that query reads
+  `current_schemas` and must match the transaction that gates the result.
+- Keep raw-config validation in `internal/domain/policy` so `config lint`,
+  `config status`, and the viper loader share overlap, param-type, and clone
+  behavior. Logger file outputs expose an explicit close hook, and PostgreSQL
+  `default_toast_compression` / `wal_compression` observations use dedicated
+  non-serialized instance-fact fields instead of MySQL `InnoDB*` slots.
 
 ## Public contract
 
@@ -42,7 +52,9 @@ SDK planner implementations can use `ImpactRiskHigh`,
 The serialized impact values retain their existing spellings. Rule discovery
 reports `ddl.mysql.*` under MySQL, and metadata notes identify the advertised
 fact categories. Malformed planner input leaves the audit on the existing
-non-planner estimate path.
+non-planner estimate path. The new PostgreSQL instance-fact fields stay out of
+SDK JSON, so the serialized facts shape is unchanged. `logger.NewLoggerWithCloser`
+is an internal package API; `NewLogger` keeps its signature.
 
 ## Transport and installer boundaries
 
@@ -81,8 +93,10 @@ packaging and live database verification belong to the release workflow.
 
 The regression tests cover external SDK calls in both build modes, the
 metadata capability chain, catalog and registry agreement, inbound FK
-snapshot ownership, zero database calls on rejected planner input, and
-closed and unclosed recognizer inputs.
+snapshot ownership, zero database calls on rejected planner input, closed and
+unclosed recognizer inputs, shared PG catalog behavior in the atomic and
+session paths, shared config validation, logger close ownership, and
+PostgreSQL instance facts that leave MySQL slots untouched.
 
 The HTTP route tests exercise the real dialect check with a controlled metadata
 client and verify policy reuse when the file changes during preparation. MCP

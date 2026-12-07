@@ -609,3 +609,41 @@ func TestNewLoggerRotateZeroMaxSizeUsesDefault(t *testing.T) {
 		t.Fatal("log file is empty")
 	}
 }
+
+func TestNewLoggerWithCloserClosesFile(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "test.log")
+	l, closeFn, err := NewLoggerWithCloser(Config{Output: "file", FilePath: logPath}, "server")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	l.Info("close hook test")
+	if err := closeFn(); err != nil {
+		t.Fatalf("close logger: %v", err)
+	}
+	if err := os.Remove(logPath); err != nil {
+		t.Fatalf("log file remained open after close: %v", err)
+	}
+}
+
+func TestNewLoggerWithCloserStreamsNeedNoClose(t *testing.T) {
+	for _, output := range []string{"", "stderr", "stdout"} {
+		_, closeFn, err := NewLoggerWithCloser(Config{Output: output}, "server")
+		if err != nil {
+			t.Fatalf("output %q: unexpected error: %v", output, err)
+		}
+		if err := closeFn(); err != nil {
+			t.Fatalf("output %q: close: %v", output, err)
+		}
+	}
+}
+
+func TestNewLoggerWithCloserClosesFileOnFormatError(t *testing.T) {
+	logPath := filepath.Join(t.TempDir(), "test.log")
+	_, _, err := NewLoggerWithCloser(Config{Output: "file", FilePath: logPath, Format: "xml"}, "server")
+	if err == nil || !strings.Contains(err.Error(), "invalid format") {
+		t.Fatalf("expected invalid format error, got %v", err)
+	}
+	if err := os.Remove(logPath); err != nil {
+		t.Fatalf("log file remained open after format error: %v", err)
+	}
+}

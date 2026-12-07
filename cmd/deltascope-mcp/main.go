@@ -95,11 +95,16 @@ func run(args []string, stdout io.Writer, stderr io.Writer) int {
 		maxAge: *logMaxAgeDays, compress: *logCompress,
 	}, flags)
 
-	slogLogger, slogErr := logger.NewLogger(loggingCfg, "mcp")
+	slogLogger, closeLogger, slogErr := logger.NewLoggerWithCloser(loggingCfg, "mcp")
 	if slogErr != nil {
 		_, _ = fmt.Fprintf(stderr, "init logger: %v\n", slogErr)
 		return 2
 	}
+	defer func() {
+		if err := closeLogger(); err != nil {
+			_, _ = fmt.Fprintf(stderr, "close logger: %v\n", err)
+		}
+	}()
 
 	metadataTimeout, metadataErr := parseMCPMetadataConnectTimeout(runtimeCfg)
 	if metadataErr != nil {

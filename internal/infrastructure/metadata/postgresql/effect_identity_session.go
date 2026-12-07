@@ -28,7 +28,7 @@ var (
 // Callers must not share one PinnedSession across concurrent ResolveEffectIdentities.
 // No resolved-identity cache is retained across calls (only the pinned conn).
 type PinnedSession struct {
-	conn *sql.Conn
+	sqlEffectCatalog
 }
 
 // NewPinnedSessionFromConn pins an existing *sql.Conn. conn must be non-nil.
@@ -36,7 +36,7 @@ func NewPinnedSessionFromConn(conn *sql.Conn) (*PinnedSession, error) {
 	if conn == nil {
 		return nil, ErrSessionNotPinned
 	}
-	return &PinnedSession{conn: conn}, nil
+	return &PinnedSession{sqlEffectCatalog{querier: conn}}, nil
 }
 
 // PinSession obtains one connection from db via db.Conn and pins it.
@@ -52,16 +52,20 @@ func PinSession(ctx context.Context, db *sql.DB) (*PinnedSession, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: acquire conn", ErrSessionNotPinned)
 	}
-	return &PinnedSession{conn: conn}, nil
+	return &PinnedSession{sqlEffectCatalog{querier: conn}}, nil
 }
 
 // Close releases the pinned connection. Safe to call multiple times.
 func (s *PinnedSession) Close() error {
-	if s == nil || s.conn == nil {
+	if s == nil {
 		return nil
 	}
-	err := s.conn.Close()
-	s.conn = nil
+	conn := s.Conn()
+	if conn == nil {
+		return nil
+	}
+	err := conn.Close()
+	s.querier = nil
 	return err
 }
 
@@ -70,14 +74,30 @@ func (s *PinnedSession) Conn() *sql.Conn {
 	if s == nil {
 		return nil
 	}
-	return s.conn
+	conn, _ := s.querier.(*sql.Conn)
+	return conn
 }
 
 func (s *PinnedSession) requireConn() (*sql.Conn, error) {
-	if s == nil || s.conn == nil {
+	conn := s.Conn()
+	if conn == nil {
 		return nil, ErrSessionClosed
 	}
-	return s.conn, nil
+	return conn, nil
+}
+
+// beginRepeatableReadTx starts a REPEATABLE READ READ ONLY transaction
+// on the pinned connection. All catalog queries in this transaction see
+// the same snapshot, preventing concurrent DDL from causing inconsistency.
+func (s *PinnedSession) beginRepeatableReadTx(ctx context.Context) (*sql.Tx, error) {
+	conn, err := s.requireConn()
+	if err != nil {
+		return nil, err
+	}
+	return conn.BeginTx(ctx, &sql.TxOptions{
+		Isolation: sql.LevelRepeatableRead,
+		ReadOnly:  true,
+	})
 }
 
 // CaptureLiveContext reads database OID, role OID, server_version_num, backend
@@ -86,14 +106,27 @@ func (s *PinnedSession) requireConn() (*sql.Conn, error) {
 // (session/db/role/version identity is compared field-wise; search_path is separate).
 // Never returns DSN, password, or free-text SQL in the context fields.
 func (s *PinnedSession) CaptureLiveContext(ctx context.Context) (appqa.EffectIdentityResolutionContext, error) {
-	conn, err := s.requireConn()
-	if err != nil {
-		return appqa.EffectIdentityResolutionContext{}, err
+	if s.Conn() == nil {
+		return appqa.EffectIdentityResolutionContext{}, ErrSessionClosed
 	}
 	if err := ctx.Err(); err != nil {
 		return appqa.EffectIdentityResolutionContext{}, err
 	}
+	return s.sqlEffectCatalog.CaptureLiveContext(ctx)
+}
 
+// sqlQuerier is implemented by both *sql.Conn and *sql.Tx.
+type sqlQuerier interface {
+	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
+	QueryRowContext(context.Context, string, ...any) *sql.Row
+}
+
+// sqlEffectCatalog reads effects on a single connection or its transaction.
+type sqlEffectCatalog struct {
+	querier sqlQuerier
+}
+
+func (c sqlEffectCatalog) CaptureLiveContext(ctx context.Context) (appqa.EffectIdentityResolutionContext, error) {
 	var (
 		databaseOID      uint32
 		roleOID          uint32
@@ -102,7 +135,7 @@ func (s *PinnedSession) CaptureLiveContext(ctx context.Context) (appqa.EffectIde
 	)
 
 	// Single round-trip for scalar session identity facts.
-	err = conn.QueryRowContext(ctx, `
+	err := c.querier.QueryRowContext(ctx, `
 		select
 			(select d.oid from pg_catalog.pg_database d where d.datname = current_database()),
 			(select r.oid from pg_catalog.pg_roles r where r.rolname = current_user),
@@ -117,7 +150,7 @@ func (s *PinnedSession) CaptureLiveContext(ctx context.Context) (appqa.EffectIde
 		return appqa.EffectIdentityResolutionContext{}, errSessionCapture
 	}
 
-	pathOIDs, err := s.captureSearchPathOIDs(ctx, conn)
+	pathOIDs, err := c.captureSearchPathOIDs(ctx)
 	if err != nil {
 		return appqa.EffectIdentityResolutionContext{}, errSessionCapture
 	}
@@ -138,8 +171,8 @@ func (s *PinnedSession) CaptureLiveContext(ctx context.Context) (appqa.EffectIde
 
 var errSessionCapture = errors.New("session context capture failed")
 
-func (s *PinnedSession) captureSearchPathOIDs(ctx context.Context, conn *sql.Conn) ([]uint32, error) {
-	rows, err := conn.QueryContext(ctx, `
+func (c sqlEffectCatalog) captureSearchPathOIDs(ctx context.Context) ([]uint32, error) {
+	rows, err := c.querier.QueryContext(ctx, `
 		select n.oid
 		from unnest(pg_catalog.current_schemas(true)) with ordinality as s(nspname, ord)
 		join pg_catalog.pg_namespace n on n.nspname = s.nspname
@@ -167,17 +200,16 @@ func (s *PinnedSession) captureSearchPathOIDs(ctx context.Context, conn *sql.Con
 }
 
 // namespaceOIDByName resolves a schema name to OID (exact nspname match).
-func (s *PinnedSession) namespaceOIDByName(ctx context.Context, name string) (uint32, error) {
-	conn, err := s.requireConn()
-	if err != nil {
-		return 0, err
+func (c sqlEffectCatalog) namespaceOIDByName(ctx context.Context, name string) (uint32, error) {
+	if c.querier == nil {
+		return 0, ErrSessionClosed
 	}
 	name = strings.TrimSpace(name)
 	if name == "" {
 		return 0, sql.ErrNoRows
 	}
 	var oid uint32
-	err = conn.QueryRowContext(ctx, `
+	err := c.querier.QueryRowContext(ctx, `
 		select n.oid from pg_catalog.pg_namespace n where n.nspname = $1
 	`, name).Scan(&oid)
 	return oid, err
@@ -185,10 +217,9 @@ func (s *PinnedSession) namespaceOIDByName(ctx context.Context, name string) (ui
 
 // typeOIDByName resolves schema-qualified or path-relative type names.
 // When schema is empty, walks namespaceSearchOIDs in order (exact typname match).
-func (s *PinnedSession) typeOIDByName(ctx context.Context, schema, typname string, path []uint32) (uint32, error) {
-	conn, err := s.requireConn()
-	if err != nil {
-		return 0, err
+func (c sqlEffectCatalog) typeOIDByName(ctx context.Context, schema, typname string, path []uint32) (uint32, error) {
+	if c.querier == nil {
+		return 0, ErrSessionClosed
 	}
 	typname = strings.TrimSpace(typname)
 	if typname == "" {
@@ -196,7 +227,7 @@ func (s *PinnedSession) typeOIDByName(ctx context.Context, schema, typname strin
 	}
 	if schema != "" {
 		var oid uint32
-		err = conn.QueryRowContext(ctx, `
+		err := c.querier.QueryRowContext(ctx, `
 			select t.oid
 			from pg_catalog.pg_type t
 			join pg_catalog.pg_namespace n on n.oid = t.typnamespace
@@ -208,7 +239,7 @@ func (s *PinnedSession) typeOIDByName(ctx context.Context, schema, typname strin
 	var found []uint32
 	for _, ns := range path {
 		var oid uint32
-		err = conn.QueryRowContext(ctx, `
+		err := c.querier.QueryRowContext(ctx, `
 			select t.oid from pg_catalog.pg_type t
 			where t.typnamespace = $1 and t.typname = $2
 		`, ns, typname).Scan(&oid)
@@ -237,12 +268,11 @@ type operatorRow struct {
 	OperatorName      string
 }
 
-func (s *PinnedSession) lookupOperators(ctx context.Context, nsOID uint32, name string, left, right uint32) ([]operatorRow, error) {
-	conn, err := s.requireConn()
-	if err != nil {
-		return nil, err
+func (c sqlEffectCatalog) lookupOperators(ctx context.Context, nsOID uint32, name string, left, right uint32) ([]operatorRow, error) {
+	if c.querier == nil {
+		return nil, ErrSessionClosed
 	}
-	rows, err := conn.QueryContext(ctx, `
+	rows, err := c.querier.QueryContext(ctx, `
 		select o.oid, o.oprnamespace, o.oprcode::pg_catalog.oid, o.oprresult, coalesce(p.provolatile, ''),
 		       n.nspname, o.oprname
 		from pg_catalog.pg_operator o
@@ -293,14 +323,13 @@ type countAggregateRow struct {
 	PolymorphicSchemaName string
 }
 
-func (s *PinnedSession) lookupFunctions(ctx context.Context, nsOID uint32, name string, argOIDs []uint32) ([]functionRow, error) {
-	conn, err := s.requireConn()
-	if err != nil {
-		return nil, err
+func (c sqlEffectCatalog) lookupFunctions(ctx context.Context, nsOID uint32, name string, argOIDs []uint32) ([]functionRow, error) {
+	if c.querier == nil {
+		return nil, ErrSessionClosed
 	}
 	// Exact proargtypes match via oidvector text form ("23 23" or "").
 	argVec := oidVectorLiteral(argOIDs)
-	rows, err := conn.QueryContext(ctx, `
+	rows, err := c.querier.QueryContext(ctx, `
 		select p.oid, p.pronamespace, p.prorettype, p.provolatile, n.nspname, p.proname, p.proargtypes::text
 		from pg_catalog.pg_proc p
 		join pg_catalog.pg_namespace n on n.oid = p.pronamespace
@@ -320,7 +349,7 @@ func (s *PinnedSession) lookupFunctions(ctx context.Context, nsOID uint32, name 
 	}
 	// Fallback 1: single-arg anyelement (OID 2276) overload.
 	if len(argOIDs) == 1 {
-		rows, err = conn.QueryContext(ctx, `
+		rows, err = c.querier.QueryContext(ctx, `
 			select p.oid, p.pronamespace, p.prorettype, p.provolatile, n.nspname, p.proname, p.proargtypes::text
 			from pg_catalog.pg_proc p
 			join pg_catalog.pg_namespace n on n.oid = p.pronamespace
@@ -344,7 +373,7 @@ func (s *PinnedSession) lookupFunctions(ctx context.Context, nsOID uint32, name 
 	// Return the variadic element type OID as the argtypes so the resolved
 	// facts carry the polymorphic type, matching the manifest entry.
 	if len(argOIDs) > 0 {
-		rows, err = conn.QueryContext(ctx, `
+		rows, err = c.querier.QueryContext(ctx, `
 			select p.oid, p.pronamespace, p.prorettype, p.provolatile, n.nspname, p.proname, p.provariadic::text
 			from pg_catalog.pg_proc p
 			join pg_catalog.pg_namespace n on n.oid = p.pronamespace
@@ -369,7 +398,7 @@ func (s *PinnedSession) lookupFunctions(ctx context.Context, nsOID uint32, name 
 	// Match functions whose proargtypes contain only polymorphic type OIDs
 	// (any=2276, anyelement=2283, anycompatible=5077, etc.) and arity matches.
 	if len(argOIDs) > 0 {
-		rows, err = conn.QueryContext(ctx, `
+		rows, err = c.querier.QueryContext(ctx, `
 			select p.oid, p.pronamespace, p.prorettype, p.provolatile, n.nspname, p.proname, p.proargtypes::text
 			from pg_catalog.pg_proc p
 			join pg_catalog.pg_namespace n on n.oid = p.pronamespace
@@ -386,12 +415,11 @@ func (s *PinnedSession) lookupFunctions(ctx context.Context, nsOID uint32, name 
 	return out, nil
 }
 
-func (s *PinnedSession) lookupCountIntegerOneAggregate(ctx context.Context, pgCatalogOID uint32) ([]countAggregateRow, error) {
-	conn, err := s.requireConn()
-	if err != nil {
-		return nil, err
+func (c sqlEffectCatalog) lookupCountIntegerOneAggregate(ctx context.Context, pgCatalogOID uint32) ([]countAggregateRow, error) {
+	if c.querier == nil {
+		return nil, ErrSessionClosed
 	}
-	rows, err := conn.QueryContext(ctx, `
+	rows, err := c.querier.QueryContext(ctx, `
 		with any_type as (
 			select t.oid, t.typname, n.nspname
 			from pg_catalog.pg_type t
@@ -442,6 +470,21 @@ func (s *PinnedSession) lookupCountIntegerOneAggregate(ctx context.Context, pgCa
 	return out, rows.Err()
 }
 
+func scanFunctionRows(rows *sql.Rows) ([]functionRow, error) {
+	defer rows.Close()
+	var out []functionRow
+	for rows.Next() {
+		var r functionRow
+		var argText string
+		if err := rows.Scan(&r.OID, &r.NamespaceOID, &r.ResultType, &r.Volatility, &r.SchemaName, &r.FuncName, &argText); err != nil {
+			return nil, err
+		}
+		r.ArgTypeOIDs = parseOIDVectorText(argText)
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 type castRow struct {
 	OID          uint32
 	SourceOID    uint32
@@ -454,12 +497,11 @@ type castRow struct {
 	TargetName   string
 }
 
-func (s *PinnedSession) lookupCasts(ctx context.Context, sourceOID, targetOID uint32) ([]castRow, error) {
-	conn, err := s.requireConn()
-	if err != nil {
-		return nil, err
+func (c sqlEffectCatalog) lookupCasts(ctx context.Context, sourceOID, targetOID uint32) ([]castRow, error) {
+	if c.querier == nil {
+		return nil, ErrSessionClosed
 	}
-	rows, err := conn.QueryContext(ctx, `
+	rows, err := c.querier.QueryContext(ctx, `
 		select c.oid, c.castsource, c.casttarget, coalesce(c.castfunc, 0), c.castmethod::text,
 		       ns.nspname, ts.typname, nt.nspname, tt.typname
 		from pg_catalog.pg_cast c
@@ -485,27 +527,12 @@ func (s *PinnedSession) lookupCasts(ctx context.Context, sourceOID, targetOID ui
 	return out, rows.Err()
 }
 
-// beginRepeatableReadTx starts a REPEATABLE READ READ ONLY transaction
-// on the pinned connection. All catalog queries in this transaction see
-// the same snapshot, preventing concurrent DDL from causing inconsistency.
-func (s *PinnedSession) beginRepeatableReadTx(ctx context.Context) (*sql.Tx, error) {
-	conn, err := s.requireConn()
-	if err != nil {
-		return nil, err
-	}
-	return conn.BeginTx(ctx, &sql.TxOptions{
-		Isolation: sql.LevelRepeatableRead,
-		ReadOnly:  true,
-	})
-}
-
-func (s *PinnedSession) columnTypeOID(ctx context.Context, schema, table, column string) (uint32, error) {
-	conn, err := s.requireConn()
-	if err != nil {
-		return 0, err
+func (c sqlEffectCatalog) columnTypeOID(ctx context.Context, schema, table, column string) (uint32, error) {
+	if c.querier == nil {
+		return 0, ErrSessionClosed
 	}
 	var oid uint32
-	err = conn.QueryRowContext(ctx, `
+	err := c.querier.QueryRowContext(ctx, `
 		SELECT a.atttypid
 		FROM pg_catalog.pg_attribute a
 		JOIN pg_catalog.pg_class c ON c.oid = a.attrelid
@@ -519,14 +546,13 @@ func (s *PinnedSession) columnTypeOID(ctx context.Context, schema, table, column
 	return oid, nil
 }
 
-func (s *PinnedSession) resolveColumnTypeOIDBySearchPath(ctx context.Context, table, column string, searchPathOIDs []uint32) (uint32, error) {
-	conn, err := s.requireConn()
-	if err != nil {
-		return 0, err
+func (c sqlEffectCatalog) resolveColumnTypeOIDBySearchPath(ctx context.Context, table, column string, searchPathOIDs []uint32) (uint32, error) {
+	if c.querier == nil {
+		return 0, ErrSessionClosed
 	}
 	for _, nsOID := range searchPathOIDs {
 		var oid uint32
-		err = conn.QueryRowContext(ctx, `
+		err := c.querier.QueryRowContext(ctx, `
 			SELECT a.atttypid
 			FROM pg_catalog.pg_attribute a
 			JOIN pg_catalog.pg_class c ON c.oid = a.attrelid

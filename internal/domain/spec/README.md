@@ -179,6 +179,9 @@ Normalized statement specifications used as the stable input for rule evaluation
 - `InstanceFacts.PGCompressionLZ4Known` / `PGCompressionLZ4Supported`
   Private known/support pair from the complete observed GUC enum; a selected
   pglz default does not prove lz4 unavailable.
+- `InstanceFacts.PGDefaultToastCompression` / `PGWALCompression`
+  Non-serialized PostgreSQL GUC observations. They never populate the MySQL
+  `InnoDBDefaultRowFormat` / `InnoDBAdaptiveHashEnabled` fact slots.
 - `ViewDeclaration`, `ViewDefinition`, `ViewColumnBinding`, `ViewSnapshot`, `ViewMetadata`
 - `CloneViewDefinition`, `CloneViewSnapshot`, `AssessViewLifecycle`, `ViewLifecycleAssessment`
 - `ObjectSnapshot`

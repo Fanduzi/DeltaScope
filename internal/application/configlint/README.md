@@ -11,7 +11,7 @@ flag land in a later task.
 |------|---------------|
 | `lint.go` | `Inspect` entry point plus the `Request`/`Result`/`Warning` contract |
 | `raw.go` | Raw YAML types (`preset`, `inline_suppression`, `rules`, `overrides`) and strict `KnownFields(true)` `parseRaw`, distinguishing omitted fields from zero values and emitting zero replacement warnings for `inline_suppression:` |
-| `validate.go` | Semantic validation rejecting invalid presets, conflicting caller vs file presets (`ErrPresetConflict`), `rules`/`overrides` overlap, unknown rules, invalid/empty override levels, unknown params, and param type mismatches |
+| `validate.go` | Semantic validation rejecting invalid presets, conflicting caller vs file presets (`ErrPresetConflict`), `rules`/`overrides` overlap, unknown rules, invalid/empty override levels, unknown params, and param type mismatches; delegates overlap, param validation, and type matching to `internal/domain/policy` |
 | `warn.go` | `deriveWarnings` emits the four replacement-hazard cases for `rules:` against the resolved preset baseline (caller `Request.Preset`, file `preset:`, or `strict`; zero warnings for incremental `overrides:`) |
 | `lint_test.go` | Verifies warning cases, preset baselines (`Request.Preset` and file `preset:`), conflict rejection, incremental `overrides:`, strict unknown-key/overlap validation, ordering, determinism, no-`severity`, and no-mutation |
 
@@ -55,12 +55,9 @@ flag land in a later task.
 ## Raw-config parser note
 
 `raw.go` mirrors the on-disk YAML shape (`Enabled *bool`, `Level *string`,
-`Params map[string]any`) already present in `internal/application/configstatus`. This task
-keeps a local minimal copy here rather than refactoring the shipped `configstatus` and CLI
-parsers, so it stays a focused, low-risk core. Consolidating the now-three raw-config
-parsers (CLI `lintConfigFile`, `configstatus`, `configlint`) into a shared helper is a
-deferred cleanup, tracked in
-`docs/decisions/2026-06-15-v0.320.0-config-lint-warnings-docs-cleanup.md`.
+`Params map[string]any`) also parsed by `internal/application/configstatus`. The raw
+parsers stay local because each surface needs different omission tracking; the pure
+validation rules are shared through `internal/domain/policy`.
 
 ## Dependencies
 
@@ -70,5 +67,5 @@ deferred cleanup, tracked in
 ## Update Rule
 
 - If members, interfaces, or dependencies change, update this file in the same change.
-- The validation helpers mirror `internal/interfaces/cli` lint and `configstatus` validation
-  on purpose; if those rules diverge, update all three together.
+- Overlap, param type, and param clone helpers come from `internal/domain/policy`, shared
+  with `configstatus` and the viper loader; change shared validation semantics there.

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"reflect"
 	"sort"
 
 	"github.com/Fanduzi/DeltaScope/internal/domain/policy"
@@ -93,7 +92,7 @@ func LoadPolicyBytesWithPreset(content []byte, preset string) (policy.Policy, er
 		effectivePreset = policy.PresetStrict
 	}
 
-	if err := checkRuleOverrideOverlap(raw.Rules, raw.Overrides); err != nil {
+	if err := policy.CheckRuleOverrideOverlap(raw.Rules, raw.Overrides); err != nil {
 		return policy.Policy{}, err
 	}
 
@@ -136,14 +135,14 @@ func LoadPolicyBytesWithPreset(content []byte, preset string) (policy.Policy, er
 			}
 			base.Level = level
 		}
-		if err := validateRuleParams(ruleID, override.Params, base.Params); err != nil {
+		if err := policy.ValidateRuleParams(ruleID, override.Params, base.Params); err != nil {
 			return policy.Policy{}, err
 		}
 		if override.Enabled != nil {
 			base.Enabled = *override.Enabled
 		}
 		if len(override.Params) > 0 {
-			merged := cloneParams(base.Params)
+			merged := policy.CloneParams(base.Params)
 			for key, val := range override.Params {
 				merged[key] = val
 			}
@@ -168,100 +167,17 @@ func sortedMapKeys[V any](m map[string]V) []string {
 	return keys
 }
 
-func checkRuleOverrideOverlap(rules map[string]policy.RulePolicy, overrides map[string]overrideRuleConfig) error {
-	if len(rules) == 0 || len(overrides) == 0 {
-		return nil
-	}
-	var overlap []string
-	for ruleID := range overrides {
-		if _, exists := rules[ruleID]; exists {
-			overlap = append(overlap, ruleID)
-		}
-	}
-	if len(overlap) == 0 {
-		return nil
-	}
-	sort.Strings(overlap)
-	return fmt.Errorf("rule %q cannot appear in both \"rules\" and \"overrides\"", overlap[0])
-}
-
 func baseRulePolicy(cfg policy.Policy, ruleID string) (policy.RulePolicy, bool) {
 	if base, ok := cfg.Rules[ruleID]; ok {
-		base.Params = cloneParams(base.Params)
+		base.Params = policy.CloneParams(base.Params)
 		return base, true
 	}
 	if entry, ok := catalog.Lookup(ruleID); ok {
 		return policy.RulePolicy{
 			Enabled: entry.DefaultEnabled,
 			Level:   entry.DefaultLevel,
-			Params:  cloneParams(entry.DefaultParams),
+			Params:  policy.CloneParams(entry.DefaultParams),
 		}, true
 	}
 	return policy.RulePolicy{}, false
-}
-
-func validateRuleParams(ruleID string, rawParams map[string]any, defaultParams map[string]any) error {
-	for _, key := range sortedMapKeys(rawParams) {
-		rawValue := rawParams[key]
-		defaultValue, ok := defaultParams[key]
-		if !ok {
-			return fmt.Errorf("unknown param %q for rule %q", key, ruleID)
-		}
-		if !paramTypeMatches(rawValue, defaultValue) {
-			return fmt.Errorf("invalid type for %s.%s: got %T, want %T", ruleID, key, rawValue, defaultValue)
-		}
-	}
-	return nil
-}
-
-func paramTypeMatches(rawValue any, defaultValue any) bool {
-	switch defaultValue.(type) {
-	case []string:
-		items, ok := rawValue.([]any)
-		if !ok {
-			if typed, ok := rawValue.([]string); ok {
-				return len(typed) >= 0
-			}
-			return false
-		}
-		for _, item := range items {
-			if _, ok := item.(string); !ok {
-				return false
-			}
-		}
-		return true
-	case int:
-		switch rawValue.(type) {
-		case int, int64, uint64:
-			return true
-		default:
-			return false
-		}
-	case bool:
-		_, ok := rawValue.(bool)
-		return ok
-	case string:
-		_, ok := rawValue.(string)
-		return ok
-	default:
-		return reflect.TypeOf(rawValue) == reflect.TypeOf(defaultValue)
-	}
-}
-
-func cloneParams(in map[string]any) map[string]any {
-	if len(in) == 0 {
-		return map[string]any{}
-	}
-	out := make(map[string]any, len(in))
-	for key, val := range in {
-		switch typed := val.(type) {
-		case []string:
-			out[key] = append([]string(nil), typed...)
-		case []any:
-			out[key] = append([]any(nil), typed...)
-		default:
-			out[key] = val
-		}
-	}
-	return out
 }

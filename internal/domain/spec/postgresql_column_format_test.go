@@ -48,8 +48,8 @@ func TestPGColumnSystemDirectoryProof(t *testing.T) {
 }
 
 func TestPGCompressionCapabilityPrivacy(t *testing.T) {
-	b, err := json.Marshal(InstanceFacts{Version: "PostgreSQL 17.7", PGCompressionLZ4Known: true, PGCompressionLZ4Supported: true})
-	if err != nil || strings.Contains(strings.ToLower(string(b)), "lz4") || strings.Contains(strings.ToLower(string(b)), "compression") {
+	b, err := json.Marshal(InstanceFacts{Version: "PostgreSQL 17.7", PGCompressionLZ4Known: true, PGCompressionLZ4Supported: true, PGDefaultToastCompression: "lz4", PGWALCompression: true})
+	if err != nil || strings.Contains(strings.ToLower(string(b)), "lz4") || strings.Contains(strings.ToLower(string(b)), "compression") || strings.Contains(strings.ToLower(string(b)), "wal") {
 		t.Fatalf("private build fact leaked: %s %v", b, err)
 	}
 }

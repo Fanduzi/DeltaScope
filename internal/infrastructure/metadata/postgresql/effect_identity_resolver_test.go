@@ -32,6 +32,39 @@ func TestNewEffectIdentityAdapter_RejectsUnpinned(t *testing.T) {
 	}
 }
 
+func TestPinnedSession_CloseIsIdempotent(t *testing.T) {
+	t.Parallel()
+	var nilSession *PinnedSession
+	if err := nilSession.Close(); err != nil {
+		t.Fatalf("nil close: %v", err)
+	}
+	empty := &PinnedSession{}
+	if err := empty.Close(); err != nil {
+		t.Fatalf("empty close: %v", err)
+	}
+
+	db, _ := openTestDB(t, nil)
+	defer db.Close() //nolint:errcheck // test cleanup
+	session, err := PinSession(context.Background(), db)
+	if err != nil {
+		t.Fatalf("pin session: %v", err)
+	}
+	for i := 0; i < 2; i++ {
+		if err := session.Close(); err != nil {
+			t.Fatalf("close %d: %v", i+1, err)
+		}
+	}
+	if session.Conn() != nil {
+		t.Fatal("closed session still exposes a connection")
+	}
+	if _, err := session.CaptureLiveContext(context.Background()); !errors.Is(err, ErrSessionClosed) {
+		t.Fatalf("closed capture: %v", err)
+	}
+	if _, err := NewEffectIdentityAdapter(session); !errors.Is(err, ErrSessionNotPinned) {
+		t.Fatalf("closed adapter: %v", err)
+	}
+}
+
 func TestPinSession_NilDB(t *testing.T) {
 	t.Parallel()
 	if _, err := PinSession(context.Background(), nil); !errors.Is(err, ErrSessionNotPinned) {
@@ -914,11 +947,11 @@ func TestAdapter_AtomicCountIntegerOneUsesDedicatedCatalogMode(t *testing.T) {
 		Arity:            1,
 		OperandKinds:     []string{"integer_one"},
 	}
-	batch := appqa.EffectIdentityBatch{Items: []appqa.EffectIdentityItem{resolveOneWithCatalog(context.Background(), fake, appqa.EffectIdentityRequest{
+	batch := appqa.EffectIdentityBatch{Items: []appqa.EffectIdentityItem{resolveOne(context.Background(), fake, appqa.EffectIdentityRequest{
 		Dialect:    "postgresql",
 		Candidates: []appqa.EffectCandidate{candidate},
 		Resolution: live,
-	}, candidate)}}
+	}, candidate, true)}}
 	if len(batch.Items) != 1 || batch.Items[0].Status != domain.IdentityStatusResolved || batch.Items[0].Facts == nil {
 		t.Fatalf("atomic count(integer_one) was not resolved: %+v", batch.Items)
 	}
@@ -975,9 +1008,9 @@ func TestAdapter_AtomicCountIntegerOneCatalogMismatchesFailClosed(t *testing.T) 
 				Kind: appqa.EffectCandidateFunction, Ordinal: 0, NamePath: []string{"count"}, OriginalNamePath: []string{"COUNT"},
 				Canonical: true, Arity: 1, OperandKinds: []string{"integer_one"},
 			}
-			batch := appqa.EffectIdentityBatch{Items: []appqa.EffectIdentityItem{resolveOneWithCatalog(context.Background(), fake, appqa.EffectIdentityRequest{
+			batch := appqa.EffectIdentityBatch{Items: []appqa.EffectIdentityItem{resolveOne(context.Background(), fake, appqa.EffectIdentityRequest{
 				Dialect: "postgresql", Candidates: []appqa.EffectCandidate{candidate}, Resolution: requestContext,
-			}, candidate)}}
+			}, candidate, true)}}
 			if len(batch.Items) != 1 || batch.Items[0].Status == domain.IdentityStatusResolved || batch.Items[0].Facts != nil {
 				t.Fatalf("mismatch must fail closed: %+v", batch.Items)
 			}

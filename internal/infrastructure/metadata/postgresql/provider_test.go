@@ -22,15 +22,16 @@ func TestDetectDialectFromVersion(t *testing.T) {
 	}
 }
 
-func TestNormalizeYesNo(t *testing.T) {
-	if !normalizeYesNo("on") {
-		t.Fatalf("expected on to normalize to true")
+func TestWALCompressionEnabled(t *testing.T) {
+	for _, value := range []string{"on", "yes", "pglz", "lz4", "zstd"} {
+		if !walCompressionEnabled(value) {
+			t.Fatalf("expected %q to report compression enabled", value)
+		}
 	}
-	if !normalizeYesNo("yes") {
-		t.Fatalf("expected yes to normalize to true")
-	}
-	if normalizeYesNo("off") {
-		t.Fatalf("expected off to normalize to false")
+	for _, value := range []string{"off", "", " OFF "} {
+		if walCompressionEnabled(value) {
+			t.Fatalf("expected %q to report compression disabled", value)
+		}
 	}
 }
 
@@ -120,11 +121,14 @@ func TestLoadInstanceFactsMapsPostgreSQLSettings(t *testing.T) {
 	if facts.DefaultCharset != "UTF8" {
 		t.Fatalf("expected default charset UTF8, got %#v", facts)
 	}
-	if !facts.InnoDBAdaptiveHashEnabled {
+	if !facts.PGWALCompression {
 		t.Fatalf("expected wal compression on to map to true, got %#v", facts)
 	}
-	if facts.InnoDBDefaultRowFormat != "pglz" {
-		t.Fatalf("expected toast compression to map into row format slot, got %#v", facts)
+	if facts.PGDefaultToastCompression != "pglz" {
+		t.Fatalf("expected toast compression observation, got %#v", facts)
+	}
+	if facts.InnoDBDefaultRowFormat != "" || facts.InnoDBAdaptiveHashEnabled {
+		t.Fatalf("PostgreSQL settings must not populate InnoDB facts: %#v", facts)
 	}
 	if !facts.PGCompressionLZ4Known || !facts.PGCompressionLZ4Supported {
 		t.Fatal("selected pglz was confused with lack of lz4 support")

@@ -103,11 +103,11 @@ func (p *Provider) LoadInstanceFacts(ctx context.Context, _ spec.Dialect, _ stri
 				return nil, fmt.Errorf("ambiguous compression capability observation")
 			}
 			compressionSeen = true
-			facts.InnoDBDefaultRowFormat = strings.ToLower(value)
+			facts.PGDefaultToastCompression = strings.ToLower(value)
 			facts.PGCompressionLZ4Known = lz4Supported.Valid
 			facts.PGCompressionLZ4Supported = lz4Supported.Valid && lz4Supported.Bool
 		case "wal_compression":
-			facts.InnoDBAdaptiveHashEnabled = normalizeYesNo(value)
+			facts.PGWALCompression = walCompressionEnabled(value)
 		}
 	}
 	if err := rows.Err(); err != nil {
@@ -460,12 +460,14 @@ func (p *Provider) loadIndexes(ctx context.Context, snapshot *spec.TableSnapshot
 	return nil
 }
 
-func normalizeYesNo(value string) bool {
+// walCompressionEnabled reports any non-off PostgreSQL wal_compression value
+// (on in older servers, pglz/lz4/zstd in newer ones).
+func walCompressionEnabled(value string) bool {
 	switch strings.ToLower(strings.TrimSpace(value)) {
-	case "1", "on", "yes", "true":
-		return true
-	default:
+	case "", "off":
 		return false
+	default:
+		return true
 	}
 }
 

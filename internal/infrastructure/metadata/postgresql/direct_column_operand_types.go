@@ -16,7 +16,7 @@ func resolveDirectColumnOperandTypeOIDs(ctx context.Context, catalog effectIdent
 
 	typeOIDs := make([]uint32, 0, len(candidate.OperandColumnRefs))
 	for _, ref := range candidate.OperandColumnRefs {
-		oid, err := resolveOneColumnTypeOIDWithCatalog(ctx, catalog, ref, searchPathOIDs)
+		oid, err := resolveOneColumnTypeOID(ctx, catalog, ref, searchPathOIDs)
 		if err != nil || oid == 0 {
 			return nil, false
 		}
@@ -38,4 +38,17 @@ func candidateHasDirectColumnOperands(candidate appqa.EffectCandidate) bool {
 		}
 	}
 	return true
+}
+
+func resolveOneColumnTypeOID(ctx context.Context, cat effectIdentityCatalog, ref appqa.OperandColumnRef, searchPathOIDs []uint32) (uint32, error) {
+	if ref.Table == "" || ref.Column == "" {
+		return 0, nil
+	}
+	if ref.Schema != "" {
+		return cat.columnTypeOID(ctx, ref.Schema, ref.Table, ref.Column)
+	}
+	if len(searchPathOIDs) == 0 {
+		return 0, nil
+	}
+	return cat.resolveColumnTypeOIDBySearchPath(ctx, ref.Table, ref.Column, searchPathOIDs)
 }

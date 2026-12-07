@@ -224,28 +224,7 @@ func snapshotRulePolicy(in policy.RulePolicy) RulePolicySnapshot {
 	return RulePolicySnapshot{
 		Enabled: in.Enabled,
 		Level:   in.Level,
-		Params:  cloneParams(in.Params),
-	}
-}
-
-// cloneParams returns a deep-enough copy of a params map. Nested slices are copied so
-// callers cannot mutate the source policy through the returned snapshot.
-func cloneParams(in map[string]any) map[string]any {
-	out := make(map[string]any, len(in))
-	for key, value := range in {
-		out[key] = cloneParamValue(value)
-	}
-	return out
-}
-
-func cloneParamValue(value any) any {
-	switch typed := value.(type) {
-	case []string:
-		return append([]string(nil), typed...)
-	case []any:
-		return append([]any(nil), typed...)
-	default:
-		return value
+		Params:  policy.CloneParams(in.Params),
 	}
 }
 
@@ -486,7 +465,7 @@ func validateRawConfig(raw rawConfigFile) (policy.Preset, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := checkRuleOverrideOverlap(raw.Rules, raw.Overrides); err != nil {
+	if err := policy.CheckRuleOverrideOverlap(raw.Rules, raw.Overrides); err != nil {
 		return "", err
 	}
 	defaults := policy.Default()
@@ -497,23 +476,6 @@ func validateRawConfig(raw rawConfigFile) (policy.Preset, error) {
 		return "", err
 	}
 	return preset, nil
-}
-
-func checkRuleOverrideOverlap(rules, overrides map[string]rawRuleConfig) error {
-	if len(rules) == 0 || len(overrides) == 0 {
-		return nil
-	}
-	var overlap []string
-	for ruleID := range overrides {
-		if _, exists := rules[ruleID]; exists {
-			overlap = append(overlap, ruleID)
-		}
-	}
-	if len(overlap) == 0 {
-		return nil
-	}
-	sort.Strings(overlap)
-	return fmt.Errorf("rule %q cannot appear in both \"rules\" and \"overrides\"", overlap[0])
 }
 
 func validateRuleMap(defaults policy.Policy, entries map[string]rawRuleConfig, allowEmptyLevel bool) error {
@@ -537,7 +499,7 @@ func validateRuleMap(defaults policy.Policy, entries map[string]rawRuleConfig, a
 				return fmt.Errorf("invalid level %q for rule %q", level, ruleID)
 			}
 		}
-		if err := validateRuleParams(ruleID, rawRule.Params, defaultRule.Params); err != nil {
+		if err := policy.ValidateRuleParams(ruleID, rawRule.Params, defaultRule.Params); err != nil {
 			return err
 		}
 	}
@@ -551,60 +513,6 @@ func shippedRulePolicy(defaults policy.Policy, entry catalog.Entry) policy.RuleP
 	return policy.RulePolicy{
 		Enabled: entry.DefaultEnabled,
 		Level:   entry.DefaultLevel,
-		Params:  cloneParams(entry.DefaultParams),
-	}
-}
-
-func validateRuleParams(ruleID string, rawParams map[string]any, defaultParams map[string]any) error {
-	keys := make([]string, 0, len(rawParams))
-	for key := range rawParams {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-	for _, key := range keys {
-		rawValue := rawParams[key]
-		defaultValue, ok := defaultParams[key]
-		if !ok {
-			return fmt.Errorf("unknown param %q for rule %q", key, ruleID)
-		}
-		if !paramTypeMatches(rawValue, defaultValue) {
-			return fmt.Errorf("invalid type for %s.%s: got %T, want %T", ruleID, key, rawValue, defaultValue)
-		}
-	}
-	return nil
-}
-
-// paramTypeMatches mirrors the CLI lint param type check exactly.
-func paramTypeMatches(rawValue any, defaultValue any) bool {
-	switch defaultValue.(type) {
-	case []string:
-		items, ok := rawValue.([]any)
-		if !ok {
-			if typed, ok := rawValue.([]string); ok {
-				return len(typed) >= 0
-			}
-			return false
-		}
-		for _, item := range items {
-			if _, ok := item.(string); !ok {
-				return false
-			}
-		}
-		return true
-	case int:
-		switch rawValue.(type) {
-		case int, int64, uint64:
-			return true
-		default:
-			return false
-		}
-	case bool:
-		_, ok := rawValue.(bool)
-		return ok
-	case string:
-		_, ok := rawValue.(string)
-		return ok
-	default:
-		return reflect.TypeOf(rawValue) == reflect.TypeOf(defaultValue)
+		Params:  policy.CloneParams(entry.DefaultParams),
 	}
 }

@@ -2,7 +2,6 @@
 package logger
 
 import (
-	"context"
 	"fmt"
 	"io"
 	"log"
@@ -36,28 +35,36 @@ type RotateConfig struct {
 // Surface must be "server" or "mcp". When surface is "mcp" and Output is "stdout",
 // NewLogger returns an error to prevent stdout log pollution that would break MCP stdio.
 func NewLogger(cfg Config, surface string) (*slog.Logger, error) {
+	l, _, err := NewLoggerWithCloser(cfg, surface)
+	return l, err
+}
+
+// NewLoggerWithCloser is NewLogger plus a close hook for a file-backed logger.
+// The hook is a no-op for stderr/stdout; callers that write to a file must call it.
+func NewLoggerWithCloser(cfg Config, surface string) (*slog.Logger, func() error, error) {
 	if surface != "server" && surface != "mcp" {
-		return nil, fmt.Errorf("logger: unsupported surface %q", surface)
+		return nil, nil, fmt.Errorf("logger: unsupported surface %q", surface)
 	}
 
 	level, err := parseLevel(cfg.Level)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	handlerOpts := &slog.HandlerOptions{Level: level}
 
-	writer, err := writerForOutput(cfg, surface)
+	writer, closeFn, err := writerForOutput(cfg, surface)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	handler, err := handlerForFormat(cfg.Format, writer, handlerOpts)
 	if err != nil {
-		return nil, err
+		_ = closeFn()
+		return nil, nil, err
 	}
 
-	return slog.New(handler), nil
+	return slog.New(handler), closeFn, nil
 }
 
 // NewStdLogger bridges a *slog.Logger to a *log.Logger for legacy consumers.
@@ -67,34 +74,7 @@ func NewStdLogger(sl *slog.Logger) *log.Logger {
 		h := slog.NewJSONHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelInfo})
 		return slog.NewLogLogger(h, slog.LevelInfo)
 	}
-	// Extract the handler from the slog.Logger and create a log.Logger bridge.
-	// slog doesn't expose the handler directly, so we use slog.Default as fallback
-	// and write through the slog.Logger itself via a writer adapter.
-	return slog.NewLogLogger(newHandlerFromLogger(sl), slog.LevelInfo)
-}
-
-// handlerFromLogger wraps a *slog.Logger to implement slog.Handler by forwarding
-// calls through the logger. This is needed because slog.NewLogLogger requires
-// an slog.Handler, and we want to preserve any configured handler.
-type handlerFromLogger struct {
-	logger *slog.Logger
-}
-
-func newHandlerFromLogger(sl *slog.Logger) slog.Handler {
-	return &handlerFromLogger{logger: sl}
-}
-
-func (h *handlerFromLogger) Enabled(ctx context.Context, r slog.Level) bool {
-	return h.logger.Enabled(ctx, r)
-}
-func (h *handlerFromLogger) Handle(ctx context.Context, r slog.Record) error {
-	return h.logger.Handler().Handle(ctx, r)
-}
-func (h *handlerFromLogger) WithAttrs(attrs []slog.Attr) slog.Handler {
-	return h.logger.Handler().WithAttrs(attrs)
-}
-func (h *handlerFromLogger) WithGroup(name string) slog.Handler {
-	return h.logger.Handler().WithGroup(name)
+	return slog.NewLogLogger(sl.Handler(), slog.LevelInfo)
 }
 
 func parseLevel(s string) (slog.Level, error) {
@@ -123,48 +103,50 @@ func handlerForFormat(format string, w io.Writer, opts *slog.HandlerOptions) (sl
 	}
 }
 
-func writerForOutput(cfg Config, surface string) (io.Writer, error) {
+func writerForOutput(cfg Config, surface string) (io.Writer, func() error, error) {
+	noClose := func() error { return nil }
 	switch cfg.Output {
 	case "", "stderr":
 		if cfg.Rotate != nil && cfg.Rotate.Enabled {
-			return nil, fmt.Errorf("logger: rotation requires output=file, got output=%q", cfg.Output)
+			return nil, nil, fmt.Errorf("logger: rotation requires output=file, got output=%q", cfg.Output)
 		}
-		return os.Stderr, nil
+		return os.Stderr, noClose, nil
 	case "stdout":
 		if surface == "mcp" {
-			return nil, fmt.Errorf("logger: output=stdout is forbidden for surface %q to protect MCP stdio protocol", surface)
+			return nil, nil, fmt.Errorf("logger: output=stdout is forbidden for surface %q to protect MCP stdio protocol", surface)
 		}
 		if cfg.Rotate != nil && cfg.Rotate.Enabled {
-			return nil, fmt.Errorf("logger: rotation requires output=file, got output=%q", cfg.Output)
+			return nil, nil, fmt.Errorf("logger: rotation requires output=file, got output=%q", cfg.Output)
 		}
-		return os.Stdout, nil
+		return os.Stdout, noClose, nil
 	case "file":
 		if cfg.FilePath == "" {
-			return nil, fmt.Errorf("logger: file_path is required when output=file")
+			return nil, nil, fmt.Errorf("logger: file_path is required when output=file")
 		}
 		dir := filepath.Dir(cfg.FilePath)
 		if err := os.MkdirAll(dir, 0o750); err != nil {
-			return nil, fmt.Errorf("logger: create log directory %q: %w", dir, err)
+			return nil, nil, fmt.Errorf("logger: create log directory %q: %w", dir, err)
 		}
 		if cfg.Rotate != nil && cfg.Rotate.Enabled {
 			if err := validateRotateConfig(cfg.Rotate); err != nil {
-				return nil, err
+				return nil, nil, err
 			}
-			return &lumberjack.Logger{
+			l := &lumberjack.Logger{
 				Filename:   cfg.FilePath,
 				MaxSize:    rotateField(cfg.Rotate.MaxSizeMB, 100),
 				MaxBackups: rotateField(cfg.Rotate.MaxBackups, 3),
 				MaxAge:     rotateField(cfg.Rotate.MaxAgeDays, 30),
 				Compress:   rotateBoolField(cfg.Rotate.Compress, true),
-			}, nil
+			}
+			return l, l.Close, nil
 		}
 		f, err := os.OpenFile(cfg.FilePath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 		if err != nil {
-			return nil, fmt.Errorf("logger: open log file %q: %w", cfg.FilePath, err)
+			return nil, nil, fmt.Errorf("logger: open log file %q: %w", cfg.FilePath, err)
 		}
-		return f, nil
+		return f, f.Close, nil
 	default:
-		return nil, fmt.Errorf("logger: invalid output %q (valid: stderr, stdout, file)", cfg.Output)
+		return nil, nil, fmt.Errorf("logger: invalid output %q (valid: stderr, stdout, file)", cfg.Output)
 	}
 }
 

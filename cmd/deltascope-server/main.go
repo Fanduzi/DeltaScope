@@ -80,7 +80,7 @@ func main() {
 		maxAge: *logMaxAgeDays, compress: *logCompress,
 	}, flag.CommandLine)
 
-	slogLogger, err := logger.NewLogger(loggingCfg, "server")
+	slogLogger, closeLogger, err := logger.NewLoggerWithCloser(loggingCfg, "server")
 	if err != nil {
 		_, _ = fmt.Fprintf(os.Stderr, "init logger: %v\n", err)
 		os.Exit(2)
@@ -141,6 +141,11 @@ func main() {
 			os.Exit(3)
 		}
 		cancel()
+	}
+
+	// os.Exit paths hand the descriptor back to the OS; close the owned file on the normal path.
+	if err := closeLogger(); err != nil {
+		_, _ = fmt.Fprintf(os.Stderr, "close logger: %v\n", err)
 	}
 }
 
