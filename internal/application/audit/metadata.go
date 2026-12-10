@@ -569,6 +569,19 @@ func (state *batchState) enrichStatements(ctx context.Context, request *Metadata
 				}
 				metadata.View = view
 			}
+		} else if statement.DML != nil {
+			for _, target := range statement.DML.MutationTargetTables() {
+				ns, entry, key, err := state.bindTarget(ctx, statement, target)
+				if err != nil {
+					return nil, fmt.Errorf("load table snapshot for %s: %w", target.Name, err)
+				}
+				binding := state.projectBoundSnapshot(key, ns, entry)
+				binding.Table = target
+				metadata.TargetTables = append(metadata.TargetTables, binding)
+			}
+			if len(metadata.TargetTables) != 0 {
+				metadata.TargetTable = metadata.TargetTables[0].Snapshot
+			}
 		} else {
 			target, err := orderedTargetTable(ctx, dialect, request, statement, metadataSchema)
 			if err != nil {
@@ -916,11 +929,6 @@ func orderedTargetTable(ctx context.Context, dialect spec.Dialect, request *Meta
 	switch {
 	case statement.DDL != nil && statement.DDL.Table != nil:
 		return *statement.DDL.Table, nil
-	case statement.DML != nil:
-		if targets := statement.DML.MutationTargetTables(); len(targets) > 0 {
-			return targets[0], nil
-		}
-		return spec.Table{}, nil
 	case statement.DDL == nil:
 		return spec.Table{}, nil
 	}

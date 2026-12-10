@@ -67,9 +67,14 @@ rules:
 	}
 
 	result, err := AuditSQL(context.Background(), Request{
-		SQL:        "DELETE FROM users;",
+		SQL:        "DELETE FROM app.items; DELETE FROM app.prices WHERE price > 50;",
 		Dialect:    spec.DialectMySQL,
 		ConfigPath: path,
+		Schema:     "app",
+		MetadataProvider: &dmlTableMetadataProvider{snapshots: map[string]*spec.TableSnapshot{
+			"app.items":  {Exists: true, Table: &spec.Table{Name: "items"}, Options: map[string]string{"table_rows": "1000"}},
+			"app.prices": {Exists: true, Table: &spec.Table{Name: "prices"}, Options: map[string]string{"table_rows": "1000"}},
+		}},
 	})
 	if err != nil {
 		t.Fatalf("audit sql: %v", err)
@@ -77,8 +82,11 @@ rules:
 	if result.Verdict != report.VerdictReject {
 		t.Fatalf("expected reject from WHERE require, got %q", result.Verdict)
 	}
-	if len(result.Statements) != 1 || result.Statements[0].Impact == nil {
-		t.Fatalf("expected statement impact object, got %#v", result.Statements)
+	if len(result.Statements) != 2 || result.Statements[0].Impact == nil || result.Statements[0].Impact.EstimatedRatio == nil || *result.Statements[0].Impact.EstimatedRatio != 1 {
+		t.Fatalf("expected full-table impact, got %#v", result.Statements)
+	}
+	if impact := result.Statements[1].Impact; impact == nil || impact.EstimatedRatio != nil {
+		t.Fatalf("unbounded predicate must not infer a ratio: %+v", impact)
 	}
 
 	foundRatio := false

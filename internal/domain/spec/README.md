@@ -2,6 +2,8 @@
 
 Normalized statement specifications used as the stable input for rule evaluation. File-backed statements, unsupported details, and diagnostics can carry an optional source file and 1-based file-local coordinates.
 
+Public SQL also redacts PostgreSQL subscription, foreign-server and user-mapping CREATE/ALTER statements, including their unsupported forms. A sensitive static member redacts its entire enclosing stored procedure, function, trigger or event, including nested control-flow and handler bodies.
+
 ## Files
 
 | File | Responsibility |

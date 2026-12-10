@@ -69,10 +69,52 @@ type AuditResourceLimit struct {
 
 // SensitiveSQL reports whether the statement's authored SQL text carries
 // a family whose literal payloads must never surface in serialized
-// output — currently the SERVER connection options and the SRS
-// DEFINITION/DESCRIPTION free-text attributes (T26/#105).
-func (s Statement) SensitiveSQL() bool {
-	return s.DDL != nil && (s.DDL.Server != nil || s.DDL.SpatialReference != nil)
+// output, including when nested inside a stored program.
+func (s Statement) SensitiveSQL() bool { return s.redactedSQL() != "" }
+
+func (s Statement) redactedSQL() string {
+	var op DDLOperation
+	if ddl := s.DDL; ddl != nil {
+		op = ddl.Operation
+		switch {
+		case ddl.Server != nil:
+			return ddl.Server.PublicSQL()
+		case ddl.SpatialReference != nil:
+			return ddl.SpatialReference.PublicSQL()
+		case ddl.Routine != nil && ddl.Routine.Body.sensitiveSQL():
+			if ddl.Routine.Kind == RoutineKindFunction {
+				return "CREATE FUNCTION <redacted>"
+			}
+			return "CREATE PROCEDURE <redacted>"
+		case ddl.Trigger != nil && ddl.Trigger.Body.sensitiveSQL():
+			return "CREATE TRIGGER <redacted>"
+		case ddl.Event != nil && ddl.Event.Body.sensitiveSQL():
+			if op == DDLOperationAlterEvent {
+				return "ALTER EVENT <redacted>"
+			}
+			return "CREATE EVENT <redacted>"
+		}
+	}
+	if s.Dialect == DialectPostgreSQL {
+		if op == "" && s.Unsupported != nil {
+			op = DDLOperation(s.Unsupported.Feature)
+		}
+		switch op {
+		case DDLOperationCreateSubscription:
+			return "CREATE SUBSCRIPTION <redacted>"
+		case DDLOperationAlterSubscription:
+			return "ALTER SUBSCRIPTION <redacted>"
+		case DDLOperationCreateForeignServer:
+			return "CREATE SERVER <redacted>"
+		case DDLOperationAlterForeignServer:
+			return "ALTER SERVER <redacted>"
+		case DDLOperationCreateUserMapping:
+			return "CREATE USER MAPPING <redacted>"
+		case DDLOperationAlterUserMapping:
+			return "ALTER USER MAPPING <redacted>"
+		}
+	}
+	return ""
 }
 
 // PublicSQL returns the statement text safe for every serialized output
@@ -81,13 +123,8 @@ func (s Statement) SensitiveSQL() bool {
 // semantic state (RawSQL, the typed declaration) is untouched; only the
 // public representation changes.
 func (s Statement) PublicSQL() string {
-	if s.DDL != nil {
-		if s.DDL.Server != nil {
-			return s.DDL.Server.PublicSQL()
-		}
-		if s.DDL.SpatialReference != nil {
-			return s.DDL.SpatialReference.PublicSQL()
-		}
+	if redacted := s.redactedSQL(); redacted != "" {
+		return redacted
 	}
 	return s.RawSQL
 }
@@ -96,8 +133,8 @@ func (s Statement) PublicSQL() string {
 // normalized field: sensitive families render the same fixed shape so
 // neither field can carry a payload the other suppresses.
 func (s Statement) PublicNormalizedSQL() string {
-	if s.SensitiveSQL() {
-		return s.PublicSQL()
+	if redacted := s.redactedSQL(); redacted != "" {
+		return redacted
 	}
 	return s.NormalizedSQL
 }

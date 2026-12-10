@@ -20,6 +20,15 @@ type Result struct {
 	Warnings   []string
 }
 
+// Use the same adapters for top-level SQL and stored-program body members:
+// the base grammar alone does not recognize these sensitive families.
+func parseSensitiveDeclaration(sql string) (ast.StmtNode, bool) {
+	if node, ok := parseMySQLServer(sql); ok {
+		return node, true
+	}
+	return parseMySQLSpatialReference(sql)
+}
+
 // New returns a TiDB-backed parser adapter.
 func New() *Parser {
 	return &Parser{}
@@ -51,16 +60,8 @@ func (p *Parser) Parse(ctx context.Context, sql string) (Result, error) {
 		// the structural paths; anything ambiguous falls through so the
 		// real grammar owns the diagnostics (T25/#104).
 		parsed, warns = []ast.StmtNode{ts}, nil
-	} else if srv, srvOK := parseMySQLServer(sql); srvOK {
-		// The MySQL SERVER family — CREATE/ALTER/DROP SERVER — is
-		// claimed whole-input; option payloads stay opaque and the
-		// serialized output renders the redacted shape (T26/#105).
-		parsed, warns = []ast.StmtNode{srv}, nil
-	} else if srs, srsOK := parseMySQLSpatialReference(sql); srsOK {
-		// The MySQL spatial reference system family — CREATE [OR
-		// REPLACE] [IF NOT EXISTS] and DROP [IF EXISTS] — claimed
-		// whole-input; DEFINITION payloads stay opaque (T26/#105).
-		parsed, warns = []ast.StmtNode{srs}, nil
+	} else if sensitive, ok := parseSensitiveDeclaration(sql); ok {
+		parsed, warns = []ast.StmtNode{sensitive}, nil
 	} else if inst, instOK := parseMySQLAlterInstance(sql); instOK {
 		// The MySQL-only ALTER INSTANCE subaction ROTATE INNODB MASTER
 		// KEY is claimed whole-input; RELOAD TLS stays on the native

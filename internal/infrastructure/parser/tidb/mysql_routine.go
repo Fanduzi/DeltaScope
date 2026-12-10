@@ -612,6 +612,9 @@ func classifyRoutineMember(sqlText string, seg []sqlTok, depth int, count *int) 
 // the shared grammar — failures stay bounded members with the reason.
 func classifyRoutineSQLMember(sqlText string, seg []sqlTok, offset int) routineInnerMember {
 	raw := sqlText[seg[0].start:seg[len(seg)-1].end]
+	if node, ok := parseSensitiveDeclaration(raw); ok {
+		return routineInnerMember{node: node, raw: raw, offset: offset}
+	}
 	stmts, _, err := parser.New().Parse(raw, "", "")
 	switch {
 	case err != nil:

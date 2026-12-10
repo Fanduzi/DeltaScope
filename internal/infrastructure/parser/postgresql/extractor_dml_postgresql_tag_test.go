@@ -119,6 +119,11 @@ func TestExtractDMLJoinCondition(t *testing.T) {
 		wantHasJoin   bool
 		wantHasJoinOn bool
 	}{
+		{"independent filters", "delete from accounts a using flags f where a.status = 'active' and f.enabled = true", true, false},
+		{"unjoined sibling", "delete from accounts a using flags f, tenants t where a.id = f.account_id", true, false},
+		{"transitively joined sibling", "delete from accounts a using flags f, tenants t where t.id = f.tenant_id and a.id = f.account_id", true, true},
+		{"optional OR link", "delete from accounts a using flags f where a.id = f.account_id or f.enabled", true, false},
+		{"unqualified comparison", "delete from accounts using flags where id = src_id", true, true},
 		{
 			name:          "single table update",
 			sql:           "update users set name = 'x' where id = 1",

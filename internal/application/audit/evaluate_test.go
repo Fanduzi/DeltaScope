@@ -55,6 +55,41 @@ func (r testGlobalRule) EvaluateAll(ctx context.Context, statements []spec.State
 	}}, nil
 }
 
+func TestSensitiveMemberRedactsStoredProgram(t *testing.T) {
+	const body = "BEGIN IF 1 THEN CREATE SERVER srv FOREIGN DATA WRAPPER mysql OPTIONS (PASSWORD 'marker168'); END IF; END"
+	for header, prefix := range map[string]string{
+		"CREATE PROCEDURE": "CREATE PROCEDURE p() ",
+		"CREATE TRIGGER":   "CREATE TRIGGER tr BEFORE INSERT ON items FOR EACH ROW ",
+		"CREATE EVENT":     "CREATE EVENT ev ON SCHEDULE EVERY 1 DAY DO ",
+	} {
+		r, err := AuditSQL(context.Background(), Request{Dialect: spec.DialectMySQL, SQL: prefix + body})
+		if err != nil || len(r.Statements) != 1 {
+			t.Fatalf("%s: audit failed: %v", header, err)
+		}
+		want := header + " <redacted>"
+		if r.Statements[0].RawSQL != want || r.Statements[0].NormalizedSQL != want {
+			t.Errorf("%s: missing parent redaction", header)
+		}
+		for _, u := range r.Unsupported {
+			if u.SQL != want {
+				t.Errorf("%s: missing unsupported redaction", header)
+			}
+		}
+	}
+}
+
+func TestUnsupportedSQLCannotOverrideCredentialRedaction(t *testing.T) {
+	stmt := spec.Statement{Dialect: spec.DialectPostgreSQL, RawSQL: "secret", NormalizedSQL: "secret", Unsupported: &spec.UnsupportedDetail{Feature: "alter_user_mapping", SQL: "secret"}}
+	r, err := EvaluateStatements(context.Background(), rule.NewRegistry(), []spec.Statement{stmt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = "ALTER USER MAPPING <redacted>"
+	if len(r.Unsupported) != 1 || r.Unsupported[0].SQL != want || len(r.Statements) != 1 || r.Statements[0].RawSQL != want || r.Statements[0].NormalizedSQL != want {
+		t.Fatal("unsupported SQL field overrode redaction")
+	}
+}
+
 func TestEvaluateProducesReportFlowOutput(t *testing.T) {
 	t.Parallel()
 	registry := rule.NewRegistry()

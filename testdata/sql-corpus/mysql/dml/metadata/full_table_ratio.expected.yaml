@@ -1,0 +1,26 @@
+name: full_table_ratio
+dialect: mysql
+category: dml
+expect:
+  parse_ok: true
+  statement_kind: dml
+  operation: delete
+  unsupported:
+    count: 0
+  findings:
+    include: [dml.impact.ratio.max_percent]
+  impact:
+    estimated_ratio: 1.0
+config:
+  rules:
+    dml.impact.ratio.max_percent:
+      enabled: true
+      params:
+        value: 10
+metadata:
+  schema: app
+  tables:
+    items:
+      exists: true
+      options:
+        table_rows: "1000"

@@ -29,6 +29,8 @@ func evaluateStatementsWithSuppressions(ctx context.Context, registry *rule.Regi
 		if err := ctx.Err(); err != nil {
 			return report.Result{}, err
 		}
+		publicSQL, normalizedSQL := statement.PublicSQL(), statement.PublicNormalizedSQL()
+		sensitive := statement.SensitiveSQL()
 		coverage, gaps := statementCoverage(statement.Dialect, statement)
 		if statement.Unsupported != nil || statement.ResourceLimit != nil {
 			if statement.ResourceLimit == nil {
@@ -36,11 +38,11 @@ func evaluateStatementsWithSuppressions(ctx context.Context, registry *rule.Regi
 			}
 			for _, item := range gaps {
 				item.Index = idx
-				if statement.SensitiveSQL() {
+				if sensitive {
 					// A sensitive family's public SQL is always the
 					// fixed-shape rendering — a pre-set item.SQL can
 					// never outrank it (T26/#105).
-					item.SQL = statement.PublicSQL()
+					item.SQL = publicSQL
 				} else if item.SQL == "" {
 					item.SQL = statement.RawSQL
 				}
@@ -49,8 +51,8 @@ func evaluateStatementsWithSuppressions(ctx context.Context, registry *rule.Regi
 			statementResults = append(statementResults, attributeStatement(report.StatementResult{
 				Index:         idx,
 				Kind:          statement.Kind.String(),
-				RawSQL:        statement.PublicSQL(),
-				NormalizedSQL: statement.PublicNormalizedSQL(),
+				RawSQL:        publicSQL,
+				NormalizedSQL: normalizedSQL,
 				Coverage:      coverage,
 			}, statement))
 			if err := ctx.Err(); err != nil {
@@ -113,8 +115,8 @@ func evaluateStatementsWithSuppressions(ctx context.Context, registry *rule.Regi
 
 		for i := range gaps {
 			gaps[i].Index = idx
-			if statement.SensitiveSQL() {
-				gaps[i].SQL = statement.PublicSQL()
+			if sensitive {
+				gaps[i].SQL = publicSQL
 			} else if gaps[i].SQL == "" {
 				gaps[i].SQL = statement.RawSQL
 			}
@@ -141,8 +143,8 @@ func evaluateStatementsWithSuppressions(ctx context.Context, registry *rule.Regi
 		statementResults = append(statementResults, attributeStatement(report.StatementResult{
 			Index:         idx,
 			Kind:          statement.Kind.String(),
-			RawSQL:        statement.PublicSQL(),
-			NormalizedSQL: statement.PublicNormalizedSQL(),
+			RawSQL:        publicSQL,
+			NormalizedSQL: normalizedSQL,
 			Findings:      findings,
 			EvidenceGaps:  eval.EvidenceGaps,
 			Impact:        reportImpact(statement),

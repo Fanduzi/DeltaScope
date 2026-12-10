@@ -43,12 +43,7 @@ func tableRefsJoin(tableRefs *ast.TableRefsClause) *ast.Join {
 }
 
 func extractMutationTables(join *ast.Join) []spec.Table {
-	refs := extractMutationTableRefs(join)
-	tables := make([]spec.Table, 0, len(refs))
-	for _, ref := range refs {
-		tables = append(tables, ref.table)
-	}
-	return tables
+	return mutationTablesFromRefs(extractMutationTableRefs(join))
 }
 
 type mutationTableRef struct {
@@ -87,19 +82,10 @@ func collectMutationTableRefs(node ast.ResultSetNode, refs *[]mutationTableRef) 
 }
 
 func appendMutationTableRef(refs *[]mutationTableRef, ref mutationTableRef) {
-	if ref.table.Name == "" || containsTableRefs(*refs, ref.table.Schema, ref.table.Name) {
+	if ref.table.Name == "" {
 		return
 	}
 	*refs = append(*refs, ref)
-}
-
-func containsTableRefs(items []mutationTableRef, schema string, name string) bool {
-	for _, item := range items {
-		if strings.EqualFold(item.table.Schema, schema) && strings.EqualFold(item.table.Name, name) {
-			return true
-		}
-	}
-	return false
 }
 
 func extractUpdateMutationTables(stmt *ast.UpdateStmt, join *ast.Join) []spec.Table {
@@ -125,17 +111,21 @@ func extractUpdateMutationTables(stmt *ast.UpdateStmt, join *ast.Join) []spec.Ta
 		return nil
 	}
 
-	tables := make([]spec.Table, 0, len(targetQualifiers))
-	for _, ref := range refs {
-		for _, qualifier := range targetQualifiers {
-			if mutationTableRefMatches(ref, qualifier) {
-				tables = append(tables, ref.table)
-				break
-			}
+	written := make(map[spec.Table]bool, len(targetQualifiers))
+	for _, qualifier := range targetQualifiers {
+		target, ok := resolveMutationTable(refs, qualifier)
+		if !ok {
+			return nil
 		}
+		written[target] = true
 	}
-	if len(tables) != len(targetQualifiers) {
-		return nil
+	// Keep FROM order for consumers of the primary (first) mutation target.
+	tables := make([]spec.Table, 0, len(written))
+	for _, ref := range refs {
+		if written[ref.table] {
+			tables = append(tables, ref.table)
+			delete(written, ref.table)
+		}
 	}
 	return tables
 }
@@ -144,12 +134,23 @@ func extractDeleteMutationTables(stmt *ast.DeleteStmt, join *ast.Join) []spec.Ta
 	if stmt.Tables == nil || len(stmt.Tables.Tables) == 0 {
 		return extractMutationTables(join)
 	}
+	refs := extractMutationTableRefs(join)
 	tables := make([]spec.Table, 0, len(stmt.Tables.Tables))
 	for _, table := range stmt.Tables.Tables {
-		if table == nil || table.Name.L == "" || containsTable(tables, table.Schema.L, table.Name.L) {
+		if table == nil || table.Name.L == "" {
 			continue
 		}
-		tables = append(tables, spec.Table{Schema: table.Schema.L, Name: table.Name.L})
+		qualifier := table.Name.L
+		if table.Schema.L != "" {
+			qualifier = table.Schema.L + "." + qualifier
+		}
+		target, ok := resolveMutationTable(refs, qualifier)
+		if !ok {
+			target = spec.Table{Schema: table.Schema.L, Name: table.Name.L}
+		}
+		if !containsTable(tables, target.Schema, target.Name) {
+			tables = append(tables, target)
+		}
 	}
 	return tables
 }
@@ -157,16 +158,24 @@ func extractDeleteMutationTables(stmt *ast.DeleteStmt, join *ast.Join) []spec.Ta
 func mutationTablesFromRefs(refs []mutationTableRef) []spec.Table {
 	tables := make([]spec.Table, 0, len(refs))
 	for _, ref := range refs {
-		tables = append(tables, ref.table)
+		if !containsTable(tables, ref.table.Schema, ref.table.Name) {
+			tables = append(tables, ref.table)
+		}
 	}
 	return tables
 }
 
-func mutationTableRefMatches(ref mutationTableRef, qualifier string) bool {
-	if strings.EqualFold(ref.alias, qualifier) || strings.EqualFold(ref.table.Name, qualifier) {
-		return true
+func resolveMutationTable(refs []mutationTableRef, qualifier string) (spec.Table, bool) {
+	var match spec.Table
+	for _, ref := range refs {
+		if ref.alias == qualifier || (ref.alias == "" && (ref.table.Name == qualifier || ref.table.Schema+"."+ref.table.Name == qualifier)) {
+			if match.Name != "" {
+				return spec.Table{}, false
+			}
+			match = ref.table
+		}
 	}
-	return ref.table.Schema != "" && strings.EqualFold(ref.table.Schema+"."+ref.table.Name, qualifier)
+	return match, match.Name != ""
 }
 
 func containsStringFold(values []string, value string) bool {
@@ -188,19 +197,15 @@ func containsTable(items []spec.Table, schema string, name string) bool {
 }
 
 func joinHasOn(join *ast.Join) bool {
-	if join == nil {
+	if !joinExists(join) || join.On == nil {
 		return false
 	}
-	if join.On != nil {
-		return true
+	for _, child := range []ast.ResultSetNode{join.Left, join.Right} {
+		if nested, ok := child.(*ast.Join); ok && joinExists(nested) && !joinHasOn(nested) {
+			return false
+		}
 	}
-	if left, ok := join.Left.(*ast.Join); ok && joinHasOn(left) {
-		return true
-	}
-	if right, ok := join.Right.(*ast.Join); ok && joinHasOn(right) {
-		return true
-	}
-	return false
+	return true
 }
 
 func joinExists(join *ast.Join) bool {

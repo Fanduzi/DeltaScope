@@ -26,22 +26,22 @@ const (
 	scanDollarQuote
 )
 
-// delimChange records a client DELIMITER directive: at byte offset the
-// statement terminator switches to delim. Directive lines are client
-// framing, not database SQL (issue #106 T27).
-type delimChange struct {
-	offset int
-	delim  string
-}
-
-func splitSQLStatements(sql string, dialect spec.Dialect) []statementChunk {
+func splitSQLStatements(scanText string, dialect spec.Dialect) []statementChunk {
 	chunks := make([]statementChunk, 0)
-	// Client DELIMITER directives are blanked same-width before scanning
-	// (byte offsets and line/column positions stay 1:1 with the authored
-	// input); the terminator list they produce drives boundary matching.
-	scanText, changes := blankDelimiterDirectives(sql, dialect)
 	delim := ";"
-	nextChange := 0
+	var blanked []byte // allocated only for MySQL client input with real directives
+	pos := sourceCursor{line: 1, column: 1}
+	appendChunk := func(start, end int) {
+		raw := scanText[start:end]
+		if blanked != nil {
+			raw = string(blanked[start:end])
+		}
+		trimmed := strings.TrimLeftFunc(raw, unicode.IsSpace)
+		if statement := strings.TrimSpace(trimmed); statement != "" {
+			pos.advance(scanText, start+len(raw)-len(trimmed))
+			chunks = append(chunks, statementChunk{SQL: statement, Line: pos.line, Column: pos.column})
+		}
+	}
 
 	state, start, blockDepth := scanNormal, 0, 0
 	dollarQuote := ""
@@ -72,6 +72,9 @@ func splitSQLStatements(sql string, dialect spec.Dialect) []statementChunk {
 		// EVENT — ALTER EVENT ... DO BEGIN…END is the sole ALTER form whose
 		// clause introduces a compound body (T30/#109).
 		prefix := scanText[start:upto]
+		if blanked != nil {
+			prefix = string(blanked[start:upto])
+		}
 		word, words := "", 0
 		firstWord, hasRoutineKind, hasEventKind := "", false, false
 		for i := 0; i < len(prefix); {
@@ -130,15 +133,23 @@ func splitSQLStatements(sql string, dialect spec.Dialect) []statementChunk {
 	}
 
 	for i := 0; i < len(scanText); {
-		if nextChange < len(changes) && i >= changes[nextChange].offset {
-			delim = changes[nextChange].delim
-			nextChange++
-		}
 		switch state {
 		case scanNormal:
+			if dialect != spec.DialectPostgreSQL && (i == 0 || scanText[i-1] == '\n') {
+				if d, end := clientDelimiter(scanText, i); d != "" {
+					if blanked == nil {
+						blanked = []byte(scanText)
+					}
+					for j := i; j < end; j++ {
+						blanked[j] = ' '
+					}
+					delim, i = d, end
+					continue
+				}
+			}
 			switch {
 			case delim == ";" && scanText[i] == ';' && routineDepth <= 0:
-				chunks = appendStatementChunk(chunks, scanText, start, i+1)
+				appendChunk(start, i+1)
 				start = i + 1
 				i++
 				chunkHasRoutineHead = -1
@@ -150,7 +161,7 @@ func splitSQLStatements(sql string, dialect spec.Dialect) []statementChunk {
 				// Non-";" terminators are client framing (DELIMITER //, $$,
 				// …): they bound the statement but are never part of the SQL
 				// handed to the parser (T27/#106).
-				chunks = appendStatementChunk(chunks, scanText, start, i)
+				appendChunk(start, i)
 				start = i + len(delim)
 				i += len(delim)
 				chunkHasRoutineHead = -1
@@ -279,55 +290,22 @@ func splitSQLStatements(sql string, dialect spec.Dialect) []statementChunk {
 			}
 		}
 	}
-	return appendStatementChunk(chunks, scanText, start, len(scanText))
+	appendChunk(start, len(scanText))
+	return chunks
 }
 
-// blankDelimiterDirectives blanks client `DELIMITER <d>` directive lines
-// same-width (every non-newline byte becomes a space) and returns the
-// rewritten scan text plus the ordered terminator changes. A directive
-// is a line whose first non-whitespace word is DELIMITER — the exact
-// client framing mysqldump-style exports emit; it is never database SQL.
-func blankDelimiterDirectives(sql string, dialect spec.Dialect) (string, []delimChange) {
-	if dialect == spec.DialectPostgreSQL || !strings.Contains(strings.ToLower(sql), "delimiter") {
-		return sql, nil
+// Called only at a line start in normal lexical state, never inside SQL text.
+func clientDelimiter(sql string, start int) (string, int) {
+	const keyword = "delimiter"
+	rest := strings.TrimLeft(sql[start:], " \t")
+	if len(rest) <= len(keyword) || !strings.EqualFold(rest[:len(keyword)], keyword) || (rest[len(keyword)] != ' ' && rest[len(keyword)] != '\t') {
+		return "", start
 	}
-	var changes []delimChange
-	blank := []byte(sql)
-	lineStart := 0
-	for lineStart < len(sql) {
-		lineEnd := strings.IndexByte(sql[lineStart:], '\n')
-		end := len(sql)
-		if lineEnd >= 0 {
-			end = lineStart + lineEnd
-		}
-		line := sql[lineStart:end]
-		rest := strings.TrimLeft(line, " \t")
-		if len(rest) > len("delimiter") && strings.EqualFold(rest[:len("delimiter")], "delimiter") && (rest[len("delimiter")] == ' ' || rest[len("delimiter")] == '\t') {
-			d := strings.TrimSpace(rest[len("delimiter"):])
-			// A directive line's payload is the first non-space token;
-			// mysql accepts anything here — only a non-empty token is a
-			// valid terminator change.
-			if token := strings.Fields(d); len(token) > 0 {
-				d = token[0]
-				if d != "" {
-					// Blank the directive line except its newline so byte
-					// offsets and line numbers are preserved exactly.
-					for i := lineStart; i < end; i++ {
-						blank[i] = ' '
-					}
-					changes = append(changes, delimChange{offset: end, delim: d})
-				}
-			}
-		}
-		if lineEnd < 0 {
-			break
-		}
-		lineStart = end + 1
+	line, _, _ := strings.Cut(rest[len(keyword):], "\n")
+	if fields := strings.Fields(line); len(fields) > 0 {
+		return fields[0], len(sql) - len(rest) + len(keyword) + len(line)
 	}
-	if len(changes) == 0 {
-		return sql, nil
-	}
-	return string(blank), changes
+	return "", start
 }
 
 func isPostgreSQLEscapeString(sql string, quote int) bool {
@@ -339,18 +317,6 @@ func isPostgreSQLEscapeString(sql string, quote int) bool {
 	}
 	previous, _ := utf8.DecodeLastRuneInString(sql[:quote-1])
 	return !isDollarTagPart(previous) && previous != '$'
-}
-
-func appendStatementChunk(chunks []statementChunk, source string, start, end int) []statementChunk {
-	raw := source[start:end]
-	trimmedLeft := strings.TrimLeftFunc(raw, unicode.IsSpace)
-	statement := strings.TrimSpace(trimmedLeft)
-	if statement == "" {
-		return chunks
-	}
-	offset := start + len(raw) - len(trimmedLeft)
-	line, column := lineColumnAt(source, offset)
-	return append(chunks, statementChunk{SQL: statement, Line: line, Column: column})
 }
 
 func scanQuoted(sql string, i int, quote byte, backslashEscapes bool, state *int) int {
@@ -412,14 +378,20 @@ func isDollarTagPart(char rune) bool {
 	return isDollarTagStart(char) || char >= '0' && char <= '9'
 }
 
-func lineColumnAt(source string, offset int) (int, int) {
-	line, column := 1, 1
-	for i := 0; i < offset && i < len(source); i++ {
-		if source[i] == '\n' {
-			line, column = line+1, 1
+type sourceCursor struct{ offset, line, column int }
+
+func (p *sourceCursor) advance(source string, offset int) {
+	for ; p.offset < offset && p.offset < len(source); p.offset++ {
+		if source[p.offset] == '\n' {
+			p.line, p.column = p.line+1, 1
 		} else {
-			column++
+			p.column++
 		}
 	}
-	return line, column
+}
+
+func lineColumnAt(source string, offset int) (int, int) {
+	pos := sourceCursor{line: 1, column: 1}
+	pos.advance(source, offset)
+	return pos.line, pos.column
 }

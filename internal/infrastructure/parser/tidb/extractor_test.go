@@ -489,6 +489,29 @@ func TestExtractorHelperMappingsCoverSwitchVariants(t *testing.T) {
 	}
 }
 
+func TestMutationJoinConditionsAndAliases(t *testing.T) {
+	for _, sql := range []string{
+		"update a join b on a.id = b.id cross join c set a.x = 1 where a.id = 1",
+		"update a cross join b join c on b.id = c.id set a.x = 1 where a.id = 1",
+		"update a join (b cross join c) on a.id = b.id set a.x = 1 where a.id = 1",
+		"update a join b using (id) set a.x = 1 where a.id = 1",
+		"update a natural join b set a.x = 1 where a.id = 1",
+	} {
+		if dml := extractSingleStatement(t, sql).DML; !dml.HasJoin || dml.HasJoinOn {
+			t.Fatalf("expected missing ON for %s", sql)
+		}
+	}
+	for _, sql := range []string{
+		"delete i from app.items i join app.other o on i.id = o.id where i.id = 1",
+		"delete i from app.items j join app.items i on i.id = j.id where i.id = 1",
+	} {
+		dml := extractSingleStatement(t, sql).DML
+		if !dml.HasJoinOn || len(dml.MutationTargets) != 1 || dml.MutationTargets[0].Schema != "app" || dml.MutationTargets[0].Name != "items" {
+			t.Fatalf("unexpected DELETE facts: %+v", dml)
+		}
+	}
+}
+
 func TestExtractorHelperPredicatesAndAlterVariants(t *testing.T) {
 	t.Parallel()
 	updateMissingWhere := parsedNode(t, `update users set name = 'x'`).(*ast.UpdateStmt)

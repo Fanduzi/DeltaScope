@@ -107,32 +107,20 @@ func refineImpactEstimateWithMetadata(statement spec.Statement, estimate *spec.I
 		return estimate
 	}
 
-	if statement.DML != nil && statement.DML.PredicateShape == spec.PredicateShapeUniqueEquality && metadataConfirmsPrimaryKeyID(statement) {
-		refined := cloneImpactEstimate(estimate)
-		if estimate.Source != spec.ImpactSourcePlan {
+	refined := cloneImpactEstimate(estimate)
+	if refined.Source != spec.ImpactSourcePlan {
+		refined.Source = spec.ImpactSourceMetadata
+		if statement.DML != nil && statement.DML.PredicateShape == spec.PredicateShapeUniqueEquality && metadataConfirmsPrimaryKeyID(statement) {
 			refined.EstimatedRows = ptrInt64(1)
 			refined.RiskLevel = spec.ImpactRiskLow
 			refined.Confidence = spec.ImpactConfidenceHigh
-			refined.Source = spec.ImpactSourceMetadata
 			refined.ReasonCodes = []string{"pk_equality"}
 			refined.Notes = []string{"metadata confirmed PRIMARY(id) for the target table"}
 		}
-
-		if ratio, ok := estimateRatioFromTableRows(statement.Metadata.TargetTable); ok {
-			refined.EstimatedRatio = ptrFloat64(rowsToRatio(refined.EstimatedRows, ratio))
-			refined.Notes = append(refined.Notes, "table_rows metadata refined the affected-row ratio")
-		}
-
-		return refined
 	}
-
-	refined := cloneImpactEstimate(estimate)
-	if ratio, ok := estimateRatioFromTableRows(statement.Metadata.TargetTable); ok {
-		refined.EstimatedRatio = ptrFloat64(rowsToRatio(refined.EstimatedRows, ratio))
+	if ratio, ok := estimateRatioFromTableRows(refined.EstimatedRows, statement.Metadata.TargetTable); ok {
+		refined.EstimatedRatio = ptrFloat64(ratio)
 		refined.Notes = append(refined.Notes, "table_rows metadata refined the affected-row ratio")
-	}
-	if refined.Source != spec.ImpactSourcePlan {
-		refined.Source = spec.ImpactSourceMetadata
 	}
 	return refined
 }
@@ -152,8 +140,8 @@ func metadataConfirmsPrimaryKeyID(statement spec.Statement) bool {
 	return len(primaryKey.Columns) == 1 && strings.EqualFold(primaryKey.Columns[0], "id")
 }
 
-func estimateRatioFromTableRows(snapshot *spec.TableSnapshot) (float64, bool) {
-	if snapshot == nil || snapshot.Options == nil {
+func estimateRatioFromTableRows(estimatedRows *int64, snapshot *spec.TableSnapshot) (float64, bool) {
+	if estimatedRows == nil || snapshot == nil || snapshot.Options == nil {
 		return 0, false
 	}
 
@@ -167,29 +155,22 @@ func estimateRatioFromTableRows(snapshot *spec.TableSnapshot) (float64, bool) {
 		return 0, false
 	}
 
-	return 1 / float64(rows), true
-}
-
-func rowsToRatio(estimatedRows *int64, singleRowRatio float64) float64 {
-	if estimatedRows == nil {
-		return singleRowRatio
-	}
-	if *estimatedRows <= 0 {
-		return 0
-	}
-	ratio := float64(*estimatedRows) * singleRowRatio
-	if ratio > 1 {
-		return 1
-	}
-	return ratio
+	return min(1, float64(max(0, *estimatedRows))/float64(rows)), true
 }
 
 func supportsPlannerImpact(statement spec.Statement) bool {
 	if statement.DML == nil {
 		return false
 	}
-	if statement.Metadata != nil && (statement.Metadata.PGTargetStale || (statement.Metadata.TargetTable != nil && statement.Metadata.TargetTable.Prospective)) {
-		return false
+	if md := statement.Metadata; md != nil {
+		if md.PGTargetStale || (md.TargetTable != nil && md.TargetTable.Prospective) {
+			return false
+		}
+		for _, binding := range md.TargetTables {
+			if binding.Ambiguous || (binding.Snapshot != nil && binding.Snapshot.Temporary) {
+				return false // A live planner cannot see the batch's temporary namespace.
+			}
+		}
 	}
 	switch statement.DML.Operation {
 	case spec.DMLOperationUpdate, spec.DMLOperationDelete:

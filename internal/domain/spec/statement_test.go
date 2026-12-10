@@ -6,6 +6,23 @@ import (
 	"testing"
 )
 
+func TestSensitiveSQLTraversesStoredBodiesAndUnsupportedFamilies(t *testing.T) {
+	leaf := RoutineBodyStatement{Statement: Statement{DDL: &DDL{Server: &ServerDeclaration{Kind: ServerKindCreate}}}}
+	branch := &RoutineBody{Statements: []RoutineBodyStatement{leaf}}
+	body := &RoutineBody{Statements: []RoutineBodyStatement{{Declare: &RoutineDeclare{Member: &RoutineBodyStatement{Compound: &RoutineCompound{Branches: []*RoutineBody{branch}}}}}}}
+	for want, stmt := range map[string]Statement{
+		"CREATE PROCEDURE <redacted>":   {DDL: &DDL{Routine: &RoutineDeclaration{Body: body}}},
+		"CREATE TRIGGER <redacted>":     {DDL: &DDL{Trigger: &TriggerDeclaration{Body: body}}},
+		"ALTER EVENT <redacted>":        {DDL: &DDL{Operation: DDLOperationAlterEvent, Event: &EventDeclaration{Body: body}}},
+		"ALTER SUBSCRIPTION <redacted>": {Dialect: DialectPostgreSQL, Unsupported: &UnsupportedDetail{Feature: "alter_subscription"}},
+	} {
+		stmt.RawSQL, stmt.NormalizedSQL = "authored secret", "normalized secret"
+		if !stmt.SensitiveSQL() || stmt.PublicSQL() != want || stmt.PublicNormalizedSQL() != want {
+			t.Errorf("expected %s", want)
+		}
+	}
+}
+
 func TestKindAndDialectStringReturnUnderlyingValue(t *testing.T) {
 	t.Parallel()
 	if got := KindDDL.String(); got != "ddl" {

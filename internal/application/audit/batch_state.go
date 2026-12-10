@@ -573,8 +573,7 @@ func (s *batchState) apply(ctx context.Context, statement spec.Statement) error 
 		return nil
 	}
 	if statement.Kind != spec.KindDDL || statement.DDL == nil {
-		s.applyDMLMutation(statement)
-		return nil
+		return s.applyDMLMutation(ctx, statement)
 	}
 	ddl := statement.DDL
 	if (ddl.Operation == spec.DDLOperationCreateTable || ddl.Operation == spec.DDLOperationAlterTable) &&
@@ -894,20 +893,24 @@ func presentIncompleteEntry(schema, table string) *batchTableEntry {
 // applyDMLMutation clears row and index statistics on mutation targets —
 // INSERT/UPDATE/DELETE change row counts without changing structure, so a
 // cached table_rows or cardinality must not be blindly reused afterwards.
-func (s *batchState) applyDMLMutation(statement spec.Statement) {
+func (s *batchState) applyDMLMutation(ctx context.Context, statement spec.Statement) error {
 	if statement.DML == nil {
-		return
+		return nil
 	}
 	for _, target := range statement.DML.MutationTargetTables() {
-		key := s.keyFor(s.schema, target)
-		entry, ok := s.entries[key]
-		if !ok || entry.state != tablePresent || entry.shape == nil {
-			continue
+		ns, entry, key, err := s.bindTarget(ctx, statement, target)
+		if ns == namespaceAmbiguous {
+			// The temp slot is already unknown; the mutation might have hit the catalog.
+			entry, err = s.resolve(ctx, key, s.effectiveSchema(s.schema, target), target.Name)
 		}
-		shape := cloneTableSnapshot(entry.shape)
-		clearMutationStats(shape)
-		s.entries[key] = &batchTableEntry{state: tablePresent, shape: shape, displaySchema: entry.displaySchema, displayTable: entry.displayTable}
+		if err != nil {
+			return err
+		}
+		if entry != nil && entry.state == tablePresent && entry.shape != nil {
+			clearMutationStats(entry.shape)
+		}
 	}
+	return nil
 }
 
 // clearMutationStats removes the statistics a mutation can no longer vouch

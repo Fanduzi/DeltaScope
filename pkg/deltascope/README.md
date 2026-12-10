@@ -2,6 +2,8 @@
 
 Stable public package surface for library consumers.
 
+Audit results carry fixed redacted SQL, not the authored text, for PostgreSQL subscription/server/user-mapping CREATE and ALTER statements and MySQL stored programs containing sensitive static statements. This applies equally to raw SQL, normalized SQL, and unsupported entries; see the [audit privacy decision](../../docs/decisions/2026-12-11-v1-0-2-audit-semantics-and-redaction.md).
+
 ## Files
 
 | File | Responsibility |

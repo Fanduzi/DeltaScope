@@ -2,6 +2,8 @@
 
 Build-tagged PostgreSQL parser adapter for parser wiring and parser-neutral extractor handoff.
 
+For `UPDATE … FROM` and `DELETE … USING`, comparison conjuncts must connect each comma-separated source component to the Mutation Target, directly or through another source. Separate filters do not make a join. A conditioned explicit join tree is one component; unqualified column pairs are a bounded single-source heuristic, not catalog-resolved identities.
+
 ## Files
 
 | File | Responsibility |

@@ -282,7 +282,7 @@ func (w *routineBodyWalker) evalMemberStatement(inner spec.Statement, env map[st
 	if inner.Unsupported != nil {
 		item := *inner.Unsupported
 		item.Index = w.parentIndex
-		item.SQL = inner.RawSQL
+		item.SQL = inner.PublicSQL()
 		if w.parent.File != "" {
 			if loc := rule.ChildLocation(w.parent, inner.Line, inner.Column); loc != nil && loc.Line > 0 {
 				item.File, item.Line, item.Column = loc.File, loc.Line, loc.Column
@@ -350,7 +350,7 @@ func (w *routineBodyWalker) appendMemberGap(inner spec.Statement, memberIdx int,
 		Index:   w.parentIndex,
 		Feature: feature,
 		Reason:  spec.UnsupportedUnauditedReason,
-		SQL:     inner.RawSQL,
+		SQL:     inner.PublicSQL(),
 		Metadata: map[string]any{
 			w.scope:             w.routine,
 			w.scope + "_member": memberIdx,

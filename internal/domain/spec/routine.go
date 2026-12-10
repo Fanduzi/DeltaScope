@@ -168,6 +168,34 @@ type RoutineBody struct {
 	Statements []RoutineBodyStatement `json:"-"`
 }
 
+func (b *RoutineBody) sensitiveSQL() bool {
+	if b != nil {
+		for i := range b.Statements {
+			if b.Statements[i].sensitiveSQL() {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (m *RoutineBodyStatement) sensitiveSQL() bool {
+	if m.SensitiveSQL() {
+		return true
+	}
+	if c := m.Compound; c != nil {
+		if c.Body.sensitiveSQL() {
+			return true
+		}
+		for _, branch := range c.Branches {
+			if branch.sensitiveSQL() {
+				return true
+			}
+		}
+	}
+	return m.Declare != nil && m.Declare.Member != nil && m.Declare.Member.sensitiveSQL()
+}
+
 // RoutineDeclaration is the modeled CREATE PROCEDURE/FUNCTION
 // definition. Fields record definitional facts only — the model never
 // predicts runtime branches or applies body effects to outer state.

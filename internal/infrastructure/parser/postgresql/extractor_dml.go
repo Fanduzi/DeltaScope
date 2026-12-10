@@ -58,26 +58,26 @@ func pgMutationJoinSatisfied(relation *pg_query.RangeVar, clause []*pg_query.Nod
 	if where == nil || !pgClauseJoinsHaveCondition(clause) {
 		return false
 	}
-	targetQual := pgRelationEffectiveQualifier(relation)
-	sourceQuals := make(map[string]struct{})
-	for _, node := range clause {
-		collectPGClauseQualifiers(node, sourceQuals)
+	// Each conditioned join tree is one source component. WHERE comparisons
+	// add undirected edges; independent filters and OR arms cannot add one.
+	components := map[string]int{pgRelationEffectiveQualifier(relation): 0}
+	for i, node := range clause {
+		collectPGClauseQualifiers(node, components, i+1)
 	}
-	var refs pgWhereQualifierSummary
-	collectPGWhereQualifiers(where, targetQual, sourceQuals, &refs)
-	if refs.targetQualified && refs.sourceQualified {
-		return true
+	edges := make([][]int, len(clause)+1)
+	collectPGJoinEdges(where, components, edges, len(clause) == 1 && clause[0].GetJoinExpr() == nil)
+	seen := map[int]bool{0: true}
+	queue := []int{0}
+	for len(queue) > 0 {
+		for _, next := range edges[queue[0]] {
+			if !seen[next] {
+				seen[next] = true
+				queue = append(queue, next)
+			}
+		}
+		queue = queue[1:]
 	}
-	// When column references are unqualified, require either a pairing with a
-	// qualified opposite side or at least two distinct unqualified columns
-	// (e.g. WHERE id = src_id), rejecting single-column source-only predicates.
-	if refs.targetQualified && refs.unqualifiedCount >= 1 {
-		return true
-	}
-	if refs.sourceQualified && refs.unqualifiedCount >= 1 {
-		return true
-	}
-	return refs.unqualifiedCount >= 2
+	return len(seen) == len(edges)
 }
 
 func pgRelationEffectiveQualifier(relation *pg_query.RangeVar) string {
@@ -85,135 +85,95 @@ func pgRelationEffectiveQualifier(relation *pg_query.RangeVar) string {
 		return ""
 	}
 	if alias := relation.GetAlias().GetAliasname(); alias != "" {
-		return strings.ToLower(alias)
+		return alias
 	}
-	return strings.ToLower(relation.GetRelname())
+	return relation.GetRelname()
 }
 
-func collectPGClauseQualifiers(node *pg_query.Node, out map[string]struct{}) {
+func collectPGClauseQualifiers(node *pg_query.Node, out map[string]int, component int) {
 	if node == nil {
 		return
 	}
 	if rv := node.GetRangeVar(); rv != nil {
 		if q := pgRelationEffectiveQualifier(rv); q != "" {
-			out[q] = struct{}{}
+			out[q] = component
 		}
 		return
 	}
 	if rs := node.GetRangeSubselect(); rs != nil {
 		if alias := rs.GetAlias().GetAliasname(); alias != "" {
-			out[strings.ToLower(alias)] = struct{}{}
+			out[alias] = component
 		}
 		return
 	}
 	if rf := node.GetRangeFunction(); rf != nil {
 		if alias := rf.GetAlias().GetAliasname(); alias != "" {
-			out[strings.ToLower(alias)] = struct{}{}
+			out[alias] = component
 		}
 		return
 	}
 	if je := node.GetJoinExpr(); je != nil {
 		if alias := je.GetAlias().GetAliasname(); alias != "" {
-			out[strings.ToLower(alias)] = struct{}{}
-		}
-		collectPGClauseQualifiers(je.GetLarg(), out)
-		collectPGClauseQualifiers(je.GetRarg(), out)
-	}
-}
-
-type pgWhereQualifierSummary struct {
-	targetQualified  bool
-	sourceQualified  bool
-	unqualifiedCount int
-	unqualifiedSeen  map[string]struct{}
-}
-
-func collectPGWhereQualifiers(node *pg_query.Node, targetQual string, sourceQuals map[string]struct{}, summary *pgWhereQualifierSummary) {
-	if node == nil {
-		return
-	}
-	if colRef := node.GetColumnRef(); colRef != nil {
-		fields := colRef.GetFields()
-		switch len(fields) {
-		case 0:
+			out[alias] = component
 			return
-		case 1:
-			col := strings.ToLower(stringNodeValue(fields[0]))
-			if col == "" {
-				return
-			}
-			if summary.unqualifiedSeen == nil {
-				summary.unqualifiedSeen = make(map[string]struct{})
-			}
-			if _, ok := summary.unqualifiedSeen[col]; !ok {
-				summary.unqualifiedSeen[col] = struct{}{}
-				summary.unqualifiedCount++
-			}
-		default:
-			qual := strings.ToLower(stringNodeValue(fields[len(fields)-2]))
-			if qual == "" {
-				return
-			}
-			if targetQual != "" && qual == targetQual {
-				summary.targetQualified = true
-			}
-			if _, ok := sourceQuals[qual]; ok {
-				summary.sourceQualified = true
-			}
+		}
+		collectPGClauseQualifiers(je.GetLarg(), out, component)
+		collectPGClauseQualifiers(je.GetRarg(), out, component)
+	}
+}
+
+func collectPGJoinEdges(node *pg_query.Node, components map[string]int, edges [][]int, singleSource bool) {
+	if b := node.GetBoolExpr(); b != nil && b.GetBoolop() == pg_query.BoolExprType_AND_EXPR {
+		for _, arg := range b.GetArgs() {
+			collectPGJoinEdges(arg, components, edges, singleSource)
 		}
 		return
 	}
-	if expr := node.GetAExpr(); expr != nil {
-		collectPGWhereQualifiers(expr.GetLexpr(), targetQual, sourceQuals, summary)
-		collectPGWhereQualifiers(expr.GetRexpr(), targetQual, sourceQuals, summary)
+	expr := node.GetAExpr()
+	if expr == nil || len(expr.GetName()) != 1 {
 		return
 	}
-	if boolExpr := node.GetBoolExpr(); boolExpr != nil {
-		for _, arg := range boolExpr.GetArgs() {
-			collectPGWhereQualifiers(arg, targetQual, sourceQuals, summary)
+	switch expr.GetKind() {
+	case pg_query.A_Expr_Kind_AEXPR_OP, pg_query.A_Expr_Kind_AEXPR_DISTINCT, pg_query.A_Expr_Kind_AEXPR_NOT_DISTINCT:
+	default:
+		return
+	}
+	switch stringNodeValue(expr.GetName()[0]) {
+	case "=", "<>", "<", "<=", ">", ">=":
+	default:
+		return
+	}
+	lq, lc := pgJoinColumn(expr.GetLexpr())
+	rq, rc := pgJoinColumn(expr.GetRexpr())
+	if lc == "" || rc == "" {
+		return
+	}
+	left, lok := components[lq]
+	right, rok := components[rq]
+	if !lok || !rok {
+		// Preserve the offline single-source heuristic, but only within
+		// one comparison, never across filters or multiple sources.
+		if !singleSource || (!lok && lq != "") || (!rok && rq != "") || (lq == "" && rq == "" && lc == rc) {
+			return
 		}
-		return
+		left, right = 0, 1
 	}
-	if fn := node.GetFuncCall(); fn != nil {
-		for _, arg := range fn.GetArgs() {
-			collectPGWhereQualifiers(arg, targetQual, sourceQuals, summary)
-		}
-		return
+	edges[left] = append(edges[left], right)
+	edges[right] = append(edges[right], left)
+}
+
+func pgJoinColumn(node *pg_query.Node) (qualifier, column string) {
+	for node.GetTypeCast() != nil {
+		node = node.GetTypeCast().GetArg()
 	}
-	if cast := node.GetTypeCast(); cast != nil {
-		collectPGWhereQualifiers(cast.GetArg(), targetQual, sourceQuals, summary)
-		return
+	fields := node.GetColumnRef().GetFields()
+	if len(fields) == 0 {
+		return "", ""
 	}
-	if nt := node.GetNullTest(); nt != nil {
-		collectPGWhereQualifiers(nt.GetArg(), targetQual, sourceQuals, summary)
-		return
+	if len(fields) > 1 {
+		qualifier = stringNodeValue(fields[len(fields)-2])
 	}
-	if bt := node.GetBooleanTest(); bt != nil {
-		collectPGWhereQualifiers(bt.GetArg(), targetQual, sourceQuals, summary)
-		return
-	}
-	if c := node.GetCoalesceExpr(); c != nil {
-		for _, arg := range c.GetArgs() {
-			collectPGWhereQualifiers(arg, targetQual, sourceQuals, summary)
-		}
-		return
-	}
-	if list := node.GetList(); list != nil {
-		for _, item := range list.GetItems() {
-			collectPGWhereQualifiers(item, targetQual, sourceQuals, summary)
-		}
-		return
-	}
-	if row := node.GetRowExpr(); row != nil {
-		for _, arg := range row.GetArgs() {
-			collectPGWhereQualifiers(arg, targetQual, sourceQuals, summary)
-		}
-		return
-	}
-	if sl := node.GetSubLink(); sl != nil {
-		collectPGWhereQualifiers(sl.GetTestexpr(), targetQual, sourceQuals, summary)
-		return
-	}
+	return qualifier, stringNodeValue(fields[len(fields)-1])
 }
 
 // pgClauseJoinsHaveCondition reports whether every explicit JoinExpr inside a

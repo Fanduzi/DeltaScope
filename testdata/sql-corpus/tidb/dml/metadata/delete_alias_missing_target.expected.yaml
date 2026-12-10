@@ -1,0 +1,17 @@
+name: delete_alias_missing_target
+dialect: tidb
+category: dml
+expect:
+  parse_ok: true
+  statement_kind: dml
+  operation: delete
+  unsupported:
+    count: 0
+  findings:
+    include: [dml.table.exists.require]
+    exclude: [dml.join.on.require]
+metadata:
+  schema: app
+  tables:
+    items:
+      exists: false

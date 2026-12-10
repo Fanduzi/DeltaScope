@@ -11,6 +11,8 @@ against the locked parser, retains source aliases, star and expression
 references and authored offsets, and parses the untouched SELECT. Unmodeled
 query shapes remain incomplete.
 
+Joined mutations require a literal `ON` at each join. UPDATE assignment qualifiers and explicit DELETE targets bind through source aliases to physical tables. Stored body members use the same SERVER and SRS declaration recognizers as top-level SQL.
+
 ## Files
 
 | File | Responsibility |

@@ -4,6 +4,8 @@ Application orchestration for parsing, enriching, and evaluating SQL audit reque
 
 `Request.Files` holds an ordered sequence of `SourceFile` values. Each file gets its own BOM handling, SQL splitting, and source coordinates. The statement budget and Prospective Schema State apply to the batch, and parser failures invalidate later state by batch position. `file_summary.go` derives each file's outcome from the completed audit.
 
+MySQL client delimiters are recognized only outside SQL literals and comments; the splitter advances file coordinates without rescanning earlier chunks. Ordered MySQL/TiDB mutations read and invalidate the temporary slot first. Table row counts refine an impact ratio only when there is also an affected-row estimate: a missing WHERE retains its full-table ratio, and unbounded predicates stay unknown.
+
 ## Files
 
 | File | Responsibility |

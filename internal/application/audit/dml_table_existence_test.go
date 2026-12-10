@@ -210,6 +210,31 @@ func TestAuditMetadataDMLDoesNotCheckInsertSelectSourceTables(t *testing.T) {
 	}
 }
 
+func TestOrderedDMLBindsTemporaryShadow(t *testing.T) {
+	const sql = `CREATE TABLE IF NOT EXISTS users (catalog_id INT);
+CREATE TEMPORARY TABLE users (id INT PRIMARY KEY);
+UPDATE users SET id=2 WHERE id=1; DELETE FROM users WHERE id=2; INSERT INTO users VALUES (3);
+DROP TEMPORARY TABLE users; DELETE FROM users WHERE catalog_id=1;`
+	for _, dialect := range []spec.Dialect{spec.DialectMySQL, spec.DialectTiDB} {
+		t.Run(string(dialect), func(t *testing.T) {
+			provider := &fakeMetadataProvider{snapshot: &spec.TableSnapshot{
+				Exists: true, Table: &spec.Table{Name: "users"}, Columns: []spec.Column{{Name: "catalog_id"}}, Options: map[string]string{"table_rows": "1000"},
+			}}
+			statements := t14r1Enrich(t, dialect, sql, provider)
+			for _, stmt := range statements[2:5] {
+				snap := stmt.Metadata.TargetTable
+				if snap == nil || !snap.Temporary || len(snap.Columns) != 1 || snap.Columns[0].Name != "id" || supportsPlannerImpact(stmt) {
+					t.Fatalf("%s must only see temporary users: %+v", stmt.RawSQL, snap)
+				}
+			}
+			snap := statements[6].Metadata.TargetTable
+			if snap == nil || snap.Temporary || snap.Options["table_rows"] != "1000" || snap.Columns[0].Name != "catalog_id" || len(provider.tableCalls) != 1 {
+				t.Fatalf("shadowed catalog snapshot was changed: %+v, reads %v", snap, provider.tableCalls)
+			}
+		})
+	}
+}
+
 func TestAuditMetadataDMLLookupFailureRemainsAnError(t *testing.T) {
 	t.Parallel()
 
