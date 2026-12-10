@@ -189,12 +189,14 @@ func NewHandler(configPath, version string, opts ...HandlerOption) (http.Handler
 	if err := router.SetTrustedProxies(options.trustedProxies); err != nil {
 		return nil, err
 	}
-	metricsMiddleware, metricsHandler := newMetricsMiddleware()
+	router.Use(requestIDMiddleware(), recoveryMiddleware(options.logger), timeoutMiddleware(options.requestTimeout))
+	var metricsHandler http.Handler
+	if options.metricsEnabled {
+		middleware, handler := newMetricsMiddleware()
+		router.Use(middleware)
+		metricsHandler = handler
+	}
 	router.Use(
-		requestIDMiddleware(),
-		recoveryMiddleware(options.logger),
-		timeoutMiddleware(options.requestTimeout),
-		metricsMiddleware,
 		registryAuthMiddleware(options.registry, options.auth),
 		rateLimitMiddleware(options.rateLimit),
 		accessLogMiddleware(options.logger),
@@ -219,12 +221,12 @@ func NewHandler(configPath, version string, opts ...HandlerOption) (http.Handler
 		handleCapabilities(c.Writer)
 	})
 	router.POST("/v1/audit", func(c *gin.Context) {
-		handleAudit(c.Writer, c.Request, configPath, options.auditFn, options.metadataDefault, options.registry)
+		handleAudit(c.Writer, c.Request, configPath, options)
 	})
 	router.POST("/v1/query-access/analyze", func(c *gin.Context) {
 		handleQueryAccess(c.Writer, c.Request, options.registry)
 	})
-	if options.metricsEnabled {
+	if metricsHandler != nil {
 		router.GET("/metrics", gin.WrapH(metricsHandler))
 	}
 
@@ -256,15 +258,22 @@ func newMetricsMiddleware() (gin.HandlerFunc, http.Handler) {
 
 		path := c.FullPath()
 		if path == "" {
-			path = c.Request.URL.Path
+			path = "unmatched"
+		}
+		method := c.Request.Method
+		switch method {
+		case http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut, http.MethodPatch,
+			http.MethodDelete, http.MethodConnect, http.MethodOptions, http.MethodTrace:
+		default:
+			method = "OTHER"
 		}
 		statusCode := http.StatusText(c.Writer.Status())
 		if statusCode == "" {
 			statusCode = "unknown"
 		}
 		statusLabel := strings.ToLower(strings.ReplaceAll(statusCode, " ", "_"))
-		requestCount.WithLabelValues(c.Request.Method, path, statusLabel).Inc()
-		requestDuration.WithLabelValues(c.Request.Method, path, statusLabel).Observe(time.Since(start).Seconds())
+		requestCount.WithLabelValues(method, path, statusLabel).Inc()
+		requestDuration.WithLabelValues(method, path, statusLabel).Observe(time.Since(start).Seconds())
 	}
 
 	return middleware, promhttp.HandlerFor(registry, promhttp.HandlerOpts{})
@@ -285,8 +294,9 @@ func recoveryMiddleware(logger *log.Logger) gin.HandlerFunc {
 	if logger == nil {
 		logger = log.Default()
 	}
-	return gin.CustomRecovery(func(c *gin.Context, recovered any) {
-		logger.Printf("http panic recovered method=%s path=%s panic=%v", c.Request.Method, c.Request.URL.Path, recovered)
+	// Gin's default recovery writer includes the panic value and may dump headers.
+	return gin.CustomRecoveryWithWriter(nil, func(c *gin.Context, _ any) {
+		logger.Printf("http panic recovered route=%s", c.FullPath())
 		writeError(c.Writer, http.StatusInternalServerError, "internal_error", "internal server error")
 	})
 }
@@ -552,14 +562,9 @@ func (s *limiterStore) cleanupExpiredLocked(now time.Time) {
 	s.nextCleanup = now.Add(s.cleanupInterval)
 }
 
-func handleAudit(
-	w http.ResponseWriter,
-	r *http.Request,
-	configPath string,
-	auditFn func(context.Context, deltascope.Request) (deltascope.Result, error),
-	metadataDefault MetadataConfig,
-	registry *runtimeconfig.Registry,
-) {
+var errAuditPanic = errors.New("internal server error")
+
+func handleAudit(w http.ResponseWriter, r *http.Request, configPath string, options handlerOptions) {
 	defer r.Body.Close()
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxAuditRequestBodyBytes)
@@ -609,7 +614,13 @@ func handleAudit(
 	}
 	resultChan := make(chan auditOutput, 1)
 	go func() {
-		response, err := executeAuditRequest(r.Context(), request, configPath, auditFn, metadataDefault, registry, principalID)
+		defer func() {
+			if recover() != nil {
+				options.logger.Print("http audit panic recovered")
+				resultChan <- auditOutput{err: errAuditPanic}
+			}
+		}()
+		response, err := executeAuditRequest(r.Context(), request, configPath, options.auditFn, options.metadataDefault, options.registry, principalID)
 		resultChan <- auditOutput{response: response, err: err}
 	}()
 
@@ -621,6 +632,10 @@ func handleAudit(
 	case <-r.Context().Done():
 		reqErr = r.Context().Err()
 	case out := <-resultChan:
+		if out.err == errAuditPanic {
+			writeError(w, http.StatusInternalServerError, "internal_error", errAuditPanic.Error())
+			return
+		}
 		response = out.response
 		reqErr = out.err
 	}

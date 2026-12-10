@@ -2,6 +2,8 @@
 
 TiDB-backed parser adapter for multi-statement SQL parsing, parser-warning collection, and query access extraction.
 
+The supplement tokenizer discards incomplete token streams. An unterminated quote or block comment leaves the original SQL to the base parser; a recognizer must not recover DDL from a truncated name, option, or statement prefix.
+
 The view adapter validates ALTER VIEW identifiers and definer productions
 against the locked parser, retains source aliases, star and expression
 references and authored offsets, and parses the untouched SELECT. Unmodeled

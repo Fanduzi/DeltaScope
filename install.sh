@@ -251,15 +251,17 @@ supports_pg_capable_main_archive() {
 }
 
 prompt_binaries() {
-  log "Select binaries to install:"
-  log "  1) deltascope"
-  log "  2) deltascope deltascope-server"
-  if supports_mcp_binary; then
-    log "  3) deltascope deltascope-server deltascope-mcp"
-  else
-    log "  note: ${VERSION} does not publish deltascope-mcp"
-  fi
-  printf '%s' "Selection [1]: " >&2
+  {
+    log "Select binaries to install:"
+    log "  1) deltascope"
+    log "  2) deltascope deltascope-server"
+    if supports_mcp_binary; then
+      log "  3) deltascope deltascope-server deltascope-mcp"
+    else
+      log "  note: ${VERSION} does not publish deltascope-mcp"
+    fi
+    printf '%s' "Selection [1]: "
+  } >&2
   IFS= read -r selection || selection=""
   case "${selection:-1}" in
     1) printf '%s' "deltascope" ;;

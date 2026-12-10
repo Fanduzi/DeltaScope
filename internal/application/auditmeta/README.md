@@ -28,7 +28,7 @@ For CLI multi-file input, schema inference parses each source file separately vi
 - `ConnectionConfig` — includes `ConnectTimeout` for metadata connection timeout
 - `Request`
 - `PreparedAudit`
-- `Prepare(ctx, request)`
+- `Prepare(ctx, request)` — closes clients if detection or schema preparation fails, including before trying another dialect. On success the caller owns `PreparedAudit.Client`.
 - `Error` / `ErrorKind` — typed preparation failures, including `ErrorMySQLDatabaseSchemaConflict` and `ErrorPostgreSQLDatabaseRequired`
 
 ## Dependencies

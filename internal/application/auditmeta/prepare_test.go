@@ -573,24 +573,42 @@ func TestPrepareReturnsDialectDetectErrorWhenDetectionFails(t *testing.T) {
 	t.Parallel()
 
 	detectErr := errors.New("version query failed")
-	client := &fakeClient{detectErr: detectErr}
-	_, err := Prepare(context.Background(), Request{
-		SQL:              "delete from users",
-		RequestedDialect: spec.DialectMySQL,
-		ExplicitDialect:  true,
-		OpenClient: func(config ConnectionConfig) (Client, error) {
-			return client, nil
-		},
-	})
-	if err == nil {
-		t.Fatal("expected dialect detect error")
-	}
-	var typedErr *Error
-	if !errors.As(err, &typedErr) {
-		t.Fatalf("expected typed error, got %T", err)
-	}
-	if typedErr.Kind != ErrorDialectDetect {
-		t.Fatalf("expected dialect_detect_failed kind, got %q", typedErr.Kind)
+	for _, tc := range []struct {
+		name     string
+		explicit bool
+		dialect  spec.Dialect
+		opens    int
+	}{
+		{"explicit", true, "", 1},
+		{"configured", false, spec.DialectMySQL, 1},
+		{"automatic with fallback", false, "", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var clients []*fakeClient
+			prepared, err := Prepare(context.Background(), Request{
+				SQL:              "delete from users",
+				Connection:       ConnectionConfig{Dialect: tc.dialect},
+				RequestedDialect: spec.DialectMySQL,
+				ExplicitDialect:  tc.explicit,
+				OpenClient: func(config ConnectionConfig) (Client, error) {
+					client := &fakeClient{detectErr: detectErr}
+					clients = append(clients, client)
+					return client, nil
+				},
+			})
+			var typedErr *Error
+			if prepared != nil || !errors.As(err, &typedErr) || typedErr.Kind != ErrorDialectDetect || !errors.Is(err, detectErr) {
+				t.Fatalf("expected dialect detection failure, got %+v, %v", prepared, err)
+			}
+			if len(clients) != tc.opens {
+				t.Fatalf("opened %d clients, want %d", len(clients), tc.opens)
+			}
+			for i, client := range clients {
+				if !client.closed {
+					t.Errorf("client %d still open after detection failed", i)
+				}
+			}
+		})
 	}
 }
 

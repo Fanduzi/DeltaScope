@@ -79,7 +79,8 @@ HTTP exposes DeltaScope audit and metadata-aware review capabilities as a JSON s
 - Routing uses Gin while keeping the public JSON API contract unchanged.
 - API-key auth is optional and configured through adapter options.
 - Rate limiting is optional and supports `api-key` or `ip` bucketing.
-- `/metrics` is exposed in Prometheus format by default and can be disabled via middleware config.
+- `/metrics` is exposed in Prometheus format by default. Disabling it also disables collection. Path labels use route templates, or `unmatched` when no route matches; nonstandard methods share `OTHER`.
+- `NewServer` sets transport timeouts for reading headers (10s), reading the request (30s), writing the response (60s), and idle connections (120s). These are separate from the request context deadline.
 - Default middleware chain is request-id -> recovery -> timeout -> metrics -> auth -> rate-limit -> access log.
 - With `connection_id`, the explicit audit dialect takes precedence when checking the live server identity. The registry selects the connection protocol. Unknown dialects return `400 bad_request` and observed mismatches return `400 dialect_mismatch`.
 - Policy changes take effect on the next audit request. A metadata-aware audit loads and validates its policy before opening the database connection and uses that same policy throughout the request.

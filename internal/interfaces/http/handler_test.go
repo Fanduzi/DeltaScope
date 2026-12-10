@@ -1547,6 +1547,47 @@ func TestRecoveryMiddlewareReturnsJSONEnvelopeOnPanic(t *testing.T) {
 	}
 }
 
+func TestHandlerAuditContainsWorkerPanic(t *testing.T) {
+	var logs bytes.Buffer
+	const secret = "private panic detail"
+	handler, err := NewHandler("", "test-build",
+		WithMiddlewareConfig(MiddlewareConfig{Logger: log.New(&logs, "", 0)}),
+		WithAuditFunc(func(context.Context, deltascope.Request) (deltascope.Result, error) { panic(secret) }),
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/audit", strings.NewReader(`{"sql":"SELECT 1"}`)))
+	var payload errorEnvelope
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusInternalServerError || payload.Error != (serviceError{"internal_error", "internal server error"}) {
+		t.Fatalf("unexpected panic response: %d %s", rec.Code, rec.Body)
+	}
+	if !strings.Contains(logs.String(), "audit panic recovered") || strings.Contains(logs.String(), secret) || strings.Contains(rec.Body.String(), secret) {
+		t.Fatal("panic must be logged without disclosing its payload")
+	}
+	rec = httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/healthz", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("health after panic: %d", rec.Code)
+	}
+}
+
+func TestHandlerAuditUnclosedIdentifierReturnsDiagnostic(t *testing.T) {
+	handler, err := NewHandler("", "test-build")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/audit", strings.NewReader("{\"sql\":\"ALTER TABLE `\"}")))
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), `"classification":"parser_error"`) {
+		t.Fatalf("expected parser diagnostic, got %d: %s", rec.Code, rec.Body)
+	}
+}
+
 func TestHandlerAuditReturnsTimeoutWhenRequestDeadlineExceeded(t *testing.T) {
 	handler, err := NewHandler(
 		"",
@@ -1641,8 +1682,47 @@ func TestHandlerMetricsEndpoint(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	if !bytes.Contains(rec.Body.Bytes(), []byte("deltascope_http_requests_total")) {
+	if !strings.Contains(rec.Body.String(), `deltascope_http_requests_total{method="GET",path="/healthz",status="ok"} 1`) {
 		t.Fatalf("expected metrics payload, got %q", rec.Body.String())
+	}
+}
+
+func TestHandlerMetricsBoundUnmatchedLabels(t *testing.T) {
+	handler, err := NewHandler("", "test-build")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, method := range []string{"GET", "GET", "CUSTOM-A", "CUSTOM-B"} {
+		rec := httptest.NewRecorder()
+		handler.ServeHTTP(rec, httptest.NewRequest(method, fmt.Sprintf("/missing-%d", i), nil))
+		if rec.Code != http.StatusNotFound {
+			t.Fatalf("expected unmatched request, got %d", rec.Code)
+		}
+	}
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	body := rec.Body.String()
+	for _, method := range []string{"GET", "OTHER"} {
+		labels := fmt.Sprintf(`{method=%q,path="unmatched",status="not_found"} 2`, method)
+		for _, metric := range []string{"deltascope_http_requests_total", "deltascope_http_request_duration_seconds_count"} {
+			if !strings.Contains(body, metric+labels+"\n") {
+				t.Errorf("missing aggregate %s%s", metric, labels)
+			}
+		}
+	}
+	if strings.Contains(body, "/missing-") || strings.Contains(body, "CUSTOM-") {
+		t.Fatal("metrics contain raw unmatched labels")
+	}
+}
+
+func TestNewServerTransportTimeouts(t *testing.T) {
+	server, err := NewServer(":0", "", "test-build")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if server.ReadHeaderTimeout != 10*time.Second || server.ReadTimeout != 30*time.Second ||
+		server.WriteTimeout != 60*time.Second || server.IdleTimeout != 120*time.Second {
+		t.Fatalf("unexpected transport timeouts: header=%v read=%v write=%v idle=%v", server.ReadHeaderTimeout, server.ReadTimeout, server.WriteTimeout, server.IdleTimeout)
 	}
 }
 

@@ -101,10 +101,7 @@ func mysqlTablespaceName(sqlText string, tok sqlTok) (string, bool) {
 	if tok.kind != tokWord && tok.kind != tokQIdent {
 		return "", false
 	}
-	name := tok.text(sqlText)
-	if tok.kind == tokQIdent {
-		name = strings.ReplaceAll(name[1:len(name)-1], "``", "`")
-	}
+	name := tok.decodedIdentifier(sqlText)
 	return name, name != ""
 }
 
@@ -367,7 +364,7 @@ func mysqlTablespaceOptionValue(sqlText string, toks []sqlTok, i int) (string, i
 		return strings.ToLower(tok.text(sqlText)), i + 1, true
 	case tokStr:
 		raw := tok.text(sqlText)
-		if len(raw) >= 2 {
+		if quotedTokenClosed(raw) {
 			return strings.ToLower(raw[1 : len(raw)-1]), i + 1, true
 		}
 	}

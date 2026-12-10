@@ -29,7 +29,8 @@ setup_case() {
   mkdir -p "${CASE_DIR}/tools" "${CASE_DIR}/fixture" "${CASE_DIR}/install"
   printf '#!/bin/sh\nprintf installed\\n\n' > "${CASE_DIR}/fixture/deltascope"
   chmod +x "${CASE_DIR}/fixture/deltascope"
-  tar -czf "${CASE_DIR}/archive.tar.gz" -C "${CASE_DIR}/fixture" deltascope
+  cp "${CASE_DIR}/fixture/deltascope" "${CASE_DIR}/fixture/deltascope-server"
+  tar -czf "${CASE_DIR}/archive.tar.gz" -C "${CASE_DIR}/fixture" deltascope deltascope-server
 
   cat > "${CASE_DIR}/fake-downloader" <<'EOF'
 #!/bin/sh
@@ -151,7 +152,18 @@ EOF
 run_case() {
   local name="$1" client="$2" api_mode="$3" redirect_mode="$4" version="$5"
   local checksum_mode="${6:-platform}" hash_mode="${7:-available}"
-  local status os arch tag asset digest fixture_hash tool
+  local status os arch tag asset digest fixture_hash tool binaries=deltascope
+  local -a runner=(env)
+  if [ "${name}" = interactive ]; then
+    binaries=''
+    # Give only stdin a terminal; keep stdout and stderr separate on BSD and Linux.
+    runner=(python3 -c '
+import os, pty, subprocess, sys
+master, slave = pty.openpty()
+os.write(master, b"2\n")
+sys.exit(subprocess.run(sys.argv[1:], stdin=slave, timeout=30).returncode)
+' env)
+  fi
 
   setup_case "${name}-${client}"
   ln -s "${CASE_DIR}/fake-downloader" "${CASE_DIR}/tools/${client}"
@@ -187,7 +199,7 @@ run_case() {
   fi
 
   set +e
-  env \
+  "${runner[@]}" \
     PATH="${CASE_DIR}/tools" \
     FAKE_LOG="${CASE_DIR}/calls.log" \
     FAKE_ARCHIVE="${CASE_DIR}/archive.tar.gz" \
@@ -201,7 +213,7 @@ run_case() {
     FAKE_REDIRECT_MODE="${redirect_mode}" \
     DELTASCOPE_REPO='Fanduzi/DeltaScope' \
     DELTASCOPE_INSTALL_DIR="${CASE_DIR}/install" \
-    DELTASCOPE_BINARIES='deltascope' \
+    DELTASCOPE_BINARIES="${binaries}" \
     DELTASCOPE_VERSION="${version}" \
     /bin/sh "${INSTALLER}" > "${CASE_DIR}/stdout" 2> "${CASE_DIR}/stderr"
   status=$?
@@ -362,6 +374,15 @@ for client in curl wget; do
     expect_no_call "${client}: ${checksum_mode} does not trigger a checksum fallback" generic-checksum
   done
 done
+
+run_case interactive curl failure failure v1.2.3
+if [ "${CASE_STATUS}" -eq 0 ] && [ -x "${CASE_DIR}/install/deltascope" ] && [ -x "${CASE_DIR}/install/deltascope-server" ] \
+  && grep -Fxq 'Binaries: deltascope deltascope-server' "${CASE_DIR}/stdout" \
+  && grep -Fq 'Select binaries to install:' "${CASE_DIR}/stderr" && ! grep -Fq 'Select binaries' "${CASE_DIR}/stdout"; then
+  pass 'interactive menu stays on stderr and installs exactly the selected binaries'
+else
+  fail 'interactive menu stays on stderr and installs exactly the selected binaries'
+fi
 
 run_case missing-hash-tool curl failure failure v1.2.3 platform missing
 expect_checksum_rejection 'missing SHA-256 tools fail before extraction' 'missing SHA-256 tool'

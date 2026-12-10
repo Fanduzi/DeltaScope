@@ -54,23 +54,22 @@ type sqlTok struct {
 
 // tokenizeSQL lexes the input without interpreting it: strings and quoted
 // identifiers are opaque runs, comments are dropped, and every other run is a
-// word or a single punctuation token.
+// word or a single punctuation token. An incomplete token stream is nil.
 func tokenizeSQL(sqlText string) []sqlTok {
 	toks, _ := tokenizeSQLState(sqlText)
 	return toks
 }
 
-// tokenizeSQLState is tokenizeSQL plus the lexical tail state whole-input
-// recognizers must consume: unclosedBlockComment reports that a `/*` run
-// never found its `*/` and was swallowed to end of input. Without it a
-// recognizer cannot tell "scan ended cleanly" from "an unterminated comment
-// ate the tail", which would let `DROP SERVER s /* x` claim a complete
-// statement out of a dropped half-comment.
-func tokenizeSQLState(sqlText string) (toks []sqlTok, unclosedBlockComment bool) {
+// tokenizeSQLState discards the whole token stream if a quote or block
+// comment is unclosed. No recognizer may claim a valid-looking prefix.
+func tokenizeSQLState(sqlText string) (toks []sqlTok, unclosed bool) {
 	for i := 0; i < len(sqlText); {
 		switch sqlText[i] {
 		case '\'', '"', '`':
-			end := skipQuoted(sqlText, i)
+			end, closed := scanQuoted(sqlText, i)
+			if !closed {
+				return nil, true
+			}
 			kind := tokQIdent
 			if sqlText[i] != '`' {
 				kind = tokStr
@@ -90,7 +89,7 @@ func tokenizeSQLState(sqlText string) (toks []sqlTok, unclosedBlockComment bool)
 			if i+1 < len(sqlText) && sqlText[i+1] == '*' {
 				end, closed := scanBlockComment(sqlText, i)
 				if !closed {
-					unclosedBlockComment = true
+					return nil, true
 				}
 				i = end
 			} else {
@@ -115,7 +114,7 @@ func tokenizeSQLState(sqlText string) (toks []sqlTok, unclosedBlockComment bool)
 			i++
 		}
 	}
-	return toks, unclosedBlockComment
+	return toks, false
 }
 
 func isSQLSpace(b byte) bool {
@@ -137,6 +136,9 @@ func (t sqlTok) identText(sqlText string) string {
 func (t sqlTok) decodedIdentifier(sqlText string) string {
 	raw := t.text(sqlText)
 	if t.kind == tokQIdent {
+		if !quotedTokenClosed(raw) {
+			return ""
+		}
 		return strings.ReplaceAll(raw[1:len(raw)-1], "``", "`")
 	}
 	return raw
@@ -1017,14 +1019,6 @@ func scanQuoted(sqlText string, i int) (end int, closed bool) {
 		i++
 	}
 	return len(sqlText), false
-}
-
-// skipQuoted returns the index after a quoted literal starting at i —
-// the same shared scan; unterminated quotes consume the rest of the
-// input.
-func skipQuoted(sqlText string, i int) int {
-	end, _ := scanQuoted(sqlText, i)
-	return end
 }
 
 // quotedTokenClosed reports whether a lexed quoted token ends on a real

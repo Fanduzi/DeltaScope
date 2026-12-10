@@ -68,15 +68,13 @@ func Prepare(ctx context.Context, request Request) (*PreparedAudit, error) {
 		return nil, err
 	}
 
-	var client Client
-	var detectedDialect spec.Dialect
-	var err error
-
-	if request.OpenClient != nil {
-		client, detectedDialect, err = prepareClientAndDialect(ctx, request.Connection, request.ExplicitDialect, request.ExplicitSchema, request.OpenClient)
-	} else {
-		client, detectedDialect, err = prepareClientAndDialectDefault(ctx, request.Connection, request.ExplicitDialect, request.ExplicitSchema)
+	openClient := request.OpenClient
+	if openClient == nil {
+		openClient = func(config ConnectionConfig) (Client, error) {
+			return openMySQLClientContext(ctx, config)
+		}
 	}
+	client, detectedDialect, err := prepareClientAndDialect(ctx, request.Connection, request.ExplicitDialect, request.ExplicitSchema, openClient)
 
 	if err != nil {
 		var typedErr *Error
@@ -179,14 +177,10 @@ func prepareClientAndDialect(ctx context.Context, config ConnectionConfig, expli
 	if err != nil {
 		return nil, "", err
 	}
-	resolvedClient, resolvedDialect, err := detectClientDialect(ctx, client)
-	if err == nil {
-		return resolvedClient, resolvedDialect, nil
+	resolvedClient, resolvedDialect, err := detectDialectOrClose(ctx, client)
+	if err == nil || explicitDialect || config.Dialect != "" {
+		return resolvedClient, resolvedDialect, err
 	}
-	if explicitDialect || config.Dialect != "" {
-		return nil, "", err
-	}
-	_ = client.Close()
 
 	fallback := config
 	fallback.Dialect = spec.DialectPostgreSQL
@@ -194,17 +188,13 @@ func prepareClientAndDialect(ctx context.Context, config ConnectionConfig, expli
 	if openErr != nil {
 		return nil, "", err
 	}
-	resolvedClient, resolvedDialect, detectErr := detectClientDialect(ctx, postgresClient)
-	if detectErr != nil {
-		_ = postgresClient.Close()
-		return nil, "", detectErr
-	}
-	return resolvedClient, resolvedDialect, nil
+	return detectDialectOrClose(ctx, postgresClient)
 }
 
-func detectClientDialect(ctx context.Context, client Client) (Client, spec.Dialect, error) {
+func detectDialectOrClose(ctx context.Context, client Client) (Client, spec.Dialect, error) {
 	detectedDialect, err := client.DetectDialect(ctx)
 	if err != nil {
+		_ = client.Close()
 		return nil, "", newDialectDetectError(err)
 	}
 	return client, detectedDialect, nil
@@ -274,55 +264,6 @@ func explicitSchemaSource(value string) string {
 		return "request"
 	}
 	return strings.TrimSpace(value)
-}
-
-// prepareClientAndDialectDefault is the context-aware default open path.
-// It respects the caller's context for cancellation during connection.
-func prepareClientAndDialectDefault(ctx context.Context, config ConnectionConfig, explicitDialect bool, explicitSchema string) (Client, spec.Dialect, error) {
-	client, err := openPreparedClientContext(ctx, config, explicitSchema)
-	if err != nil {
-		return nil, "", err
-	}
-	resolvedClient, resolvedDialect, err := detectClientDialect(ctx, client)
-	if err == nil {
-		return resolvedClient, resolvedDialect, nil
-	}
-	if explicitDialect || config.Dialect != "" {
-		return nil, "", err
-	}
-	_ = client.Close()
-
-	fallback := config
-	fallback.Dialect = spec.DialectPostgreSQL
-	postgresClient, openErr := openMySQLClientContext(ctx, fallback)
-	if openErr != nil {
-		return nil, "", err
-	}
-	resolvedClient, resolvedDialect, detectErr := detectClientDialect(ctx, postgresClient)
-	if detectErr != nil {
-		_ = postgresClient.Close()
-		return nil, "", detectErr
-	}
-	return resolvedClient, resolvedDialect, nil
-}
-
-// openPreparedClientContext tries the default dialect, then falls back to PostgreSQL.
-func openPreparedClientContext(ctx context.Context, config ConnectionConfig, explicitSchema string) (Client, error) {
-	client, err := openMySQLClientContext(ctx, unknownDialectCatalogHint(config, explicitSchema))
-	if err == nil {
-		return client, nil
-	}
-	if config.Dialect != "" {
-		return nil, err
-	}
-
-	fallback := config
-	fallback.Dialect = spec.DialectPostgreSQL
-	postgresClient, postgresErr := openMySQLClientContext(ctx, fallback)
-	if postgresErr == nil {
-		return postgresClient, nil
-	}
-	return nil, err
 }
 
 // openMySQLClientContext opens a metadata client respecting the caller's context.
