@@ -6,9 +6,14 @@ package postgresql
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	pg_query "github.com/pganalyze/pg_query_go/v6"
+	"google.golang.org/protobuf/reflect/protopath"
+	"google.golang.org/protobuf/reflect/protorange"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // QueryAccessExtractor extracts query access facts from PostgreSQL AST.
@@ -44,7 +49,7 @@ func (e *QueryAccessExtractor) ExtractQueryAccess(ctx context.Context, sql strin
 			continue
 		}
 		node := rawStmt.GetStmt()
-		classifications = append(classifications, classifyStatement(node))
+		classifications = append(classifications, classifyStatement(node, facts))
 		collectEffects(node, &collector, defaultSchema, nil)
 
 		// Extract relations/columns/outputs from SELECT or EXPLAIN inner query.
@@ -58,7 +63,7 @@ func (e *QueryAccessExtractor) ExtractQueryAccess(ctx context.Context, sql strin
 			}
 		}
 		if sel != nil {
-			cteLineage, cteBodyRels := buildCTELineage(sel, defaultSchema)
+			cteLineage, cteBodyRels := buildCTELineage(sel, defaultSchema, nil)
 			relations = append(relations, collectRelations(sel, defaultSchema)...)
 			relations = append(relations, cteBodyRels...)
 			columnRefs = append(columnRefs, collectColumnReferences(sel, defaultSchema, cteLineage, &extraReasons)...)
@@ -68,7 +73,7 @@ func (e *QueryAccessExtractor) ExtractQueryAccess(ctx context.Context, sql strin
 
 	facts.ReadClassification = foldClassifications(classifications)
 	facts.Relations = deduplicateRelations(relations)
-	facts.ColumnReferences = columnRefs
+	facts.ColumnReferences = append(facts.ColumnReferences, columnRefs...)
 	facts.Outputs = outputs
 	// Public reason codes remain presence-only machine ids (no candidate names).
 	reasonCodes := collector.reasonCodes()
@@ -77,13 +82,6 @@ func (e *QueryAccessExtractor) ExtractQueryAccess(ctx context.Context, sql strin
 	facts.EffectCandidates = collector.candidates
 	if len(stmts) == 1 {
 		facts.ExactCountIntegerOneStatement = exactCountIntegerOneStatement(stmts[0].GetStmt())
-	}
-
-	if hasUnresolvedWildcard(columnRefs) && defaultSchema == "" {
-		facts.Unresolved = append(facts.Unresolved, UnresolvedFacts{
-			Reference: "*",
-			Reason:    "schema_unavailable",
-		})
 	}
 
 	return facts, nil
@@ -167,7 +165,7 @@ func collectSelectEffects(sel *pg_query.SelectStmt, c *effectCollector, defaultS
 			if cte == nil || cte.GetCtequery() == nil {
 				continue
 			}
-			cteName := strings.ToLower(cte.GetCtename())
+			cteName := cte.GetCtename()
 			accumulatedCTENames[cteName] = true
 			collectEffects(cte.GetCtequery(), c, defaultSchema, accumulatedCTENames)
 		}
@@ -214,7 +212,7 @@ func selectHasUnprovenEffect(sel *pg_query.SelectStmt) bool {
 	return c.hasUnprovenEffect()
 }
 
-func collectWindowRefs(win *pg_query.WindowDef, scope *selectScope, defaultSchema string, refs *[]ColumnRefFacts, seen map[string]bool, cteLineage cteLineageMap) {
+func collectWindowRefs(win *pg_query.WindowDef, scope *selectScope, defaultSchema string, refs *[]ColumnRefFacts, seen map[[3]string]int, cteLineage cteLineageMap) {
 	if win == nil {
 		return
 	}
@@ -481,20 +479,18 @@ func foldClassifications(classifications []string) string {
 	return "read_only"
 }
 
-func classifyStatement(node *pg_query.Node) string {
+func classifyStatement(node *pg_query.Node, facts *QueryAccessFacts) string {
 	if node == nil {
 		return "indeterminate"
 	}
 	switch n := node.GetNode().(type) {
 	case *pg_query.Node_SelectStmt:
 		sel := n.SelectStmt
-		if len(sel.GetLockingClause()) > 0 || sel.GetIntoClause() != nil {
+		writes, wildcard := collectSelectBarriers(sel, facts)
+		if writes {
 			return "not_read_only"
 		}
-		if selectHasDataModifyingCTE(sel) {
-			return "not_read_only"
-		}
-		if selectHasWildcard(sel) {
+		if wildcard {
 			return "indeterminate"
 		}
 		// Single effect traversal: operator / function / cast anywhere in the SELECT
@@ -504,33 +500,14 @@ func classifyStatement(node *pg_query.Node) string {
 		}
 		return "read_only"
 	case *pg_query.Node_ExplainStmt:
-		for _, opt := range n.ExplainStmt.GetOptions() {
-			if defElem := opt.GetDefElem(); defElem != nil && defElem.GetDefname() == "analyze" {
-				return "not_read_only"
-			}
+		if explainHasAnalyze(n.ExplainStmt) {
+			return "not_read_only"
 		}
 		inner := n.ExplainStmt.GetQuery()
-		if inner == nil {
-			return "indeterminate"
+		if inner.GetSelectStmt() != nil {
+			return classifyStatement(inner, facts)
 		}
-		switch s := inner.GetNode().(type) {
-		case *pg_query.Node_SelectStmt:
-			if len(s.SelectStmt.GetLockingClause()) > 0 || s.SelectStmt.GetIntoClause() != nil {
-				return "not_read_only"
-			}
-			if selectHasDataModifyingCTE(s.SelectStmt) {
-				return "not_read_only"
-			}
-			if selectHasWildcard(s.SelectStmt) {
-				return "indeterminate"
-			}
-			if selectHasUnprovenEffect(s.SelectStmt) {
-				return "indeterminate"
-			}
-			return "read_only"
-		default:
-			return "indeterminate"
-		}
+		return "indeterminate"
 	case *pg_query.Node_InsertStmt, *pg_query.Node_UpdateStmt, *pg_query.Node_DeleteStmt,
 		*pg_query.Node_CreateStmt, *pg_query.Node_AlterTableStmt, *pg_query.Node_DropStmt,
 		*pg_query.Node_IndexStmt, *pg_query.Node_TruncateStmt, *pg_query.Node_ViewStmt:
@@ -552,71 +529,54 @@ func explainHasAnalyze(explain *pg_query.ExplainStmt) bool {
 	return false
 }
 
-func selectHasDataModifyingCTE(sel *pg_query.SelectStmt) bool {
-	with := sel.GetWithClause()
-	if with == nil {
-		return false
-	}
-	for _, cteNode := range with.GetCtes() {
-		if cteNode == nil {
-			continue
+// Walk structural barriers independently of which expression shapes have effect proofs.
+func collectSelectBarriers(root *pg_query.SelectStmt, facts *QueryAccessFacts) (writes, wildcard bool) {
+	_ = protorange.Range(root.ProtoReflect(), func(path protopath.Values) error {
+		msg, ok := path.Index(-1).Value.Interface().(protoreflect.Message)
+		if !ok {
+			return nil
 		}
-		cte := cteNode.GetCommonTableExpr()
-		if cte == nil {
-			continue
+		switch node := msg.Interface().(type) {
+		case *pg_query.SelectStmt:
+			writes = writes || len(node.GetLockingClause()) > 0 || node.GetIntoClause() != nil
+		case *pg_query.InsertStmt, *pg_query.UpdateStmt, *pg_query.DeleteStmt, *pg_query.MergeStmt:
+			writes = true // Data-modifying CTE.
+		case *pg_query.A_Star:
+			wildcard = true
+			key := "*"
+			if binding := enclosingStarBinding(path); binding != nil && binding.Resolved && binding.Schema != "" {
+				key = formatSourceKey(binding.Schema, binding.Table, "*")
+				facts.ColumnReferences = append(facts.ColumnReferences, ColumnRefFacts{Schema: binding.Schema, Table: binding.Table, Column: "*", Usages: []string{"projection"}})
+			}
+			facts.Unresolved = append(facts.Unresolved, UnresolvedFacts{Reference: key, Reason: "unresolved_wildcard"})
 		}
-		cteQuery := cte.GetCtequery()
-		if cteQuery == nil {
-			continue
-		}
-		switch cteQuery.GetNode().(type) {
-		case *pg_query.Node_InsertStmt, *pg_query.Node_UpdateStmt, *pg_query.Node_DeleteStmt:
-			return true
-		}
-	}
-	return false
+		return nil
+	})
+	return writes, wildcard
 }
 
-func selectHasWildcard(sel *pg_query.SelectStmt) bool {
-	for _, target := range sel.GetTargetList() {
-		if nodeContainsWildcard(target) {
-			return true
+// Only a column star bound in its own SELECT can be expanded from table metadata.
+func enclosingStarBinding(path protopath.Values) *ColumnRefResult {
+	var ref *pg_query.ColumnRef
+	for i := path.Len() - 2; i >= 0; i-- {
+		msg, ok := path.Index(i).Value.Interface().(protoreflect.Message)
+		if !ok {
+			continue
 		}
-	}
-	for _, from := range sel.GetFromClause() {
-		if sub := from.GetRangeSubselect(); sub != nil {
-			subQuery := sub.GetSubquery()
-			if subQuery != nil {
-				if subSel := subQuery.GetSelectStmt(); subSel != nil {
-					if selectHasWildcard(subSel) {
-						return true
-					}
-				}
+		switch n := msg.Interface().(type) {
+		case *pg_query.ColumnRef:
+			ref = n
+		case *pg_query.SelectStmt:
+			if ref == nil {
+				return nil
 			}
-		}
-	}
-	return false
-}
-
-func nodeContainsWildcard(node *pg_query.Node) bool {
-	if node == nil {
-		return false
-	}
-	if colRef := node.GetColumnRef(); colRef != nil {
-		fields := colRef.GetFields()
-		if len(fields) > 0 {
-			last := fields[len(fields)-1]
-			if _, isStar := last.GetNode().(*pg_query.Node_AStar); isStar {
-				return true
+			if len(ref.GetFields()) == 1 && (len(n.GetFromClause()) != 1 || n.GetFromClause()[0].GetRangeVar() == nil) {
+				return nil // A join, function or subquery can add fields beyond one physical table.
 			}
+			return resolveColumnRef(ref, buildSelectScope(n, "", nil))
 		}
 	}
-	if resTarget := node.GetResTarget(); resTarget != nil {
-		if val := resTarget.GetVal(); val != nil {
-			return nodeContainsWildcard(val)
-		}
-	}
-	return false
+	return nil
 }
 
 // relationFromRangeVar extracts relation information from a RangeVar.
@@ -624,9 +584,8 @@ func nodeContainsWildcard(node *pg_query.Node) bool {
 // the session's search_path instead of defaultSchema. Qualified relations
 // keep their explicit schemaname.
 func relationFromRangeVar(r *pg_query.RangeVar, _ string) RelationFacts {
-	schema := strings.ToLower(r.GetSchemaname())
 	return RelationFacts{
-		Schema: schema,
+		Schema: r.GetSchemaname(),
 		Name:   r.GetRelname(),
 		Alias:  r.GetAlias().GetAliasname(),
 		Kind:   "table",
@@ -640,14 +599,10 @@ func resolveColumnRef(ref *pg_query.ColumnRef, scope *selectScope) *ColumnRefRes
 		return nil
 	}
 	last := fields[len(fields)-1]
-	if _, isStar := last.GetNode().(*pg_query.Node_AStar); isStar {
-		table := ""
-		if len(fields) >= 2 {
-			table = stringNodeValue(fields[0])
-		}
-		return &ColumnRefResult{Table: table, Column: "*", IsWildcard: true}
-	}
 	colName := stringNodeValue(last)
+	if last.GetAStar() != nil {
+		colName = "*"
+	}
 	if colName == "" {
 		return nil
 	}
@@ -673,16 +628,17 @@ func resolveColumnRef(ref *pg_query.ColumnRef, scope *selectScope) *ColumnRefRes
 	if len(fields) >= 2 {
 		qualifier := stringNodeValue(fields[0])
 		resolved := qualifier
+		binding := lookupBinding(scope, "", qualifier, "")
 		if aliasTable, ok := scope.aliasToTable[qualifier]; ok {
 			resolved = aliasTable
+			binding = lookupBinding(scope, "", resolved, qualifier)
 		}
-		binding := lookupBinding(scope, "", resolved, qualifier)
 		result := &ColumnRefResult{Table: resolved, Column: colName, QualRef: qualifier}
 		if binding != nil {
 			result.Schema = binding.Schema
 			result.Kind = binding.Kind
 			result.Resolved = binding.Kind == "base_table"
-		} else if scope != nil && scope.cteNames[strings.ToLower(resolved)] {
+		} else if scope != nil && scope.cteNames[resolved] {
 			result.Kind = "cte"
 			result.Resolved = false
 		} else {
@@ -700,7 +656,7 @@ func resolveColumnRef(ref *pg_query.ColumnRef, scope *selectScope) *ColumnRefRes
 			result.Schema = b.Schema
 			result.Kind = b.Kind
 			result.Resolved = b.Kind == "base_table"
-		} else if scope.cteNames[strings.ToLower(scope.tables[0])] {
+		} else if scope.cteNames[scope.tables[0]] {
 			result.Kind = "cte"
 			result.Resolved = false
 		}
@@ -713,32 +669,32 @@ func lookupBinding(scope *selectScope, schema, table, alias string) *scopeBindin
 	if scope == nil {
 		return nil
 	}
+	var match *scopeBinding
 	for i := range scope.bindings {
 		b := &scope.bindings[i]
 		if alias != "" {
-			if strings.EqualFold(b.Alias, alias) {
-				return b
+			if b.Alias != alias {
+				continue
 			}
+		} else if b.Alias != "" || table == "" || b.Table != table || (schema != "" && b.Schema != schema) {
 			continue
 		}
-		if table != "" && strings.EqualFold(b.Table, table) {
-			if schema == "" || strings.EqualFold(b.Schema, schema) {
-				return b
-			}
+		if match != nil {
+			return nil
 		}
+		match = b
 	}
-	return nil
+	return match
 }
 
 // ColumnRefResult holds the resolved components of a column reference.
 type ColumnRefResult struct {
-	Table      string
-	Column     string
-	IsWildcard bool
-	QualRef    string
-	Schema     string
-	Kind       string // "base_table", "cte", "derived"
-	Resolved   bool
+	Table    string
+	Column   string
+	QualRef  string
+	Schema   string
+	Kind     string // "base_table", "cte", "derived"
+	Resolved bool
 }
 
 // scopeBinding records a single relation binding with full provenance.
@@ -787,7 +743,7 @@ func collectRelations(sel *pg_query.SelectStmt, defaultSchema string) []Relation
 					cteBodyRelations = append(cteBodyRelations, collectRelations(subSel, defaultSchema)...)
 				}
 			}
-			cteNames[strings.ToLower(cte.GetCtename())] = true
+			cteNames[cte.GetCtename()] = true
 			relations = append(relations, RelationFacts{
 				Name: cte.GetCtename(),
 				Kind: "cte",
@@ -819,7 +775,7 @@ func collectRelations(sel *pg_query.SelectStmt, defaultSchema string) []Relation
 	}
 	// Mark FROM-clause references to CTEs as kind "cte" instead of "table"
 	for i := range relations {
-		if relations[i].Kind == "table" && cteNames[strings.ToLower(relations[i].Name)] {
+		if relations[i].Kind == "table" && relations[i].Schema == "" && cteNames[relations[i].Name] {
 			relations[i].Kind = "cte"
 		}
 	}
@@ -977,7 +933,7 @@ func collectColumnReferences(sel *pg_query.SelectStmt, defaultSchema string, cte
 	}
 	scope := buildSelectScope(sel, defaultSchema, nil)
 	refs := make([]ColumnRefFacts, 0)
-	seen := make(map[string]bool)
+	seen := make(map[[3]string]int)
 
 	for _, distinct := range sel.GetDistinctClause() {
 		collectRefsFromNode(distinct, scope, defaultSchema, "distinct_on", &refs, seen, cteLineage)
@@ -1030,7 +986,7 @@ func buildSelectScope(sel *pg_query.SelectStmt, defaultSchema string, parentCTEN
 			}
 			cte := cteNode.GetCommonTableExpr()
 			if cte != nil {
-				scope.cteNames[strings.ToLower(cte.GetCtename())] = true
+				scope.cteNames[cte.GetCtename()] = true
 			}
 		}
 	}
@@ -1081,12 +1037,12 @@ func addRangeVarToScope(rv *pg_query.RangeVar, scope *selectScope) {
 	// For unqualified relations, leave Schema empty so the resolver can
 	// use the session's search_path instead of defaultSchema. Qualified
 	// relations keep their explicit schemaname.
-	schema := strings.ToLower(rv.GetSchemaname())
+	schema := rv.GetSchemaname()
 	table := rv.GetRelname()
 	alias := rv.GetAlias().GetAliasname()
 	scope.tables = append(scope.tables, table)
 	kind := "base_table"
-	if scope.cteNames[strings.ToLower(table)] {
+	if schema == "" && scope.cteNames[table] {
 		kind = "cte"
 	}
 	if alias != "" {
@@ -1100,14 +1056,11 @@ func addRangeVarToScope(rv *pg_query.RangeVar, scope *selectScope) {
 	})
 }
 
-func buildCTELineage(sel *pg_query.SelectStmt, defaultSchema string) (cteLineageMap, []RelationFacts) {
+func buildCTELineage(sel *pg_query.SelectStmt, defaultSchema string, inherited cteLineageMap) (cteLineageMap, []RelationFacts) {
 	lineage := make(cteLineageMap)
+	maps.Copy(lineage, inherited)
 	var bodyRels []RelationFacts
-	with := sel.GetWithClause()
-	if with == nil {
-		return lineage, bodyRels
-	}
-	for _, cteNode := range with.GetCtes() {
+	for _, cteNode := range sel.GetWithClause().GetCtes() {
 		if cteNode == nil {
 			continue
 		}
@@ -1123,17 +1076,9 @@ func buildCTELineage(sel *pg_query.SelectStmt, defaultSchema string) (cteLineage
 
 		// Try SELECT CTE body first
 		if subSel := cteBody.GetSelectStmt(); subSel != nil {
-			subLineage, subBodyRels := buildCTELineage(subSel, defaultSchema)
-			for k, v := range subLineage {
-				lineage[k] = v
-			}
+			subLineage, subBodyRels := buildCTELineage(subSel, defaultSchema, lineage)
 			bodyRels = append(bodyRels, subBodyRels...)
-			cteOutputs := collectOutputs(subSel, defaultSchema, subLineage)
-			for _, out := range cteOutputs {
-				if out.Name != "" && len(out.Sources) > 0 {
-					cteEntry[strings.ToLower(out.Name)] = out.Sources
-				}
-			}
+			cteEntry = outputLineage(subSel, defaultSchema, subLineage, cte.GetAliascolnames())
 		} else {
 			// Data-modifying CTE: extract target table and lineage from RETURNING clause
 			returning := extractReturningFromNode(cteBody, defaultSchema)
@@ -1145,11 +1090,41 @@ func buildCTELineage(sel *pg_query.SelectStmt, defaultSchema string) (cteLineage
 			}
 		}
 
-		if len(cteEntry) > 0 {
-			lineage[strings.ToLower(cte.GetCtename())] = cteEntry
+		lineage[cte.GetCtename()] = cteEntry
+	}
+	var addDerived func(*pg_query.Node)
+	addDerived = func(node *pg_query.Node) {
+		if join := node.GetJoinExpr(); join != nil {
+			addDerived(join.GetLarg())
+			addDerived(join.GetRarg())
+		} else if sub := node.GetRangeSubselect(); sub != nil {
+			inner := sub.GetSubquery().GetSelectStmt()
+			innerLineage, rels := buildCTELineage(inner, defaultSchema, lineage)
+			bodyRels = append(bodyRels, rels...)
+			lineage[sub.GetAlias().GetAliasname()] = outputLineage(inner, defaultSchema, innerLineage, sub.GetAlias().GetColnames())
 		}
 	}
+	for _, from := range sel.GetFromClause() {
+		addDerived(from)
+	}
 	return lineage, bodyRels
+}
+
+func outputLineage(sel *pg_query.SelectStmt, defaultSchema string, lineage cteLineageMap, aliases []*pg_query.Node) map[string][]string {
+	result := make(map[string][]string)
+	outputs := collectOutputs(sel, defaultSchema, lineage)
+	// Ordinals of omitted expressions are unknown.
+	if len(aliases) > 0 && len(outputs) != len(sel.GetTargetList()) {
+		return result
+	}
+	for i, out := range outputs {
+		name := out.Name
+		if i < len(aliases) {
+			name = stringNodeValue(aliases[i])
+		}
+		result[name] = out.Sources
+	}
+	return result
 }
 
 // extractReturningFromNode extracts column lineage from RETURNING clauses of DML statements.
@@ -1213,7 +1188,7 @@ func extractReturningFromNode(node *pg_query.Node, defaultSchema string) map[str
 			name = colName
 		}
 		source := formatSourceKey(schema, tableName, colName)
-		result[strings.ToLower(name)] = []string{source}
+		result[name] = []string{source}
 	}
 	return result
 }
@@ -1256,45 +1231,31 @@ func extractTargetTableFromNode(node *pg_query.Node, defaultSchema string) *Rela
 	}
 }
 
-func collectRefsFromNode(node *pg_query.Node, scope *selectScope, defaultSchema string, usage string, refs *[]ColumnRefFacts, seen map[string]bool, cteLineage cteLineageMap) { //nolint:unparam // defaultSchema used in recursive calls
+func collectRefsFromNode(node *pg_query.Node, scope *selectScope, defaultSchema string, usage string, refs *[]ColumnRefFacts, seen map[[3]string]int, cteLineage cteLineageMap) { //nolint:unparam // defaultSchema used in recursive calls
 	if node == nil {
 		return
 	}
 	switch n := node.GetNode().(type) {
 	case *pg_query.Node_ColumnRef:
 		resolved := resolveColumnRef(n.ColumnRef, scope)
-		if resolved == nil || resolved.IsWildcard {
+		if resolved == nil || n.ColumnRef.Fields[len(n.ColumnRef.Fields)-1].GetAStar() != nil {
 			return
 		}
-		resTable := resolved.Table
-		if lineage, ok := cteLineage[strings.ToLower(resTable)]; ok {
-			if sources, ok := lineage[strings.ToLower(resolved.Column)]; ok && len(sources) > 0 {
-				_, physTable := pgParseSourceTable(sources[0])
-				key := formatRefKey(physTable, resolved.Column)
-				if seen[key] {
-					addUsageToRef(refs, key, usage)
-					return
-				}
-				seen[key] = true
-				*refs = append(*refs, ColumnRefFacts{
-					Schema:  resolved.Schema,
-					Table:   physTable,
-					Column:  resolved.Column,
-					Usages:  []string{usage},
-					QualRef: resolved.QualRef,
-				})
-				return
+		if sources := cteLineage[resolved.Table][resolved.Column]; resolved.Schema == "" && len(sources) == 1 {
+			resolved.Schema, resolved.Table, resolved.Column = pgParseSourceColumn(sources[0])
+		}
+		key := [3]string{resolved.Schema, resolved.Table, resolved.Column}
+		if i, ok := seen[key]; ok {
+			col := &(*refs)[i]
+			if !slices.Contains(col.Usages, usage) {
+				col.Usages = append(col.Usages, usage)
 			}
-		}
-		key := formatRefKey(resTable, resolved.Column)
-		if seen[key] {
-			addUsageToRef(refs, key, usage)
 			return
 		}
-		seen[key] = true
+		seen[key] = len(*refs)
 		*refs = append(*refs, ColumnRefFacts{
 			Schema:  resolved.Schema,
-			Table:   resTable,
+			Table:   resolved.Table,
 			Column:  resolved.Column,
 			Usages:  []string{usage},
 			QualRef: resolved.QualRef,
@@ -1411,7 +1372,7 @@ func collectRefsFromNode(node *pg_query.Node, scope *selectScope, defaultSchema 
 	}
 }
 
-func collectJoinColumnRefs(join *pg_query.JoinExpr, scope *selectScope, defaultSchema string, refs *[]ColumnRefFacts, seen map[string]bool, cteLineage cteLineageMap, extraReasons *[]string) {
+func collectJoinColumnRefs(join *pg_query.JoinExpr, scope *selectScope, defaultSchema string, refs *[]ColumnRefFacts, seen map[[3]string]int, cteLineage cteLineageMap, extraReasons *[]string) {
 	if join.GetQuals() != nil {
 		collectRefsFromNode(join.GetQuals(), scope, defaultSchema, "join", refs, seen, cteLineage)
 	}
@@ -1437,58 +1398,26 @@ func collectOutputs(sel *pg_query.SelectStmt, defaultSchema string, cteLineage c
 			if len(fields) == 0 {
 				continue
 			}
-			last := fields[len(fields)-1]
-			if _, isStar := last.GetNode().(*pg_query.Node_AStar); isStar {
-				schema := ""
-				table := ""
-				if len(fields) >= 3 {
-					schema = stringNodeValue(fields[0])
-					table = stringNodeValue(fields[1])
-				} else if len(fields) >= 2 {
-					table = stringNodeValue(fields[0])
-				}
-				alias := resTarget.GetName()
-				name := alias
-				if name == "" {
-					if table != "" {
-						name = table + ".*"
-					} else {
-						name = "*"
-					}
-				}
-				source := "*"
-				if table != "" {
-					source = formatSourceKey(schema, table, "*")
-				}
-				outputs = append(outputs, OutputFacts{Name: name, Sources: []string{source}})
+			resolved := resolveColumnRef(colRef, scope)
+			if resolved == nil {
 				continue
 			}
-			colName := stringNodeValue(last)
-			if colName == "" {
-				continue
-			}
-			schema := ""
-			table := ""
-			if len(fields) >= 3 {
-				schema = stringNodeValue(fields[0])
-				table = stringNodeValue(fields[1])
-			} else if len(fields) >= 2 {
-				table = stringNodeValue(fields[0])
-			}
-			if table == "" && len(scope.tables) == 1 {
-				table = scope.tables[0]
-				if len(scope.bindings) > 0 {
-					schema = scope.bindings[0].Schema
-				}
-			}
-			alias := resTarget.GetName()
-			name := alias
+			schema, table, colName := resolved.Schema, resolved.Table, resolved.Column
+			name := resTarget.GetName()
 			if name == "" {
 				name = colName
 			}
-			if table != "" {
-				if lineage, ok := cteLineage[strings.ToLower(table)]; ok {
-					if sources, ok := lineage[strings.ToLower(colName)]; ok && len(sources) > 0 {
+			if fields[len(fields)-1].GetAStar() != nil {
+				if len(fields) > 1 && resTarget.GetName() == "" {
+					name = stringNodeValue(fields[len(fields)-2]) + ".*"
+				}
+				if len(fields) == 1 && schema == "" {
+					table = ""
+				}
+			}
+			if table != "" && schema == "" {
+				if lineage, ok := cteLineage[table]; ok {
+					if sources, ok := lineage[colName]; ok && len(sources) > 0 {
 						outputs = append(outputs, OutputFacts{Name: name, Sources: sources})
 						continue
 					}
@@ -1505,10 +1434,10 @@ func collectOutputs(sel *pg_query.SelectStmt, defaultSchema string, cteLineage c
 }
 
 func deduplicateRelations(relations []RelationFacts) []RelationFacts {
-	seen := make(map[string]bool)
+	seen := make(map[[2]string]bool)
 	result := make([]RelationFacts, 0, len(relations))
 	for _, r := range relations {
-		key := formatRelKey(r.Schema, r.Name)
+		key := [2]string{r.Schema, r.Name}
 		if !seen[key] {
 			seen[key] = true
 			result = append(result, r)
@@ -1517,51 +1446,14 @@ func deduplicateRelations(relations []RelationFacts) []RelationFacts {
 	return result
 }
 
-func hasUnresolvedWildcard(refs []ColumnRefFacts) bool {
-	for _, ref := range refs {
-		if ref.Column == "*" {
-			return true
-		}
-	}
-	return false
-}
-
-func formatRelKey(schema, name string) string {
-	if schema == "" {
-		return name
-	}
-	return schema + "." + name
-}
-
-func pgParseSourceTable(source string) (schema, table string) {
+func pgParseSourceColumn(source string) (schema, table, column string) {
 	parts := strings.SplitN(source, ".", 3)
 	switch len(parts) {
 	case 3:
-		return parts[0], parts[1]
+		return parts[0], parts[1], parts[2]
 	case 2:
-		return "", parts[0]
+		return "", parts[0], parts[1]
 	default:
-		return "", ""
-	}
-}
-
-func formatRefKey(table, column string) string {
-	if table == "" {
-		return column
-	}
-	return table + "." + column
-}
-
-func addUsageToRef(refs *[]ColumnRefFacts, key string, usage string) {
-	for i := range *refs {
-		if formatRefKey((*refs)[i].Table, (*refs)[i].Column) == key {
-			for _, u := range (*refs)[i].Usages {
-				if u == usage {
-					return
-				}
-			}
-			(*refs)[i].Usages = append((*refs)[i].Usages, usage)
-			return
-		}
+		return "", "", source
 	}
 }

@@ -195,6 +195,10 @@ Stable public package surface for library consumers.
 - `ErrOnlineQueryAccessCapabilityUnsupported`
   Bounded sentinel: recognized but unsupported capability other than the PostgreSQL version-specific boundary, or PostgreSQL 17 in a no-postgresql-tag source build
 
+## Query Access admission
+
+MySQL/TiDB `EXPLAIN SELECT` carries the same read requirements as its SELECT; `EXPLAIN ANALYZE` is rejected. PostgreSQL locking reads and `SELECT INTO` are rejected even when nested, and an unexpanded star anywhere in a query is not admissible offline. Projection requirements name physical sources (for example, `public.items.id`, not `u.id` for a table aliased `u`). Quoted PostgreSQL schema names retain their case. See the [v1.0.2 admission decision](../../docs/decisions/2026-12-11-v1-0-2-query-access-admission.md).
+
 ## Query Access Test Ownership
 
 The unified online-session suite owns the semantic, recording-driver, and live-backend proof coverage. Pre-1.0 deprecated dialect-specific session identifiers (`PostgreSQLQueryAccessSession`, `MySQLTiDBQueryAccessSession`, their constructors/analyzers, and their legacy error sentinels) were retired prior to `v1.0.0` (see `docs/decisions/2026-12-05-v1-sdk-contract-closure.md`).

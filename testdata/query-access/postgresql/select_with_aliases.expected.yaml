@@ -15,7 +15,7 @@ expect:
       usages: [projection]
   outputs:
     - name: id
-      sources: [u.id]
+      sources: [users.id]
   requirements:
     - object: unqualified_relation
       privilege: indeterminate

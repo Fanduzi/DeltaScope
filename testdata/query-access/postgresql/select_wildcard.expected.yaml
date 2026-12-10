@@ -13,9 +13,13 @@ expect:
     - name: "*"
       sources: ["*"]
   requirements:
+    - object: "*"
+      privilege: indeterminate
     - object: unqualified_relation
       privilege: indeterminate
   unresolved:
+    - reference: "*"
+      reason: unresolved_wildcard
     - reference: unqualified_relation
       reason: unqualified_relation_blocked
   warnings: []

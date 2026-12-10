@@ -68,6 +68,28 @@ func TestResolveMetadata_SchemaDefaulting(t *testing.T) {
 	}
 }
 
+func TestResolveMetadata_DottedRelationCacheKeys(t *testing.T) {
+	var calls int
+	resolver := &countingResolver{schemas: map[string]appqa.RelationSchema{"public.a.b": {Name: "b"}}, count: &calls}
+	appqa.ResolveMetadata(context.Background(), resolver, "postgresql", "", domain.Result{Relations: []domain.RelationReference{{Schema: "public", Name: "a.b"}, {Schema: "public.a", Name: "b"}, {Schema: "public", Name: "a.b"}}})
+	if calls != 2 {
+		t.Fatalf("resolver calls = %d; want one per distinct tuple", calls)
+	}
+}
+
+func TestResolveMetadata_ConflictingAliasesCannotRebindSources(t *testing.T) {
+	r := newFakeResolver(map[string]appqa.RelationSchema{
+		"public.a": {Schema: "public", Name: "a"}, "public.t2": {Schema: "public", Name: "t2"},
+	})
+	result := appqa.ResolveMetadata(context.Background(), r, "postgresql", "", domain.Result{
+		Relations: []domain.RelationReference{{Schema: "public", Name: "a", Alias: "x"}, {Schema: "public", Name: "t2", Alias: "x"}, {Schema: "public", Name: "t2", Alias: "a"}},
+		Outputs:   []domain.OutputColumn{{Sources: []string{"public.a.id", "x.id"}}},
+	})
+	if len(result.Unresolved) != 1 || result.Unresolved[0].Reason != appqa.ReasonRelationAmbiguous || len(result.Outputs[0].Sources) != 1 || result.Outputs[0].Sources[0] != "public.a.id" {
+		t.Fatalf("wrong physical lineage or missing ambiguity: %+v", result)
+	}
+}
+
 func TestResolveMetadata_CanonicalCacheKeys(t *testing.T) {
 	t.Parallel()
 	var callCount int

@@ -25,11 +25,11 @@ type resolutionState struct {
 	resolver      SchemaResolver
 	dialect       string
 	defaultSchema string
-	schemaCache   map[string]RelationSchema // key: canonical schema.name
-	aliasMap      map[string]resolvedRef    // key: alias → relation
-	nameMap       map[string][]resolvedRef  // key: relation name → matching relations
-	relationOrder []resolvedRef             // preserves SQL FROM/JOIN order for wildcard expansion
-	unboundMap    map[string]bool           // key: alias or name → unbound relation
+	schemaCache   map[resolvedRef]RelationSchema
+	aliasMap      map[string]resolvedRef   // key: alias → relation
+	nameMap       map[string][]resolvedRef // key: relation name → matching relations
+	relationOrder []resolvedRef            // preserves SQL FROM/JOIN order for wildcard expansion
+	unboundMap    map[string]bool          // key: alias or name → unbound relation
 }
 
 type resolvedRef struct {
@@ -43,7 +43,7 @@ func newResolutionState(ctx context.Context, resolver SchemaResolver, dialect, d
 		resolver:      resolver,
 		dialect:       dialect,
 		defaultSchema: defaultSchema,
-		schemaCache:   make(map[string]RelationSchema),
+		schemaCache:   make(map[resolvedRef]RelationSchema),
 		aliasMap:      make(map[string]resolvedRef),
 		nameMap:       make(map[string][]resolvedRef),
 		relationOrder: make([]resolvedRef, 0, len(relations)),
@@ -52,16 +52,22 @@ func newResolutionState(ctx context.Context, resolver SchemaResolver, dialect, d
 	for _, rel := range relations {
 		if rel.Unbound {
 			if rel.Alias != "" {
-				s.unboundMap[strings.ToLower(rel.Alias)] = true
+				s.unboundMap[s.identifierKey(rel.Alias)] = true
 			}
-			s.unboundMap[strings.ToLower(rel.Name)] = true
+			s.unboundMap[s.identifierKey(rel.Name)] = true
 			continue
 		}
 		ref := resolvedRef{schema: rel.Schema, name: rel.Name}
 		if rel.Alias != "" {
-			s.aliasMap[strings.ToLower(rel.Alias)] = ref
+			alias := s.identifierKey(rel.Alias)
+			if old, ok := s.aliasMap[alias]; ok && old != ref {
+				s.aliasMap[alias] = resolvedRef{} // Ambiguous across scopes; never guess the last binding.
+			} else {
+				s.aliasMap[alias] = ref
+			}
 		}
-		s.nameMap[strings.ToLower(rel.Name)] = append(s.nameMap[strings.ToLower(rel.Name)], ref)
+		key := s.identifierKey(rel.Name)
+		s.nameMap[key] = append(s.nameMap[key], ref)
 		if rel.Kind != domain.RelationCTE && rel.Kind != domain.RelationDerived {
 			s.relationOrder = append(s.relationOrder, ref)
 		}
@@ -80,7 +86,7 @@ func (s *resolutionState) resolveSchema(schema, name string) (RelationSchema, bo
 		resolvedSchema = s.defaultSchema
 	}
 
-	cacheKey := formatCacheKey(resolvedSchema, name)
+	cacheKey := resolvedRef{resolvedSchema, name}
 	if cached, ok := s.schemaCache[cacheKey]; ok {
 		return cached, true
 	}
@@ -94,16 +100,23 @@ func (s *resolutionState) resolveSchema(schema, name string) (RelationSchema, bo
 	return rs, true
 }
 
-func formatCacheKey(schema, name string) string {
-	if schema == "" {
+func (s *resolutionState) identifierKey(name string) string {
+	if s.dialect == "postgresql" {
 		return name
 	}
-	return schema + "." + name
+	return strings.ToLower(name)
+}
+
+func (s *resolutionState) columnRelation(schema, table string) (string, string) {
+	if schema != "" {
+		return schema, table
+	}
+	return s.resolveRelationRef(table)
 }
 
 // resolveRelationRef finds the schema for a relation by alias or name.
 func (s *resolutionState) resolveRelationRef(tableRef string) (schema, name string) {
-	lower := strings.ToLower(tableRef)
+	lower := s.identifierKey(tableRef)
 
 	if ref, ok := s.aliasMap[lower]; ok {
 		return ref.schema, ref.name
@@ -116,7 +129,7 @@ func (s *resolutionState) resolveRelationRef(tableRef string) (schema, name stri
 	if refs, ok := s.nameMap[lower]; ok && len(refs) > 1 {
 		if s.defaultSchema != "" {
 			for _, ref := range refs {
-				if strings.EqualFold(ref.schema, s.defaultSchema) {
+				if s.identifierKey(ref.schema) == s.identifierKey(s.defaultSchema) {
 					return ref.schema, ref.name
 				}
 			}
@@ -141,7 +154,11 @@ func resolveMetadata(ctx context.Context, resolver SchemaResolver, dialect, defa
 	resolvedCols, expandedWildcards, colUnresolved := resolveColumns(state, result.ReferencedColumns)
 	result.ReferencedColumns = resolvedCols
 	newUnresolved = append(newUnresolved, colUnresolved...)
-	result.Outputs = resolveOutputs(state, result.Outputs)
+	result.Outputs = resolveOutputs(state, result.Outputs, &newUnresolved)
+	// Expanding referenced columns alone does not establish wildcard output lineage.
+	if dialect == "postgresql" && result.Mode == domain.ModeProjectionOnly {
+		clear(expandedWildcards)
+	}
 
 	wcCols, wcExpanded, wcOutputs, wcUnresolved := expandUnresolvedWildcards(state, result.Unresolved, result.Outputs)
 	result.ReferencedColumns = append(result.ReferencedColumns, wcCols...)
@@ -163,7 +180,7 @@ func (s *resolutionState) isUnbound(tableRef string) bool {
 	if tableRef == "" {
 		return false
 	}
-	return s.unboundMap[strings.ToLower(tableRef)]
+	return s.unboundMap[s.identifierKey(tableRef)]
 }
 
 // resolveRelations enriches relation references with metadata: resolves schemas, detects views.
@@ -289,16 +306,19 @@ func expandGlobalStar(state *resolutionState, col domain.ColumnReference) ([]dom
 }
 
 func expandTableStar(state *resolutionState, col domain.ColumnReference) ([]domain.ColumnReference, string, []domain.Unresolved) {
-	schema, name := state.resolveRelationRef(col.Table)
+	schema, name := state.columnRelation(col.Schema, col.Table)
 	originalRef := domain.FormatRelationKey(col.Table, "*")
-	if schema != "" && schema != col.Table {
+	if schema != "" {
 		originalRef = domain.FormatRelationKey(schema, name) + ".*"
 	}
 	if schema == "" && state.isUnbound(col.Table) {
 		return []domain.ColumnReference{col}, originalRef, nil
 	}
+	if name == "" {
+		return []domain.ColumnReference{col}, originalRef, []domain.Unresolved{{Reference: originalRef, Reason: ReasonRelationAmbiguous}}
+	}
 	rs, ok := state.resolveSchema(schema, name)
-	if !ok {
+	if !ok || len(rs.Columns) == 0 {
 		return []domain.ColumnReference{col}, originalRef, []domain.Unresolved{{
 			Reference: originalRef,
 			Reason:    ReasonUnresolvedWildcard,
@@ -319,8 +339,11 @@ func expandTableStar(state *resolutionState, col domain.ColumnReference) ([]doma
 
 // resolveQualifiedColumn resolves a table.column reference to schema.table.column.
 func resolveQualifiedColumn(state *resolutionState, col domain.ColumnReference) ([]domain.ColumnReference, []domain.Unresolved) {
-	schema, name := state.resolveRelationRef(col.Table)
-	if state.isUnbound(col.Table) {
+	schema, name := state.columnRelation(col.Schema, col.Table)
+	if name == "" {
+		return []domain.ColumnReference{col}, []domain.Unresolved{{Reference: col.Table, Reason: ReasonRelationAmbiguous}}
+	}
+	if col.Schema == "" && state.isUnbound(col.Table) {
 		return []domain.ColumnReference{col}, nil
 	}
 	if schema == "" {
@@ -336,7 +359,7 @@ func resolveQualifiedColumn(state *resolutionState, col domain.ColumnReference) 
 
 	found := false
 	for _, c := range rs.Columns {
-		if strings.EqualFold(c.Name, col.Column) {
+		if state.identifierKey(c.Name) == state.identifierKey(col.Column) {
 			found = true
 			break
 		}
@@ -371,7 +394,7 @@ func resolveUnqualifiedColumn(state *resolutionState, col domain.ColumnReference
 				continue
 			}
 			for _, c := range rs.Columns {
-				if strings.EqualFold(c.Name, col.Column) {
+				if state.identifierKey(c.Name) == state.identifierKey(col.Column) {
 					matchCount++
 					matchSchema = rs.Schema
 					matchName = rs.Name
@@ -399,57 +422,39 @@ func resolveUnqualifiedColumn(state *resolutionState, col domain.ColumnReference
 }
 
 // resolveOutputs enriches output columns by propagating lineage through resolved columns.
-func resolveOutputs(state *resolutionState, outputs []domain.OutputColumn) []domain.OutputColumn {
+func resolveOutputs(state *resolutionState, outputs []domain.OutputColumn, unresolved *[]domain.Unresolved) []domain.OutputColumn {
 	out := make([]domain.OutputColumn, 0, len(outputs))
 	for _, o := range outputs {
 		resolved := o
 		if len(resolved.Sources) > 0 {
-			resolved.Sources = resolveSourceKeys(state, resolved.Sources)
+			resolved.Sources = resolveSourceKeys(state, resolved.Sources, unresolved)
 		}
 		out = append(out, resolved)
 	}
 	return out
 }
 
-func resolveSourceKeys(state *resolutionState, sources []string) []string {
+func resolveSourceKeys(state *resolutionState, sources []string, unresolved *[]domain.Unresolved) []string {
 	out := make([]string, 0, len(sources))
 	for _, src := range sources {
 		parts := strings.SplitN(src, ".", 3)
-		var tablePart string
-		var hasSchema bool
-		switch len(parts) {
-		case 3:
-			schema, table, _ := parts[0], parts[1], parts[2]
-			tablePart = table
-			hasSchema = schema != ""
-		case 2:
-			tablePart, _ = parts[0], parts[1]
-		default:
+		if len(parts) != 2 { // A schema-qualified physical source is already bound.
 			out = append(out, src)
 			continue
 		}
-		if !hasSchema && state.isUnbound(tablePart) {
+		table, col := parts[0], parts[1]
+		if state.isUnbound(table) {
 			continue
 		}
-		switch len(parts) {
-		case 3:
-			schema, table, col := parts[0], parts[1], parts[2]
-			rsSchema, rsName := state.resolveRelationRef(table)
-			if rs, ok := state.resolveSchema(rsSchema, rsName); ok {
-				schema = rs.Schema
-				table = rs.Name
-			} else if schema == "" {
-				schema = state.defaultSchema
-			}
-			out = append(out, domain.FormatColumnKey(schema, table, col))
-		case 2:
-			table, col := parts[0], parts[1]
-			rsSchema, rsName := state.resolveRelationRef(table)
-			if rs, ok := state.resolveSchema(rsSchema, rsName); ok {
-				out = append(out, domain.FormatColumnKey(rs.Schema, rs.Name, col))
-			} else {
-				out = append(out, domain.FormatColumnKey(state.defaultSchema, table, col))
-			}
+		schema, name := state.resolveRelationRef(table)
+		if name == "" {
+			*unresolved = append(*unresolved, domain.Unresolved{Reference: table, Reason: ReasonRelationAmbiguous})
+			continue
+		}
+		if rs, ok := state.resolveSchema(schema, name); ok {
+			out = append(out, domain.FormatColumnKey(rs.Schema, rs.Name, col))
+		} else {
+			out = append(out, domain.FormatColumnKey(state.defaultSchema, table, col))
 		}
 	}
 	return out
@@ -546,17 +551,16 @@ func expandGlobalWildcard(state *resolutionState) ([]domain.ColumnReference, []s
 	var expanded []domain.ColumnReference
 	var sources []string
 	anyExpanded := false
-	seen := make(map[string]bool)
+	seen := make(map[resolvedRef]bool)
 
 	for _, ref := range state.relationOrder {
 		if ref.schema == "" && state.defaultSchema != "" {
 			ref.schema = state.defaultSchema
 		}
-		key := formatCacheKey(ref.schema, ref.name)
-		if seen[key] {
+		if seen[ref] {
 			continue
 		}
-		seen[key] = true
+		seen[ref] = true
 		rs, ok := state.resolveSchema(ref.schema, ref.name)
 		if !ok {
 			continue
@@ -615,9 +619,9 @@ func isWildcardReason(r domain.ReasonCode) bool {
 	return r == ReasonUnresolvedWildcard || r == domain.ReasonSchemaUnavailable
 }
 
-// FormatRelationSchemaKey returns a cache key for a relation schema lookup.
+// FormatRelationSchemaKey returns the v1 display key, not a tuple identity.
 func FormatRelationSchemaKey(schema, name string) string {
-	return formatCacheKey(schema, name)
+	return domain.FormatRelationKey(schema, name)
 }
 
 // NewResolutionState creates a resolution state for testing.

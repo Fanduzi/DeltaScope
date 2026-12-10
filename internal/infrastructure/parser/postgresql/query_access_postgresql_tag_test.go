@@ -10,6 +10,36 @@ import (
 	domain "github.com/Fanduzi/DeltaScope/internal/domain/queryaccess"
 )
 
+func TestQueryAccessNestedSelectBarriers(t *testing.T) {
+	for _, sql := range []string{
+		"WITH locked AS (SELECT id FROM app.users FOR UPDATE) SELECT id FROM locked",
+		"SELECT id FROM (SELECT id FROM app.users FOR UPDATE) sub",
+		"SELECT (SELECT id INTO new_table FROM app.users)",
+		"SELECT 1 FROM app.a CROSS JOIN (SELECT id FROM app.users FOR SHARE) sub",
+		"SELECT 1 UNION (SELECT id FROM app.users FOR UPDATE)",
+	} {
+		for _, prefix := range []string{"", "EXPLAIN "} {
+			facts, err := (&QueryAccessExtractor{}).ExtractQueryAccess(context.Background(), prefix+sql, "postgresql", "")
+			if err != nil || facts.ReadClassification != "not_read_only" {
+				t.Errorf("%s%s: %+v, %v", prefix, sql, facts, err)
+			}
+		}
+	}
+	for _, sql := range []string{
+		"SELECT id FROM app.users UNION SELECT * FROM app.users",
+		"SELECT 1 FROM app.a CROSS JOIN (SELECT u.* FROM app.users u) sub",
+		"WITH x AS (SELECT * FROM app.users) SELECT id FROM x",
+		"SELECT (SELECT * FROM app.users)",
+	} {
+		for _, schema := range []string{"", "ignored"} {
+			facts, err := (&QueryAccessExtractor{}).ExtractQueryAccess(context.Background(), sql, "postgresql", schema)
+			if err != nil || facts.ReadClassification != "indeterminate" || len(facts.Unresolved) != 1 || facts.Unresolved[0].Reference != "app.users.*" {
+				t.Errorf("%s with schema %q: %+v, %v", sql, schema, facts, err)
+			}
+		}
+	}
+}
+
 func TestQueryAccessExtractor_SimpleSelect(t *testing.T) {
 	t.Parallel()
 	extractor := &QueryAccessExtractor{}

@@ -79,6 +79,9 @@ Application-level contracts for query access analysis, defining the schema resol
 
 ## Notes
 
+- Metadata resolution caches `(schema, name)` tuples, not display keys. It does not rebind an already schema-qualified output through a batch alias. An alias that refers to different relations cannot disambiguate an unqualified source.
+- In PostgreSQL a schema resolver can expand a star bound to a physical relation for strict column requirements. This is not Effect Proof. In `projection_only`, column expansion alone cannot clear a wildcard when positional output lineage has not been established.
+
 - The Query Access corpus owns offline semantic fixtures; the unified SDK owns online semantic breadth, with complete replacement evidence recorded in the milestone ledger.
 - `ResolveMySQLTiDBOnlineSchema` canonicalizes MySQL/TiDB database/schema aliases and request defaults, accepts equal values, rejects conflicts, and leaves PostgreSQL behavior outside the alias branch.
 - Identity-resolver helpers without a PostgreSQL adapter caller stay unexported. Adapter-called functions remain the export surface. There is no proof-engine seam.

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -79,6 +80,33 @@ func TestAnalyzeQueryAccessMySQLSelect(t *testing.T) {
 	}
 	if result.Admission != QueryAccessAdmissible {
 		t.Fatalf("expected admissible admission, got %q", result.Admission)
+	}
+}
+
+func TestQueryAccessExplainMySQLFamily(t *testing.T) {
+	for _, dialect := range []Dialect{DialectMySQL, DialectTiDB} {
+		for _, sql := range []string{"EXPLAIN ANALYZE DELETE FROM app.items WHERE id = 1", "EXPLAIN ANALYZE SELECT id FROM app.items", "EXPLAIN DELETE FROM app.items WHERE id = 1", "EXPLAIN FOR CONNECTION 1"} {
+			result, err := AnalyzeQueryAccess(context.Background(), QueryAccessRequest{SQL: sql, Dialect: dialect})
+			if err != nil || result.ReadClassification != QueryAccessNotReadOnly || result.Admission != QueryAccessRejected {
+				t.Errorf("%s %s: got %+v, err %v", dialect, sql, result, err)
+			}
+		}
+		digest, err := AnalyzeQueryAccess(context.Background(), QueryAccessRequest{SQL: "EXPLAIN 'plan-digest'", Dialect: dialect, SchemaResolver: testQueryAccessSchemaResolver{}})
+		if err != nil || digest.ReadClassification != QueryAccessIndeterminate || digest.Admission == QueryAccessAdmissible {
+			t.Errorf("%s digest without an inner query: %+v, %v", dialect, digest, err)
+		}
+		for _, sql := range []string{"SELECT id FROM app.items", "SELECT id FROM app.items UNION SELECT id FROM app.items", "SELECT abs(id) FROM app.items"} {
+			plain, err := AnalyzeQueryAccess(context.Background(), QueryAccessRequest{SQL: sql, Dialect: dialect})
+			if err != nil {
+				t.Fatal(err)
+			}
+			explained, err := AnalyzeQueryAccess(context.Background(), QueryAccessRequest{SQL: "EXPLAIN " + sql, Dialect: dialect})
+			if err != nil || !reflect.DeepEqual(plain, explained) ||
+				!slices.Contains(explained.Requirements, QueryAccessRequirement{Object: "app.items", Privilege: "read_table"}) ||
+				!slices.Contains(explained.Requirements, QueryAccessRequirement{Object: "app.items.id", Privilege: "read_column"}) {
+				t.Errorf("%s EXPLAIN %s: got %+v, want %+v, err %v", dialect, sql, explained, plain, err)
+			}
+		}
 	}
 }
 

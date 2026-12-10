@@ -1074,7 +1074,7 @@ func TestTrustedService_MixedQualifiedUnqualified(t *testing.T) {
 	if schemaResolver.calls != 1 {
 		t.Errorf("schema resolver should be called exactly once for the qualified relation, got %d calls", schemaResolver.calls)
 	}
-	assertColumnNotUnbound(t, res.DomainResult.ReferencedColumns, "users", "id")
+	assertColumnNotUnbound(t, res.DomainResult.ReferencedColumns, "public", "users", "id")
 }
 
 func TestTrustedService_MySQLUnqualifiedUnchanged(t *testing.T) {
@@ -1156,10 +1156,10 @@ func assertColumnUnbound(t *testing.T, cols []domain.ColumnReference, table, col
 	t.Errorf("column %s.%s not found in referenced columns", table, column)
 }
 
-func assertColumnNotUnbound(t *testing.T, cols []domain.ColumnReference, table, column string) {
+func assertColumnNotUnbound(t *testing.T, cols []domain.ColumnReference, schema, table, column string) {
 	t.Helper()
 	for _, c := range cols {
-		if strings.EqualFold(c.Table, table) && strings.EqualFold(c.Column, column) {
+		if c.Schema == schema && c.Table == table && c.Column == column {
 			if c.Unbound {
 				t.Errorf("expected column %s.%s to NOT be unbound, got unbound=true", table, column)
 			}

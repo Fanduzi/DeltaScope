@@ -117,7 +117,13 @@ func analyzeStatement(stmt ast.StmtNode, scope *scopeStack) statementFacts {
 	case *ast.SetOprStmt:
 		return analyzeSetOperation(s, scope)
 	case *ast.ExplainStmt:
-		return statementFacts{classification: "read_only"}
+		if s.Analyze {
+			return statementFacts{classification: "not_read_only", reasons: []string{"write_operation"}}
+		}
+		if s.Stmt == nil {
+			return statementFacts{classification: "indeterminate", reasons: []string{"unsupported_traversal"}}
+		}
+		return analyzeStatement(s.Stmt, scope)
 	default:
 		return statementFacts{classification: "not_read_only", reasons: []string{"write_operation"}}
 	}

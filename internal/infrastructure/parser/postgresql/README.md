@@ -83,6 +83,7 @@ Build-tagged PostgreSQL parser adapter for parser wiring and parser-neutral extr
 - Downstream: `github.com/pganalyze/pg_query_go/v6`, `google.golang.org/protobuf`, `internal/domain/spec`, `internal/domain/queryaccess`
 
 ## Notes
+- Query Access checks locking, `INTO`, and stars in nested SELECTs, including set-operation branches and plain `EXPLAIN`. A column star can be bound only in the SELECT that contains it. Physical column lineage uses parser-preserved identifier case and the local relation binding rather than the spelling of a projection alias.
 - Query Access `EffectCandidate` values are **internal-only and untrusted**: they are resolver inputs (kind, ordinal, name path, arity, operand kind hints, aggregate/window/filter/cast flags), not a trust root. They must not be copied into `domain.Result`, reason codes, or SDK/CLI/HTTP JSON. Public outputs continue to use only bounded `unproven_*` reason codes. Structural `AND/OR/NOT` is not a catalog candidate.
 - `QueryAccessFacts.ExactCountIntegerOneStatement` is a parser-only envelope fact; it is true only for one unqualified `COUNT(1)` target over one schema-qualified relation with no query modifiers, joins, subqueries, set operations, or relationless form.
 - The extractor populates `CONSTR_NOTNULL` and `CONSTR_DEFAULT` constraints on `ALTER TABLE ADD COLUMN` into the normalized spec column fields, enabling rules that depend on these facts.

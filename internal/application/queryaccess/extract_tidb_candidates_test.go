@@ -9,6 +9,13 @@ import (
 	appqa "github.com/Fanduzi/DeltaScope/internal/application/queryaccess"
 )
 
+func TestExtractTiDBQueryAccess_ExplainKeepsInnerCandidate(t *testing.T) {
+	result, err := appqa.ExtractTiDBQueryAccess(context.Background(), appqa.QueryAccessRequest{SQL: "EXPLAIN SELECT abs(id) FROM app.items", Dialect: "tidb"})
+	if err != nil || len(result.EffectCandidates) != 1 || len(result.EffectCandidates[0].NamePath) != 1 || result.EffectCandidates[0].NamePath[0] != "abs" {
+		t.Fatalf("candidates: %+v, err %v", result.EffectCandidates, err)
+	}
+}
+
 func TestExtractTiDBQueryAccess_MapsInternalCandidateClosureWithoutPublicLeak(t *testing.T) {
 	t.Parallel()
 
