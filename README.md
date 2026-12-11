@@ -38,7 +38,7 @@ SQL audit for MySQL, TiDB, and PostgreSQL — works offline, or connect to the d
 
 ## Install
 
-The v1.0.1 installer requires `sha256sum` or `shasum` and verifies the downloaded archive against the release's published SHA-256 checksum before extracting it.
+The installer requires `sha256sum` or `shasum` and verifies the downloaded archive against the release's published SHA-256 checksum before extracting it.
 If GitHub API discovery is unavailable, it falls back to the public latest-release redirect; set `DELTASCOPE_VERSION=vX.Y.Z` to bypass discovery when needed.
 
 ```bash
@@ -55,11 +55,11 @@ brew install --cask deltascope
 Pin a specific release:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v1.0.1/install.sh | \
-  DELTASCOPE_VERSION=v1.0.1 sh
+curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v1.0.2/install.sh | \
+  DELTASCOPE_VERSION=v1.0.2 sh
 ```
 
-For manual downloads on Linux amd64, use the [v1.0.1 archive](https://github.com/Fanduzi/DeltaScope/releases/download/v1.0.1/deltascope_1.0.1_linux_amd64.tar.gz) and its [`deltascope_1.0.1_linux_amd64_checksums.txt`](https://github.com/Fanduzi/DeltaScope/releases/download/v1.0.1/deltascope_1.0.1_linux_amd64_checksums.txt). All platforms are listed on the [v1.0.1 release page](https://github.com/Fanduzi/DeltaScope/releases/tag/v1.0.1).
+For manual downloads on Linux amd64, use the [v1.0.2 archive](https://github.com/Fanduzi/DeltaScope/releases/download/v1.0.2/deltascope_1.0.2_linux_amd64.tar.gz) and its [`deltascope_1.0.2_linux_amd64_checksums.txt`](https://github.com/Fanduzi/DeltaScope/releases/download/v1.0.2/deltascope_1.0.2_linux_amd64_checksums.txt). All platforms are listed on the [v1.0.2 release page](https://github.com/Fanduzi/DeltaScope/releases/tag/v1.0.2).
 
 ### Stability & Maintenance
 
@@ -256,7 +256,7 @@ Audit formats are `markdown` (default), `json`, `github-actions`, `github-summar
 Use the composite action for a one-step audit with inline annotations and a job summary. Starting with v1.0.1, its install step verifies the release archive's SHA-256 checksum before extraction.
 
 ```yaml
-- uses: Fanduzi/deltascope@v1.0.1
+- uses: Fanduzi/deltascope@v1.0.2
   with:
     dialect: postgresql
     preset: safety

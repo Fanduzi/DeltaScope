@@ -38,7 +38,7 @@
 
 ## 安装
 
-从 v1.0.1 起，安装脚本需要 `sha256sum` 或 `shasum`，并在解压前使用 GitHub Release 发布的 SHA-256 校验值验证安装包。
+安装脚本需要 `sha256sum` 或 `shasum`，并在解压前使用 GitHub Release 发布的 SHA-256 校验值验证安装包。
 如果 GitHub API 版本发现不可用，脚本会回退到公开的 latest-release 重定向；需要时可设置 `DELTASCOPE_VERSION=vX.Y.Z` 跳过版本发现。
 
 ```bash
@@ -55,11 +55,11 @@ brew install --cask deltascope
 固定版本安装：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v1.0.1/install.sh | \
-  DELTASCOPE_VERSION=v1.0.1 sh
+curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v1.0.2/install.sh | \
+  DELTASCOPE_VERSION=v1.0.2 sh
 ```
 
-在 Linux amd64 上手动下载时，请使用 [v1.0.1 安装包](https://github.com/Fanduzi/DeltaScope/releases/download/v1.0.1/deltascope_1.0.1_linux_amd64.tar.gz)及其校验清单 [`deltascope_1.0.1_linux_amd64_checksums.txt`](https://github.com/Fanduzi/DeltaScope/releases/download/v1.0.1/deltascope_1.0.1_linux_amd64_checksums.txt)。其他平台的安装包见 [v1.0.1 发布页面](https://github.com/Fanduzi/DeltaScope/releases/tag/v1.0.1)。
+在 Linux amd64 上手动下载时，请使用 [v1.0.2 安装包](https://github.com/Fanduzi/DeltaScope/releases/download/v1.0.2/deltascope_1.0.2_linux_amd64.tar.gz)及其校验清单 [`deltascope_1.0.2_linux_amd64_checksums.txt`](https://github.com/Fanduzi/DeltaScope/releases/download/v1.0.2/deltascope_1.0.2_linux_amd64_checksums.txt)。其他平台的安装包见 [v1.0.2 发布页面](https://github.com/Fanduzi/DeltaScope/releases/tag/v1.0.2)。
 
 ### 稳定性与维护策略
 
@@ -256,7 +256,7 @@ deltascope audit --file ./migrations.sql --format github-summary --fail-on none 
 单步完成审核、内联注解和任务摘要。从 v1.0.1 起，安装步骤会在解压前验证发布包的 SHA-256 校验值。
 
 ```yaml
-- uses: Fanduzi/deltascope@v1.0.1
+- uses: Fanduzi/deltascope@v1.0.2
   with:
     dialect: postgresql
     preset: safety

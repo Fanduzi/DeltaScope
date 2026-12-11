@@ -6,6 +6,17 @@ The format follows Keep a Changelog and the project uses semantic versioning for
 
 ## [Unreleased]
 
+## [v1.0.2] - 2026-12-11
+
+### Fixed
+
+- Incomplete quoted MySQL/TiDB DDL returns a parser error. Failed metadata probes close their clients, and HTTP audit recovers worker panics without logging panic values or request headers. Metrics use bounded route and method labels. The interactive installer keeps menu text out of the list of binaries to extract.
+- Query Access no longer treats MySQL/TiDB `EXPLAIN` as proof of a read. PostgreSQL analysis checks nested locks and writes, binds wildcards and aliases within their query, and preserves quoted physical identifiers.
+- Full-table mutations retain an impact ratio of 1. DML checks resolve aliased targets, check each join, and keep temporary-table changes separate from persistent statistics.
+- Audit reports redact recognized credential-bearing PostgreSQL statements and MySQL stored programs containing sensitive static statements. MySQL `DELIMITER` handling preserves source offsets and ignores directive-like text inside literals and comments.
+
+[Release notes](docs/releases/release-notes-v1.0.2.md) · [中文发行说明](docs/releases/release-notes-v1.0.2.zh-CN.md)
+
 ## [v1.0.1] - 2026-12-08
 
 ### Added
