@@ -73,6 +73,10 @@ func AnalyzePostgreSQL(ctx context.Context, req QueryAccessRequest) (QueryAccess
 		})
 	}
 
+	if mode == domain.ModeProjectionOnly && facts.IncompleteOutputLineage {
+		result.Unresolved = append(result.Unresolved, domain.Unresolved{Reference: "output_lineage", Reason: domain.ReasonUnsupportedTraversal})
+	}
+
 	// Map parser presence-only unproven effect codes. Do not accept caller-supplied
 	// reason codes (request has no such field) and never embed SQL/effect text.
 	result.ReasonCodes = convertReasonCodes(facts.ReasonCodes)

@@ -201,6 +201,8 @@ Audit results carry fixed redacted SQL, not the authored text, for PostgreSQL su
 
 MySQL/TiDB `EXPLAIN SELECT` carries the same read requirements as its SELECT; `EXPLAIN ANALYZE` is rejected. PostgreSQL locking reads and `SELECT INTO` are rejected even when nested, and an unexpanded star anywhere in a query is not admissible offline. Projection requirements name physical sources (for example, `public.items.id`, not `u.id` for a table aliased `u`). Quoted PostgreSQL schema names retain their case. See the [v1.0.2 admission decision](../../docs/decisions/2026-12-11-v1-0-2-query-access-admission.md).
 
+Strict mode includes columns used inside nested predicates and joins. `projection_only` follows final output sources, including PostgreSQL scalar subqueries and positional set branches. Both modes retain physical table requirements. MySQL and TiDB reject user-variable assignments and require both resolved `USING` keys in strict mode. PostgreSQL reports `USING` as unresolved. See the [v1.0.3 completeness decision](../../docs/decisions/2026-12-12-v1-0-3-query-access-completeness.md).
+
 ## Query Access Test Ownership
 
 The unified online-session suite owns the semantic, recording-driver, and live-backend proof coverage. Pre-1.0 deprecated dialect-specific session identifiers (`PostgreSQLQueryAccessSession`, `MySQLTiDBQueryAccessSession`, their constructors/analyzers, and their legacy error sentinels) were retired prior to `v1.0.0` (see `docs/decisions/2026-12-05-v1-sdk-contract-closure.md`).

@@ -4,6 +4,8 @@ TiDB-backed parser adapter for multi-statement SQL parsing, parser-warning colle
 
 For Query Access, plain `EXPLAIN` uses its inner statement's classification, dependencies, outputs, and effect candidates. `EXPLAIN ANALYZE` is `not_read_only` even for a SELECT. A plan digest or connection ID is not a substitute for a statement tree.
 
+Nested SELECTs contribute their physical dependencies and effects in every expression clause. Locks and user-variable assignments reject the enclosing query. Only a projected expression contributes sources to the final output. `USING` binds each key to both operands when each yields one physical source. Ambiguous operands leave an unresolved requirement.
+
 The supplement tokenizer discards incomplete token streams. An unterminated quote or block comment leaves the original SQL to the base parser; a recognizer must not recover DDL from a truncated name, option, or statement prefix.
 
 The view adapter validates ALTER VIEW identifiers and definer productions

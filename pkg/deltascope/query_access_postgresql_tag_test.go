@@ -10,6 +10,56 @@ import (
 	"testing"
 )
 
+func TestQueryAccessCompletenessPostgreSQL(t *testing.T) {
+	for _, sql := range []string{
+		"WITH c AS (SELECT id FROM app.users WHERE enabled) SELECT id FROM c",
+		"SELECT d.id FROM (SELECT id FROM app.users WHERE enabled) d",
+		"SELECT (SELECT id FROM app.users WHERE enabled LIMIT 1)",
+		"SELECT u.id FROM app.users u WHERE u.enabled IS TRUE",
+	} {
+		checkQueryAccessColumns(t, DialectPostgreSQL, sql, []string{"app.users.enabled", "app.users.id"}, []string{"app.users.id"})
+	}
+	checkQueryAccessColumns(t, DialectPostgreSQL, "SELECT 1", nil, nil)
+	checkQueryAccessColumns(t, DialectPostgreSQL, "VALUES ((SELECT id FROM app.users LIMIT 1))", []string{"app.users.id"}, []string{"app.users.id"})
+	checkQueryAccessColumns(t, DialectPostgreSQL, "SELECT 1 FROM app.users u JOIN app.orders o ON u.active AND o.active JOIN app.customers c ON c.active", []string{"app.customers.active", "app.orders.active", "app.users.active"}, nil)
+	checkQueryAccessColumns(t, DialectPostgreSQL, "SELECT a.id FROM app.accounts a WHERE EXISTS (SELECT 1 FROM app.users u WHERE u.enabled AND a.frozen)", []string{"app.accounts.frozen", "app.accounts.id", "app.users.enabled"}, []string{"app.accounts.id"})
+	checkQueryAccessColumns(t, DialectPostgreSQL, "SELECT u.name FROM app.users u WHERE u.id IN (SELECT s.user_id FROM app.sessions s WHERE s.active)", []string{"app.sessions.active", "app.sessions.user_id", "app.users.id", "app.users.name"}, []string{"app.users.name"})
+	for _, op := range []string{"UNION", "UNION ALL", "INTERSECT", "EXCEPT"} {
+		want := []string{"app.orders.id", "app.users.id"}
+		checkQueryAccessColumns(t, DialectPostgreSQL, "SELECT id FROM app.users "+op+" SELECT id FROM app.orders", want, want)
+	}
+	for _, sql := range []string{
+		"SELECT t.x FROM app.users AS t(x)", "SELECT ghost.id FROM app.users",
+		"SELECT a.id FROM app.users a JOIN app.orders b USING (user_id)",
+	} {
+		r, err := AnalyzeQueryAccess(context.Background(), QueryAccessRequest{SQL: sql, Dialect: DialectPostgreSQL})
+		if err != nil || r.Admission != QueryAccessIndeterminateAdmission || len(r.Unresolved) == 0 {
+			t.Errorf("%s: %+v, %v", sql, r, err)
+		}
+	}
+	r, err := AnalyzeQueryAccess(context.Background(), QueryAccessRequest{SQL: `WITH c AS (SELECT id FROM app."A.B") SELECT id FROM c`, Dialect: DialectPostgreSQL})
+	if err != nil || r.Admission != QueryAccessAdmissible || len(r.ReferencedColumns) != 1 || r.ReferencedColumns[0].Schema != "app" || r.ReferencedColumns[0].Table != "A.B" || r.ReferencedColumns[0].Column != "id" || !slices.Contains(r.Requirements, QueryAccessRequirement{Object: "app.A.B.id", Privilege: "read_column"}) {
+		t.Errorf("quoted column: %+v, %v", r, err)
+	}
+}
+
+func TestQueryAccessCompletenessPostgreSQLUnresolvedProjection(t *testing.T) {
+	for _, sql := range []string{
+		"SELECT id FROM app.users UNION SELECT * FROM app.orders",
+		"SELECT id FROM app.users UNION SELECT enabled IS TRUE FROM app.accounts",
+		"SELECT (SELECT id, name FROM app.users)",
+		"SELECT id, enabled IS TRUE FROM app.users",
+		"SELECT t.x FROM app.users AS t(x)",
+		"SELECT x.id FROM app.users",
+		"SELECT id FROM app.users, app.orders",
+	} {
+		r, err := AnalyzeQueryAccess(context.Background(), QueryAccessRequest{SQL: sql, Dialect: DialectPostgreSQL, Mode: QueryAccessModeProjectionOnly})
+		if err != nil || r.ReadClassification != QueryAccessIndeterminate || r.Admission != QueryAccessIndeterminateAdmission || len(r.Unresolved) == 0 || len(r.ReasonCodes) == 0 {
+			t.Errorf("%s: %+v, %v", sql, r, err)
+		}
+	}
+}
+
 func TestQueryAccessPostgreSQLPhysicalProjection(t *testing.T) {
 	resolver := &mockPublicSchemaResolver{schemas: map[string]QueryAccessRelationSchema{
 		"public.t1": {Schema: "public", Name: "t1", Columns: []QueryAccessColumnSchema{{Name: "id"}}},

@@ -220,44 +220,9 @@ func candidateColumnRef(expr ast.ExprNode, scope *scopeStack) (OperandColumnRef,
 	if !ok || column.Name == nil || column.Name.Name.L == "*" || scope == nil {
 		return OperandColumnRef{}, false
 	}
-	name := column.Name
-	if name.Table.L != "" {
-		if sources, found := scope.lookupLineage(name.Table.L, name.Name.L); found && len(sources) > 0 {
-			schema, table := parseSourceTable(sources[0])
-			return OperandColumnRef{Schema: schema, Table: table, Column: name.Name.L}, table != ""
-		}
-	}
-	schema, table := "", ""
-	if name.Table.L != "" {
-		schema, table = scope.resolveColumn(name.Table.L, name.Schema.L)
-	}
-	if table == "" {
-		schema, table = scope.findColumnInRelations()
-	}
-	if table == "" {
+	sources := scope.columnSources(column.Name)
+	if len(sources) != 1 {
 		return OperandColumnRef{}, false
 	}
-	return OperandColumnRef{Schema: schema, Table: table, Column: name.Name.L}, true
-}
-
-func cloneScope(source *scopeStack) *scopeStack {
-	if source == nil {
-		return newScopeStack("")
-	}
-	copy := newScopeStack(source.defaultSchema)
-	for name, table := range source.aliases {
-		copy.aliases[name] = table
-	}
-	for name := range source.ctes {
-		copy.ctes[name] = true
-	}
-	copy.relations = append(copy.relations, source.relations...)
-	for relation, entry := range source.lineage {
-		copyEntry := make(lineageEntry)
-		for column, sources := range entry {
-			copyEntry[column] = append([]string(nil), sources...)
-		}
-		copy.lineage[relation] = copyEntry
-	}
-	return copy
+	return sources[0], true
 }

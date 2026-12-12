@@ -183,6 +183,17 @@ func (s *Service) Analyze(ctx context.Context, req QueryAccessRequest) (QueryAcc
 		extracted.DomainResult.ReasonCodes = append(extracted.DomainResult.ReasonCodes, domain.ReasonUnqualifiedRelationBlocked)
 	}
 
+	// A parser can retain an unqualified reference for metadata resolution.
+	// Once resolution is over, a missing owner cannot be a physical key.
+	for _, col := range extracted.DomainResult.ReferencedColumns {
+		if col.Table == "" && !col.Unbound {
+			extracted.DomainResult.Unresolved = append(extracted.DomainResult.Unresolved, domain.Unresolved{
+				Reference: "unqualified_column", Reason: domain.ReasonAmbiguousReference,
+			})
+			break
+		}
+	}
+
 	if hasFunctionCallReasonCode(extracted.DomainResult.ReasonCodes) {
 		extracted.DomainResult.ReasonCodes = append(extracted.DomainResult.ReasonCodes, domain.ReasonFunctionEffect)
 	}

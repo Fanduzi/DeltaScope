@@ -46,7 +46,7 @@ func buildRequirements(
 	case domain.ModeStrict:
 		// Strict: require every resolved source column
 		for _, col := range columns {
-			if col.Unbound {
+			if col.Unbound || col.Table == "" {
 				continue
 			}
 			if col.Schema == "" && len(unboundNames) > 0 {
@@ -66,7 +66,7 @@ func buildRequirements(
 		// Generate requirements from output sources directly
 		for _, out := range outputs {
 			for _, src := range out.Sources {
-				if sourceIsUnbound(src, unboundNames) {
+				if !strings.Contains(src, ".") || sourceIsUnbound(src, unboundNames) {
 					continue
 				}
 				if !seen[src] {

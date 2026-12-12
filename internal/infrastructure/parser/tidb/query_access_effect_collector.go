@@ -1,10 +1,6 @@
 package tidbparser
 
-import (
-	"strings"
-
-	"github.com/pingcap/tidb/pkg/parser/ast"
-)
+import "github.com/pingcap/tidb/pkg/parser/ast"
 
 func (c *effectCandidateCollector) collectStatement(stmt ast.StmtNode) {
 	switch node := stmt.(type) {
@@ -25,9 +21,11 @@ func (c *effectCandidateCollector) collectQuery(node ast.Node, scope *scopeStack
 		c.collectSelect(query, scope)
 	case *ast.SetOprStmt:
 		c.collectSetOperation(query, scope)
+	case *ast.SetOprSelectList:
+		c.collectSetOperationList(query, scope)
 	case *ast.SubqueryExpr:
 		if query.Query != nil {
-			c.collectQuery(query.Query, cloneScope(scope))
+			c.collectQuery(query.Query, scope.child())
 		}
 	default:
 		c.appendUnsupported()
@@ -96,7 +94,7 @@ func (c *effectCandidateCollector) collectSetOperationList(list *ast.SetOprSelec
 	}
 	c.collectWith(list.With, scope)
 	for _, child := range list.Selects {
-		c.collectQuery(child, cloneScope(scope))
+		c.collectQuery(child, scope.child())
 	}
 	if list.OrderBy != nil {
 		c.collectNode(list.OrderBy, scope)
@@ -119,16 +117,9 @@ func (c *effectCandidateCollector) collectWith(with *ast.WithClause, scope *scop
 		if cte == nil || cte.Query == nil {
 			continue
 		}
-		cteScope := newScopeStack(scope.defaultSchema)
-		c.collectQuery(cte.Query, cteScope)
-		cteFacts := analyzeQueryNode(cte.Query, cteScope)
-		lineage := make(lineageEntry)
-		for _, output := range cteFacts.outputs {
-			if output.Name != "" && len(output.Sources) > 0 {
-				lineage[strings.ToLower(output.Name)] = output.Sources
-			}
-		}
-		scope.addLineage(cte.Name.L, lineage)
+		c.collectQuery(cte.Query, scope)
+		cteFacts := analyzeQueryNode(cte.Query, scope.child())
+		scope.addLineage(cte.Name.L, cteFacts.outputs, cte.ColNameList)
 	}
 }
 
@@ -164,42 +155,27 @@ func (c *effectCandidateCollector) collectResultSet(node ast.ResultSetNode, scop
 			if alias != "" {
 				scope.addAlias(alias, inner.Schema.L, inner.Name.L)
 			}
-		case *ast.SubqueryExpr:
-			c.addDerivedSource(inner, alias, scope)
-		case *ast.SelectStmt:
-			c.addDerivedSource(inner, alias, scope)
-		case *ast.SetOprStmt:
-			c.addDerivedSource(inner, alias, scope)
+		case *ast.SubqueryExpr, *ast.SelectStmt, *ast.SetOprStmt:
+			c.addDerivedSource(inner, alias, source.ColumnNames, scope)
 		default:
 			c.appendUnsupported()
 		}
-	case *ast.SubqueryExpr:
-		c.collectQuery(source, cloneScope(scope))
-	case *ast.SelectStmt:
-		c.collectQuery(source, cloneScope(scope))
-	case *ast.SetOprStmt:
-		c.collectQuery(source, cloneScope(scope))
+	case *ast.SubqueryExpr, *ast.SelectStmt, *ast.SetOprStmt:
+		c.collectQuery(source, scope.child())
 	case nil:
 	default:
 		c.appendUnsupported()
 	}
 }
 
-func (c *effectCandidateCollector) addDerivedSource(query ast.Node, alias string, scope *scopeStack) {
+func (c *effectCandidateCollector) addDerivedSource(query ast.Node, alias string, names []ast.CIStr, scope *scopeStack) {
 	if alias == "" {
 		alias = "derived"
 	}
+	c.collectQuery(query, scope.child())
+	subFacts := analyzeQueryNode(query, scope.child())
 	scope.addAlias(alias, "", alias)
-	subScope := cloneScope(scope)
-	c.collectQuery(query, subScope)
-	subFacts := analyzeQueryNode(query, subScope)
-	lineage := make(lineageEntry)
-	for _, output := range subFacts.outputs {
-		if output.Name != "" && len(output.Sources) > 0 {
-			lineage[strings.ToLower(output.Name)] = output.Sources
-		}
-	}
-	scope.addLineage(alias, lineage)
+	scope.addLineage(alias, subFacts.outputs, names)
 }
 
 func (c *effectCandidateCollector) collectExpression(expr ast.ExprNode, scope *scopeStack) {
@@ -226,7 +202,7 @@ type effectExpressionVisitor struct {
 func (v *effectExpressionVisitor) Enter(node ast.Node) (ast.Node, bool) {
 	switch current := node.(type) {
 	case *ast.SubqueryExpr:
-		v.collector.collectQuery(current, cloneScope(v.scope))
+		v.collector.collectQuery(current, v.scope)
 		return node, true
 	case *ast.FuncCallExpr:
 		v.collector.appendFunctionCall(current, v.scope)

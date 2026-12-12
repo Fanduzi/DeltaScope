@@ -110,6 +110,55 @@ func TestQueryAccessExplainMySQLFamily(t *testing.T) {
 	}
 }
 
+func checkQueryAccessColumns(t *testing.T, dialect Dialect, sql string, strict, projected []string) {
+	t.Helper()
+	for _, mode := range []QueryAccessMode{QueryAccessModeStrict, QueryAccessModeProjectionOnly} {
+		want := strict
+		if mode == QueryAccessModeProjectionOnly {
+			want = projected
+		}
+		r, err := AnalyzeQueryAccess(context.Background(), QueryAccessRequest{SQL: sql, Dialect: dialect, Mode: mode})
+		if err != nil || r.Admission != QueryAccessAdmissible {
+			t.Errorf("%s %s %s: %+v, %v", dialect, mode, sql, r, err)
+			continue
+		}
+		var got []string
+		for _, req := range r.Requirements {
+			if req.Privilege == "read_column" {
+				got = append(got, req.Object)
+			}
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s %s %s: columns %v, want %v", dialect, mode, sql, got, want)
+		}
+		for _, col := range strict {
+			table := col[:strings.LastIndexByte(col, '.')]
+			if !slices.Contains(r.Requirements, QueryAccessRequirement{Object: table, Privilege: "read_table"}) {
+				t.Errorf("%s %s %s: missing table %s", dialect, mode, sql, table)
+			}
+		}
+	}
+}
+
+func TestQueryAccessCompletenessMySQLFamily(t *testing.T) {
+	for _, dialect := range []Dialect{DialectMySQL, DialectTiDB} {
+		for _, sql := range []string{"SELECT @n := 1", "SELECT (@n := (SELECT 1))", "SELECT (SELECT @n := 1)", "SELECT (SELECT id FROM app.orders LIMIT 1 FOR UPDATE)", "SELECT 1 FROM app.a JOIN app.b ON EXISTS (SELECT 1 FROM app.flags FOR UPDATE)"} {
+			for _, prefix := range []string{"", "EXPLAIN "} {
+				r, err := AnalyzeQueryAccess(context.Background(), QueryAccessRequest{SQL: prefix + sql, Dialect: dialect})
+				if err != nil || r.ReadClassification != QueryAccessNotReadOnly || r.Admission != QueryAccessRejected || !slices.Contains(r.ReasonCodes, "write_operation") {
+					t.Errorf("%s %s%s: %+v, %v", dialect, prefix, sql, r, err)
+				}
+			}
+		}
+		checkQueryAccessColumns(t, dialect, "SELECT @n", nil, nil)
+		checkQueryAccessColumns(t, dialect, "SELECT (SELECT id FROM app.orders LIMIT 1)", []string{"app.orders.id"}, []string{"app.orders.id"})
+		checkQueryAccessColumns(t, dialect, "SELECT u.name FROM app.users u WHERE u.id IN (SELECT s.user_id FROM app.sessions s WHERE s.active)", []string{"app.sessions.active", "app.sessions.user_id", "app.users.id", "app.users.name"}, []string{"app.users.name"})
+		checkQueryAccessColumns(t, dialect, "SELECT 1 FROM app.a JOIN app.b ON EXISTS (SELECT 1 FROM app.flags WHERE active)", []string{"app.flags.active"}, nil)
+		checkQueryAccessColumns(t, dialect, "SELECT a.id FROM app.users a JOIN app.orders b USING (user_id)", []string{"app.orders.user_id", "app.users.id", "app.users.user_id"}, []string{"app.users.id"})
+	}
+}
+
 func TestAnalyzeQueryAccessMySQLDelete(t *testing.T) {
 	result, err := AnalyzeQueryAccess(context.Background(), QueryAccessRequest{
 		SQL:     "DELETE FROM users WHERE id = 1",

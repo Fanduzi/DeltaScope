@@ -7,6 +7,7 @@ type QueryAccessFacts struct {
 	Relations                     []RelationFacts
 	ColumnReferences              []ColumnRefFacts
 	Outputs                       []OutputFacts
+	IncompleteOutputLineage       bool
 	Unresolved                    []UnresolvedFacts
 	ExactCountIntegerOneStatement bool
 	// ReasonCodes are bounded machine identifiers for unproven effects.

@@ -79,6 +79,7 @@ Application-level contracts for query access analysis, defining the schema resol
 
 ## Notes
 
+- Both modes require all physical tables. Strict mode uses every referenced column, including nested predicates. `projection_only` follows final output sources. The PostgreSQL adapter translates incomplete output lineage into an unresolved requirement in that mode. After metadata resolution, a column without a table binding cannot become a physical read requirement.
 - Metadata resolution caches `(schema, name)` tuples, not display keys. It does not rebind an already schema-qualified output through a batch alias. An alias that refers to different relations cannot disambiguate an unqualified source.
 - In PostgreSQL a schema resolver can expand a star bound to a physical relation for strict column requirements. This is not Effect Proof. In `projection_only`, column expansion alone cannot clear a wildcard when positional output lineage has not been established.
 

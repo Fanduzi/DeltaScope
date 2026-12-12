@@ -87,6 +87,8 @@ For `UPDATE … FROM` and `DELETE … USING`, comparison conjuncts must connect 
 - Downstream: `github.com/pganalyze/pg_query_go/v6`, `google.golang.org/protobuf`, `internal/domain/spec`, `internal/domain/queryaccess`
 
 ## Notes
+- Query Access follows CTEs, derived tables, join predicates, scalar subqueries, and `VALUES` rows in lexical scope. Local aliases shadow outer bindings. Structured column identities preserve quoted dots. Set branches merge sources by output position. Unknown qualifiers, positional base-table aliases, and `JOIN ... USING` leave unresolved requirements.
+- `QueryAccessFacts.IncompleteOutputLineage` records a missing projection proof independently of strict dependencies. A literal can have no column sources.
 - Query Access checks locking, `INTO`, and stars in nested SELECTs, including set-operation branches and plain `EXPLAIN`. A column star can be bound only in the SELECT that contains it. Physical column lineage uses parser-preserved identifier case and the local relation binding rather than the spelling of a projection alias.
 - Query Access `EffectCandidate` values are **internal-only and untrusted**: they are resolver inputs (kind, ordinal, name path, arity, operand kind hints, aggregate/window/filter/cast flags), not a trust root. They must not be copied into `domain.Result`, reason codes, or SDK/CLI/HTTP JSON. Public outputs continue to use only bounded `unproven_*` reason codes. Structural `AND/OR/NOT` is not a catalog candidate.
 - `QueryAccessFacts.ExactCountIntegerOneStatement` is a parser-only envelope fact; it is true only for one unqualified `COUNT(1)` target over one schema-qualified relation with no query modifiers, joins, subqueries, set operations, or relationless form.

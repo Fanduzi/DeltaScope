@@ -3,6 +3,7 @@ package tidbparser
 
 import (
 	"context"
+	"slices"
 	"testing"
 
 	domain "github.com/Fanduzi/DeltaScope/internal/domain/queryaccess"
@@ -92,6 +93,62 @@ func TestDependencyCompleteness_TiDB_ExistingFailClosedAndAdmissibleFormsRemainS
 				t.Errorf("classification: got %q, want %q", facts.ReadClassification, tc.classification)
 			}
 		})
+	}
+}
+
+func TestDependencyCompletenessNestedSelect(t *testing.T) {
+	for _, clause := range []string{"WHERE", "GROUP BY", "HAVING", "ORDER BY", "JOIN app.b ON"} {
+		sql := "SELECT a.id FROM app.a a " + clause + " (SELECT value FROM app.flags WHERE active LIMIT 1 FOR UPDATE)"
+		facts, err := (&QueryAccessExtractor{}).ExtractQueryAccess(context.Background(), sql, "tidb", "")
+		if err != nil || facts.ReadClassification != "not_read_only" || !slices.Contains(facts.ReasonCodes, "write_operation") || !slices.Contains(facts.Relations, RelationFact{Schema: "app", Name: "flags", Kind: "table"}) {
+			t.Errorf("%s: %+v, %v", sql, facts, err)
+			continue
+		}
+		assertColumnUsage(t, facts.ColumnReferences, "value", "projection")
+		assertColumnUsage(t, facts.ColumnReferences, "active", "filter")
+		if len(facts.Outputs) != 1 || !slices.Equal(facts.Outputs[0].Sources, []string{"app.a.id"}) {
+			t.Errorf("%s: unexpected outputs %+v", sql, facts.Outputs)
+		}
+	}
+	for _, sql := range []string{"SELECT (SELECT * FROM app.flags)", "SELECT 1 WHERE EXISTS (SELECT id FROM app.a, app.b)"} {
+		facts, err := (&QueryAccessExtractor{}).ExtractQueryAccess(context.Background(), sql, "mysql", "")
+		if err != nil || len(facts.Unresolved) == 0 || facts.ReadClassification != "indeterminate" {
+			t.Errorf("%s: %+v, %v", sql, facts, err)
+		}
+	}
+}
+
+func TestDependencyCompletenessUsing(t *testing.T) {
+	for _, sql := range []string{
+		"WITH c AS (SELECT id AS user_id FROM app.users) SELECT 1 FROM c a JOIN app.orders b USING (user_id)",
+		"SELECT 1 FROM (SELECT id AS user_id FROM app.users) a JOIN app.orders b USING (user_id)",
+	} {
+		facts, err := (&QueryAccessExtractor{}).ExtractQueryAccess(context.Background(), sql, "mysql", "app")
+		if err != nil || facts.ReadClassification != "read_only" || len(facts.ColumnReferences) != 2 {
+			t.Errorf("%s: %+v, %v", sql, facts, err)
+			continue
+		}
+		for _, col := range facts.ColumnReferences {
+			if col.Schema != "app" || !slices.Contains(col.Usages, "join") || !((col.Table == "users" && col.Column == "id") || (col.Table == "orders" && col.Column == "user_id")) {
+				t.Errorf("%s: unexpected join key %+v", sql, col)
+			}
+		}
+	}
+	for _, sql := range []string{
+		"SELECT 1 FROM app.a JOIN app.b ON TRUE JOIN app.c USING (id)",
+		"SELECT 1 FROM (SELECT * FROM app.a) a JOIN app.b USING (id)",
+		"SELECT 1 FROM (SELECT x + y AS id FROM app.a) a JOIN app.b USING (id)",
+	} {
+		facts, err := (&QueryAccessExtractor{}).ExtractQueryAccess(context.Background(), sql, "mysql", "")
+		if err != nil || facts.ReadClassification != "indeterminate" || len(facts.Unresolved) == 0 {
+			t.Errorf("%s: %+v, %v", sql, facts, err)
+			continue
+		}
+		for _, col := range facts.ColumnReferences {
+			if col.Table == "" {
+				t.Errorf("%s: unbound join key %+v", sql, col)
+			}
+		}
 	}
 }
 

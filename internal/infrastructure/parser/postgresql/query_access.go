@@ -36,11 +36,8 @@ func (e *QueryAccessExtractor) ExtractQueryAccess(ctx context.Context, sql strin
 	}
 
 	facts := &QueryAccessFacts{}
-	relations := make([]RelationFacts, 0)
-	columnRefs := make([]ColumnRefFacts, 0)
-	outputs := make([]OutputFacts, 0)
+	deps := dependencyCollector{facts: facts, seen: make(map[OperandColumnRef]int)}
 	var collector effectCollector
-	var extraReasons []string
 
 	classifications := make([]string, 0, len(stmts))
 	for _, rawStmt := range stmts {
@@ -63,22 +60,13 @@ func (e *QueryAccessExtractor) ExtractQueryAccess(ctx context.Context, sql strin
 			}
 		}
 		if sel != nil {
-			cteLineage, cteBodyRels := buildCTELineage(sel, defaultSchema, nil)
-			relations = append(relations, collectRelations(sel, defaultSchema)...)
-			relations = append(relations, cteBodyRels...)
-			columnRefs = append(columnRefs, collectColumnReferences(sel, defaultSchema, cteLineage, &extraReasons)...)
-			outputs = append(outputs, collectOutputs(sel, defaultSchema, cteLineage)...)
+			deps.publish(deps.collectSelect(sel, nil, nil, "projection"))
 		}
 	}
 
 	facts.ReadClassification = foldClassifications(classifications)
-	facts.Relations = deduplicateRelations(relations)
-	facts.ColumnReferences = append(facts.ColumnReferences, columnRefs...)
-	facts.Outputs = outputs
-	// Public reason codes remain presence-only machine ids (no candidate names).
-	reasonCodes := collector.reasonCodes()
-	reasonCodes = append(reasonCodes, extraReasons...)
-	facts.ReasonCodes = reasonCodes
+	facts.Relations = deduplicateRelations(facts.Relations)
+	facts.ReasonCodes = collector.reasonCodes()
 	facts.EffectCandidates = collector.candidates
 	if len(stmts) == 1 {
 		facts.ExactCountIntegerOneStatement = exactCountIntegerOneStatement(stmts[0].GetStmt())
@@ -144,11 +132,12 @@ func collectSelectEffects(sel *pg_query.SelectStmt, c *effectCollector, defaultS
 	if sel == nil || c == nil {
 		return
 	}
+	scope := buildSelectScope(sel, parentCTENames)
 	if sel.GetLarg() != nil {
-		collectSelectEffects(sel.GetLarg(), c, defaultSchema, parentCTENames)
+		collectSelectEffects(sel.GetLarg(), c, defaultSchema, scope.cteNames)
 	}
 	if sel.GetRarg() != nil {
-		collectSelectEffects(sel.GetRarg(), c, defaultSchema, parentCTENames)
+		collectSelectEffects(sel.GetRarg(), c, defaultSchema, scope.cteNames)
 	}
 	if with := sel.GetWithClause(); with != nil {
 		// Accumulate CTE names as we iterate so sibling CTEs see each other.
@@ -170,7 +159,6 @@ func collectSelectEffects(sel *pg_query.SelectStmt, c *effectCollector, defaultS
 			collectEffects(cte.GetCtequery(), c, defaultSchema, accumulatedCTENames)
 		}
 	}
-	scope := buildSelectScope(sel, defaultSchema, parentCTENames)
 	for _, distinct := range sel.GetDistinctClause() {
 		collectNodeEffects(distinct, c, scope, defaultSchema, scope.cteNames)
 	}
@@ -210,26 +198,6 @@ func selectHasUnprovenEffect(sel *pg_query.SelectStmt) bool {
 	var c effectCollector
 	collectSelectEffects(sel, &c, "", nil)
 	return c.hasUnprovenEffect()
-}
-
-func collectWindowRefs(win *pg_query.WindowDef, scope *selectScope, defaultSchema string, refs *[]ColumnRefFacts, seen map[[3]string]int, cteLineage cteLineageMap) {
-	if win == nil {
-		return
-	}
-	for _, part := range win.GetPartitionClause() {
-		collectRefsFromNode(part, scope, defaultSchema, "window", refs, seen, cteLineage)
-	}
-	for _, order := range win.GetOrderClause() {
-		if sortBy := order.GetSortBy(); sortBy != nil {
-			collectRefsFromNode(sortBy.GetNode(), scope, defaultSchema, "ordering", refs, seen, cteLineage)
-		}
-	}
-	if win.GetStartOffset() != nil {
-		collectRefsFromNode(win.GetStartOffset(), scope, defaultSchema, "window", refs, seen, cteLineage)
-	}
-	if win.GetEndOffset() != nil {
-		collectRefsFromNode(win.GetEndOffset(), scope, defaultSchema, "window", refs, seen, cteLineage)
-	}
 }
 
 func collectWindowDefEffects(win *pg_query.WindowDef, c *effectCollector, scope *selectScope, defaultSchema string, cteNames map[string]bool) {
@@ -419,6 +387,9 @@ func collectNodeEffects(node *pg_query.Node, c *effectCollector, scope *selectSc
 		}
 	case *pg_query.Node_JoinExpr:
 		join := n.JoinExpr
+		if len(join.GetUsingClause()) > 0 {
+			c.flags.unsupportedTraversal = true
+		}
 		collectNodeEffects(join.GetLarg(), c, scope, defaultSchema, cteNames)
 		collectNodeEffects(join.GetRarg(), c, scope, defaultSchema, cteNames)
 		if join.GetQuals() != nil {
@@ -573,7 +544,7 @@ func enclosingStarBinding(path protopath.Values) *ColumnRefResult {
 			if len(ref.GetFields()) == 1 && (len(n.GetFromClause()) != 1 || n.GetFromClause()[0].GetRangeVar() == nil) {
 				return nil // A join, function or subquery can add fields beyond one physical table.
 			}
-			return resolveColumnRef(ref, buildSelectScope(n, "", nil))
+			return resolveColumnRef(ref, buildSelectScope(n, nil))
 		}
 	}
 	return nil
@@ -592,101 +563,6 @@ func relationFromRangeVar(r *pg_query.RangeVar, _ string) RelationFacts {
 	}
 }
 
-// resolveColumnRef resolves a ColumnRef to its table and column components.
-func resolveColumnRef(ref *pg_query.ColumnRef, scope *selectScope) *ColumnRefResult {
-	fields := ref.GetFields()
-	if len(fields) == 0 {
-		return nil
-	}
-	last := fields[len(fields)-1]
-	colName := stringNodeValue(last)
-	if last.GetAStar() != nil {
-		colName = "*"
-	}
-	if colName == "" {
-		return nil
-	}
-
-	if len(fields) >= 3 {
-		schema := stringNodeValue(fields[0])
-		table := stringNodeValue(fields[1])
-		binding := lookupBinding(scope, schema, table, "")
-		if binding != nil {
-			return &ColumnRefResult{
-				Table: binding.Table, Column: colName, QualRef: schema + "." + table,
-				Schema: binding.Schema, Kind: binding.Kind, Resolved: binding.Kind == "base_table",
-			}
-		}
-		// Unbound three-part reference: fail-closed. Without a lexical binding
-		// we cannot prove this is a physical base table column.
-		return &ColumnRefResult{
-			Table: table, Column: colName, QualRef: schema + "." + table,
-			Schema: schema, Kind: "unknown", Resolved: false,
-		}
-	}
-
-	if len(fields) >= 2 {
-		qualifier := stringNodeValue(fields[0])
-		resolved := qualifier
-		binding := lookupBinding(scope, "", qualifier, "")
-		if aliasTable, ok := scope.aliasToTable[qualifier]; ok {
-			resolved = aliasTable
-			binding = lookupBinding(scope, "", resolved, qualifier)
-		}
-		result := &ColumnRefResult{Table: resolved, Column: colName, QualRef: qualifier}
-		if binding != nil {
-			result.Schema = binding.Schema
-			result.Kind = binding.Kind
-			result.Resolved = binding.Kind == "base_table"
-		} else if scope != nil && scope.cteNames[resolved] {
-			result.Kind = "cte"
-			result.Resolved = false
-		} else {
-			// Unbound qualified reference: fail-closed.
-			result.Kind = "unknown"
-			result.Resolved = false
-		}
-		return result
-	}
-
-	if len(scope.tables) == 1 {
-		result := &ColumnRefResult{Table: scope.tables[0], Column: colName, QualRef: ""}
-		if len(scope.bindings) > 0 {
-			b := scope.bindings[0]
-			result.Schema = b.Schema
-			result.Kind = b.Kind
-			result.Resolved = b.Kind == "base_table"
-		} else if scope.cteNames[scope.tables[0]] {
-			result.Kind = "cte"
-			result.Resolved = false
-		}
-		return result
-	}
-	return &ColumnRefResult{Table: "", Column: colName, QualRef: ""}
-}
-
-func lookupBinding(scope *selectScope, schema, table, alias string) *scopeBinding {
-	if scope == nil {
-		return nil
-	}
-	var match *scopeBinding
-	for i := range scope.bindings {
-		b := &scope.bindings[i]
-		if alias != "" {
-			if b.Alias != alias {
-				continue
-			}
-		} else if b.Alias != "" || table == "" || b.Table != table || (schema != "" && b.Schema != schema) {
-			continue
-		}
-		if match != nil {
-			return nil
-		}
-		match = b
-	}
-	return match
-}
-
 // ColumnRefResult holds the resolved components of a column reference.
 type ColumnRefResult struct {
 	Table    string
@@ -695,742 +571,472 @@ type ColumnRefResult struct {
 	Schema   string
 	Kind     string // "base_table", "cte", "derived"
 	Resolved bool
+	binding  *scopeBinding
 }
 
-// scopeBinding records a single relation binding with full provenance.
 type scopeBinding struct {
-	Schema string
-	Table  string
-	Alias  string
-	Kind   string // "base_table", "cte", "derived"
+	Schema   string
+	Table    string
+	Alias    string
+	Kind     string
+	colnames []*pg_query.Node
+	derived  *pg_query.RangeSubselect
+	outputs  []selectOutput
 }
 
-// selectScope tracks the lexical scope for resolving column references.
 type selectScope struct {
-	aliasToTable map[string]string
-	tables       []string
-	bindings     []scopeBinding
-	cteNames     map[string]bool
+	parent   *selectScope
+	bindings []scopeBinding
+	cteNames map[string]bool
+	ctes     map[string][]selectOutput
 }
 
-type cteLineageMap map[string]map[string][]string
-
-func collectRelations(sel *pg_query.SelectStmt, defaultSchema string) []RelationFacts {
-	relations := make([]RelationFacts, 0)
-	if sel.GetOp() != pg_query.SetOperation_SETOP_NONE {
-		if larg := sel.GetLarg(); larg != nil {
-			relations = append(relations, collectRelations(larg, defaultSchema)...)
-		}
-		if rarg := sel.GetRarg(); rarg != nil {
-			relations = append(relations, collectRelations(rarg, defaultSchema)...)
-		}
-		return relations
+func buildSelectScope(sel *pg_query.SelectStmt, parentCTENames map[string]bool) *selectScope {
+	scope := &selectScope{cteNames: make(map[string]bool)}
+	maps.Copy(scope.cteNames, parentCTENames)
+	for _, node := range sel.GetWithClause().GetCtes() {
+		scope.cteNames[node.GetCommonTableExpr().GetCtename()] = true
 	}
-	cteNames := make(map[string]bool)
-	var cteBodyRelations []RelationFacts
-	if with := sel.GetWithClause(); with != nil {
-		for _, cteNode := range with.GetCtes() {
-			if cteNode == nil {
-				continue
-			}
-			cte := cteNode.GetCommonTableExpr()
-			if cte == nil {
-				continue
-			}
-			cteBody := cte.GetCtequery()
-			if cteBody != nil {
-				if subSel := cteBody.GetSelectStmt(); subSel != nil {
-					cteBodyRelations = append(cteBodyRelations, collectRelations(subSel, defaultSchema)...)
-				}
-			}
-			cteNames[cte.GetCtename()] = true
-			relations = append(relations, RelationFacts{
-				Name: cte.GetCtename(),
-				Kind: "cte",
-			})
-		}
+	for _, from := range sel.GetFromClause() {
+		scope.addRange(from)
 	}
-	walkFromClause(sel.GetFromClause(), defaultSchema, &relations)
-	// Walk expression-bearing clauses for scalar subqueries (SubLink).
-	for _, target := range sel.GetTargetList() {
-		collectSubLinkRelations(target, defaultSchema, &relations)
-	}
-	if sel.GetWhereClause() != nil {
-		collectSubLinkRelations(sel.GetWhereClause(), defaultSchema, &relations)
-	}
-	for _, group := range sel.GetGroupClause() {
-		collectSubLinkRelations(group, defaultSchema, &relations)
-	}
-	if sel.GetHavingClause() != nil {
-		collectSubLinkRelations(sel.GetHavingClause(), defaultSchema, &relations)
-	}
-	for _, sort := range sel.GetSortClause() {
-		collectSubLinkRelations(sort, defaultSchema, &relations)
-	}
-	if sel.GetLimitOffset() != nil {
-		collectSubLinkRelations(sel.GetLimitOffset(), defaultSchema, &relations)
-	}
-	if sel.GetLimitCount() != nil {
-		collectSubLinkRelations(sel.GetLimitCount(), defaultSchema, &relations)
-	}
-	// Mark FROM-clause references to CTEs as kind "cte" instead of "table"
-	for i := range relations {
-		if relations[i].Kind == "table" && relations[i].Schema == "" && cteNames[relations[i].Name] {
-			relations[i].Kind = "cte"
-		}
-	}
-	relations = append(relations, cteBodyRelations...)
-	return relations
+	return scope
 }
 
-// collectSubLinkRelations walks an expression node tree looking for SubLink
-// (scalar subquery) nodes and recurses into their subselects to discover
-// referenced relations that would otherwise be missed.
-func collectSubLinkRelations(node *pg_query.Node, defaultSchema string, relations *[]RelationFacts) {
-	if node == nil {
-		return
-	}
-	switch n := node.GetNode().(type) {
-	case *pg_query.Node_SubLink:
-		if sub := n.SubLink.GetSubselect(); sub != nil {
-			if subSel := sub.GetSelectStmt(); subSel != nil {
-				*relations = append(*relations, collectRelations(subSel, defaultSchema)...)
-			}
-		}
-		if n.SubLink.GetTestexpr() != nil {
-			collectSubLinkRelations(n.SubLink.GetTestexpr(), defaultSchema, relations)
-		}
-	case *pg_query.Node_ResTarget:
-		if n.ResTarget.GetVal() != nil {
-			collectSubLinkRelations(n.ResTarget.GetVal(), defaultSchema, relations)
-		}
-	case *pg_query.Node_AExpr:
-		if n.AExpr.GetLexpr() != nil {
-			collectSubLinkRelations(n.AExpr.GetLexpr(), defaultSchema, relations)
-		}
-		if n.AExpr.GetRexpr() != nil {
-			collectSubLinkRelations(n.AExpr.GetRexpr(), defaultSchema, relations)
-		}
-	case *pg_query.Node_BoolExpr:
-		for _, arg := range n.BoolExpr.GetArgs() {
-			collectSubLinkRelations(arg, defaultSchema, relations)
-		}
-	case *pg_query.Node_FuncCall:
-		for _, arg := range n.FuncCall.GetArgs() {
-			collectSubLinkRelations(arg, defaultSchema, relations)
-		}
-	case *pg_query.Node_TypeCast:
-		if n.TypeCast.GetArg() != nil {
-			collectSubLinkRelations(n.TypeCast.GetArg(), defaultSchema, relations)
-		}
-	case *pg_query.Node_CaseExpr:
-		caseExpr := n.CaseExpr
-		if caseExpr.GetArg() != nil {
-			collectSubLinkRelations(caseExpr.GetArg(), defaultSchema, relations)
-		}
-		if caseExpr.GetDefresult() != nil {
-			collectSubLinkRelations(caseExpr.GetDefresult(), defaultSchema, relations)
-		}
-		for _, arg := range caseExpr.GetArgs() {
-			if caseWhen := arg.GetCaseWhen(); caseWhen != nil {
-				collectSubLinkRelations(caseWhen.GetExpr(), defaultSchema, relations)
-				collectSubLinkRelations(caseWhen.GetResult(), defaultSchema, relations)
-			}
-		}
-	case *pg_query.Node_CoalesceExpr:
-		for _, arg := range n.CoalesceExpr.GetArgs() {
-			collectSubLinkRelations(arg, defaultSchema, relations)
-		}
-	case *pg_query.Node_MinMaxExpr:
-		for _, arg := range n.MinMaxExpr.GetArgs() {
-			collectSubLinkRelations(arg, defaultSchema, relations)
-		}
-	case *pg_query.Node_NullTest:
-		if n.NullTest.GetArg() != nil {
-			collectSubLinkRelations(n.NullTest.GetArg(), defaultSchema, relations)
-		}
-	case *pg_query.Node_SortBy:
-		if n.SortBy.GetNode() != nil {
-			collectSubLinkRelations(n.SortBy.GetNode(), defaultSchema, relations)
-		}
-	case *pg_query.Node_List:
-		for _, item := range n.List.GetItems() {
-			collectSubLinkRelations(item, defaultSchema, relations)
-		}
-	}
-}
-
-func walkFromClause(fromClause []*pg_query.Node, defaultSchema string, relations *[]RelationFacts) {
-	for _, from := range fromClause {
-		if from == nil {
-			continue
-		}
-		switch n := from.GetNode().(type) {
-		case *pg_query.Node_RangeVar:
-			*relations = append(*relations, relationFromRangeVar(n.RangeVar, defaultSchema))
-		case *pg_query.Node_RangeSubselect:
-			sub := n.RangeSubselect.GetSubquery()
-			if subSel := sub.GetSelectStmt(); subSel != nil {
-				*relations = append(*relations, collectRelations(subSel, defaultSchema)...)
-			}
-		case *pg_query.Node_RangeFunction:
-			// Set-returning functions don't add table relations.
-		case *pg_query.Node_JoinExpr:
-			*relations = append(*relations, collectJoinRelations(n.JoinExpr, defaultSchema)...)
-		case *pg_query.Node_RangeTableSample:
-			if rel := n.RangeTableSample.GetRelation(); rel != nil {
-				*relations = append(*relations, collectNodeRelations(rel, defaultSchema)...)
-			}
-		}
-	}
-}
-
-func collectJoinRelations(join *pg_query.JoinExpr, defaultSchema string) []RelationFacts {
-	relations := make([]RelationFacts, 0)
-	if join.GetLarg() != nil {
-		relations = append(relations, collectNodeRelations(join.GetLarg(), defaultSchema)...)
-	}
-	if join.GetRarg() != nil {
-		relations = append(relations, collectNodeRelations(join.GetRarg(), defaultSchema)...)
-	}
-	return relations
-}
-
-func collectNodeRelations(node *pg_query.Node, defaultSchema string) []RelationFacts {
-	if node == nil {
-		return nil
-	}
+func (scope *selectScope) addRange(node *pg_query.Node) {
 	switch n := node.GetNode().(type) {
 	case *pg_query.Node_RangeVar:
-		return []RelationFacts{relationFromRangeVar(n.RangeVar, defaultSchema)}
-	case *pg_query.Node_RangeSubselect:
-		relations := make([]RelationFacts, 0)
-		sub := n.RangeSubselect.GetSubquery()
-		if subSel := sub.GetSelectStmt(); subSel != nil {
-			relations = append(relations, collectRelations(subSel, defaultSchema)...)
+		rv := n.RangeVar
+		b := scopeBinding{Schema: rv.GetSchemaname(), Table: rv.GetRelname(), Alias: rv.GetAlias().GetAliasname(), colnames: rv.GetAlias().GetColnames(), Kind: "base_table"}
+		if b.Schema == "" && scope.cteNames[b.Table] {
+			b.Kind = "cte"
 		}
-		return relations
+		scope.bindings = append(scope.bindings, b)
 	case *pg_query.Node_JoinExpr:
-		return collectJoinRelations(n.JoinExpr, defaultSchema)
+		scope.addRange(n.JoinExpr.GetLarg())
+		scope.addRange(n.JoinExpr.GetRarg())
+	case *pg_query.Node_RangeSubselect:
+		alias := n.RangeSubselect.GetAlias()
+		scope.bindings = append(scope.bindings, scopeBinding{Alias: alias.GetAliasname(), colnames: alias.GetColnames(), Kind: "derived", derived: n.RangeSubselect})
 	case *pg_query.Node_RangeTableSample:
-		if rel := n.RangeTableSample.GetRelation(); rel != nil {
-			return collectNodeRelations(rel, defaultSchema)
+		scope.addRange(n.RangeTableSample.GetRelation())
+	}
+}
+
+// The nearest matching range wins. An alias hides its original table name.
+func (scope *selectScope) lookup(schema, qualifier string) *scopeBinding {
+	for s := scope; s != nil; s = s.parent {
+		var match *scopeBinding
+		for i := range s.bindings {
+			b := &s.bindings[i]
+			if qualifier != "" {
+				if b.Alias != "" {
+					if schema != "" || b.Alias != qualifier {
+						continue
+					}
+				} else if b.Table != qualifier || (schema != "" && schema != b.Schema) {
+					continue
+				}
+			}
+			if match != nil {
+				return nil
+			}
+			match = b
+		}
+		if match != nil {
+			return match
 		}
 	}
 	return nil
 }
 
-func collectColumnReferences(sel *pg_query.SelectStmt, defaultSchema string, cteLineage cteLineageMap, extraReasons *[]string) []ColumnRefFacts {
-	if sel.GetOp() != pg_query.SetOperation_SETOP_NONE {
-		refs := make([]ColumnRefFacts, 0)
-		if larg := sel.GetLarg(); larg != nil {
-			refs = append(refs, collectColumnReferences(larg, defaultSchema, cteLineage, extraReasons)...)
-		}
-		if rarg := sel.GetRarg(); rarg != nil {
-			refs = append(refs, collectColumnReferences(rarg, defaultSchema, cteLineage, extraReasons)...)
-		}
-		return refs
+func resolveColumnRef(ref *pg_query.ColumnRef, scope *selectScope) *ColumnRefResult {
+	fields := ref.GetFields()
+	if len(fields) == 0 || len(fields) > 3 {
+		return nil
 	}
-	scope := buildSelectScope(sel, defaultSchema, nil)
-	refs := make([]ColumnRefFacts, 0)
-	seen := make(map[[3]string]int)
-
-	for _, distinct := range sel.GetDistinctClause() {
-		collectRefsFromNode(distinct, scope, defaultSchema, "distinct_on", &refs, seen, cteLineage)
+	last := fields[len(fields)-1]
+	result := &ColumnRefResult{Column: stringNodeValue(last)}
+	if last.GetAStar() != nil {
+		result.Column = "*"
 	}
-	for _, target := range sel.GetTargetList() {
-		collectRefsFromNode(target, scope, defaultSchema, "projection", &refs, seen, cteLineage)
+	var schema, qualifier string
+	if len(fields) >= 2 {
+		qualifier = stringNodeValue(fields[len(fields)-2])
+		result.QualRef = qualifier
 	}
-	if sel.GetWhereClause() != nil {
-		collectRefsFromNode(sel.GetWhereClause(), scope, defaultSchema, "filter", &refs, seen, cteLineage)
+	if len(fields) == 3 {
+		schema = stringNodeValue(fields[0])
+		result.QualRef = schema + "." + qualifier
 	}
-	for _, from := range sel.GetFromClause() {
-		if join := from.GetJoinExpr(); join != nil {
-			collectJoinColumnRefs(join, scope, defaultSchema, &refs, seen, cteLineage, extraReasons)
-		}
+	if b := scope.lookup(schema, qualifier); b != nil {
+		result.binding = b
+		result.Schema, result.Table, result.Kind = b.Schema, b.Table, b.Kind
+		result.Resolved = b.Kind == "base_table" && len(b.colnames) == 0
 	}
-	for _, group := range sel.GetGroupClause() {
-		collectRefsFromNode(group, scope, defaultSchema, "grouping", &refs, seen, cteLineage)
-	}
-	if sel.GetHavingClause() != nil {
-		collectRefsFromNode(sel.GetHavingClause(), scope, defaultSchema, "having", &refs, seen, cteLineage)
-	}
-	for _, sort := range sel.GetSortClause() {
-		if sortBy := sort.GetSortBy(); sortBy != nil {
-			collectRefsFromNode(sortBy.GetNode(), scope, defaultSchema, "ordering", &refs, seen, cteLineage)
-		}
-	}
-	if sel.GetLimitOffset() != nil {
-		collectRefsFromNode(sel.GetLimitOffset(), scope, defaultSchema, "limit", &refs, seen, cteLineage)
-	}
-	if sel.GetLimitCount() != nil {
-		collectRefsFromNode(sel.GetLimitCount(), scope, defaultSchema, "limit", &refs, seen, cteLineage)
-	}
-
-	return refs
+	return result
 }
 
-func buildSelectScope(sel *pg_query.SelectStmt, defaultSchema string, parentCTENames map[string]bool) *selectScope {
-	scope := &selectScope{
-		aliasToTable: make(map[string]string),
-		cteNames:     make(map[string]bool),
-	}
-	// Initialize with parent CTE names (lexical scope inheritance).
-	for name := range parentCTENames {
-		scope.cteNames[name] = true
-	}
-	if with := sel.GetWithClause(); with != nil {
-		for _, cteNode := range with.GetCtes() {
-			if cteNode == nil {
-				continue
+// Keep identity structured until publication. Dots can be part of any identifier.
+type selectOutput struct {
+	name       string
+	sources    []OperandColumnRef
+	incomplete bool
+	wildcard   bool
+}
+
+type dependencyCollector struct {
+	facts *QueryAccessFacts
+	seen  map[OperandColumnRef]int
+}
+
+func (c *dependencyCollector) publish(outputs []selectOutput) {
+	for _, out := range outputs {
+		if out.incomplete {
+			c.facts.IncompleteOutputLineage = true
+			continue
+		}
+		if len(outputs) == 1 && len(out.sources) == 0 && out.name == "" {
+			continue // An unnamed literal has no permission-bearing inputs.
+		}
+		fact := OutputFacts{Name: out.name}
+		for _, src := range out.sources {
+			if src.Table == "" && !out.wildcard {
+				c.facts.IncompleteOutputLineage = true
 			}
-			cte := cteNode.GetCommonTableExpr()
-			if cte != nil {
-				scope.cteNames[cte.GetCtename()] = true
-			}
+			fact.Sources = append(fact.Sources, formatSourceKey(src.Schema, src.Table, src.Column))
 		}
+		c.facts.Outputs = append(c.facts.Outputs, fact)
 	}
-	for _, from := range sel.GetFromClause() {
-		collectScopeFromNode(from, defaultSchema, scope)
-	}
-	return scope
 }
 
-func collectScopeFromNode(node *pg_query.Node, defaultSchema string, scope *selectScope) {
-	if node == nil || scope == nil {
-		return
-	}
-	switch n := node.GetNode().(type) {
-	case *pg_query.Node_RangeVar:
-		addRangeVarToScope(n.RangeVar, scope)
-	case *pg_query.Node_JoinExpr:
-		collectScopeFromJoin(n.JoinExpr, defaultSchema, scope)
-	case *pg_query.Node_RangeSubselect:
-		alias := n.RangeSubselect.GetAlias().GetAliasname()
-		scope.bindings = append(scope.bindings, scopeBinding{
-			Alias: alias,
-			Kind:  "derived",
-		})
-		if alias != "" {
-			scope.aliasToTable[alias] = alias
-			scope.tables = append(scope.tables, alias)
+func (c *dependencyCollector) unresolved(ref, reason string) {
+	c.facts.Unresolved = append(c.facts.Unresolved, UnresolvedFacts{Reference: ref, Reason: reason})
+}
+
+func (c *dependencyCollector) addColumn(src OperandColumnRef, qual, usage string) {
+	if i, ok := c.seen[src]; ok {
+		col := &c.facts.ColumnReferences[i]
+		if !slices.Contains(col.Usages, usage) {
+			col.Usages = append(col.Usages, usage)
 		}
-	}
-}
-
-func collectScopeFromJoin(join *pg_query.JoinExpr, defaultSchema string, scope *selectScope) {
-	if join == nil || scope == nil {
 		return
 	}
-	if join.GetLarg() != nil {
-		collectScopeFromNode(join.GetLarg(), defaultSchema, scope)
-	}
-	if join.GetRarg() != nil {
-		collectScopeFromNode(join.GetRarg(), defaultSchema, scope)
-	}
-}
-
-func addRangeVarToScope(rv *pg_query.RangeVar, scope *selectScope) {
-	if rv == nil || scope == nil {
-		return
-	}
-	// For unqualified relations, leave Schema empty so the resolver can
-	// use the session's search_path instead of defaultSchema. Qualified
-	// relations keep their explicit schemaname.
-	schema := rv.GetSchemaname()
-	table := rv.GetRelname()
-	alias := rv.GetAlias().GetAliasname()
-	scope.tables = append(scope.tables, table)
-	kind := "base_table"
-	if schema == "" && scope.cteNames[table] {
-		kind = "cte"
-	}
-	if alias != "" {
-		scope.aliasToTable[alias] = table
-	}
-	scope.bindings = append(scope.bindings, scopeBinding{
-		Schema: schema,
-		Table:  table,
-		Alias:  alias,
-		Kind:   kind,
+	c.seen[src] = len(c.facts.ColumnReferences)
+	c.facts.ColumnReferences = append(c.facts.ColumnReferences, ColumnRefFacts{
+		Schema: src.Schema, Table: src.Table, Column: src.Column, QualRef: qual, Usages: []string{usage},
 	})
 }
 
-func buildCTELineage(sel *pg_query.SelectStmt, defaultSchema string, inherited cteLineageMap) (cteLineageMap, []RelationFacts) {
-	lineage := make(cteLineageMap)
-	maps.Copy(lineage, inherited)
-	var bodyRels []RelationFacts
-	for _, cteNode := range sel.GetWithClause().GetCtes() {
-		if cteNode == nil {
-			continue
-		}
-		cte := cteNode.GetCommonTableExpr()
-		if cte == nil {
-			continue
-		}
-		cteBody := cte.GetCtequery()
-		if cteBody == nil {
-			continue
-		}
-		cteEntry := make(map[string][]string)
-
-		// Try SELECT CTE body first
-		if subSel := cteBody.GetSelectStmt(); subSel != nil {
-			subLineage, subBodyRels := buildCTELineage(subSel, defaultSchema, lineage)
-			bodyRels = append(bodyRels, subBodyRels...)
-			cteEntry = outputLineage(subSel, defaultSchema, subLineage, cte.GetAliascolnames())
-		} else {
-			// Data-modifying CTE: extract target table and lineage from RETURNING clause
-			returning := extractReturningFromNode(cteBody, defaultSchema)
-			for name, sources := range returning {
-				cteEntry[name] = sources
-			}
-			if targetTable := extractTargetTableFromNode(cteBody, defaultSchema); targetTable != nil {
-				bodyRels = append(bodyRels, *targetTable)
-			}
-		}
-
-		lineage[cte.GetCtename()] = cteEntry
+func renameOutputs(outputs []selectOutput, aliases []*pg_query.Node) []selectOutput {
+	if len(aliases) == 0 {
+		return outputs
 	}
-	var addDerived func(*pg_query.Node)
-	addDerived = func(node *pg_query.Node) {
-		if join := node.GetJoinExpr(); join != nil {
-			addDerived(join.GetLarg())
-			addDerived(join.GetRarg())
-		} else if sub := node.GetRangeSubselect(); sub != nil {
-			inner := sub.GetSubquery().GetSelectStmt()
-			innerLineage, rels := buildCTELineage(inner, defaultSchema, lineage)
-			bodyRels = append(bodyRels, rels...)
-			lineage[sub.GetAlias().GetAliasname()] = outputLineage(inner, defaultSchema, innerLineage, sub.GetAlias().GetColnames())
+	renamed := slices.Clone(outputs)
+	for i, alias := range aliases {
+		if i >= len(renamed) {
+			break
+		}
+		renamed[i].name = stringNodeValue(alias)
+	}
+	return renamed
+}
+
+func (c *dependencyCollector) collectSelect(sel *pg_query.SelectStmt, parent *selectScope, inherited map[string][]selectOutput, usage string) []selectOutput {
+	ctes := make(map[string][]selectOutput)
+	maps.Copy(ctes, inherited)
+	for _, node := range sel.GetWithClause().GetCtes() {
+		cte := node.GetCommonTableExpr()
+		name, body := cte.GetCtename(), cte.GetCtequery()
+		c.facts.Relations = append(c.facts.Relations, RelationFacts{Name: name, Kind: "cte"})
+		if sel.GetWithClause().GetRecursive() {
+			ctes[name] = nil
+		}
+		var outputs []selectOutput
+		if sub := body.GetSelectStmt(); sub != nil {
+			outputs = c.collectSelect(sub, parent, ctes, "projection")
+		} else {
+			outputs = c.collectReturning(body)
+		}
+		ctes[name] = renameOutputs(outputs, cte.GetAliascolnames())
+	}
+	names := make(map[string]bool, len(ctes))
+	for name := range ctes {
+		names[name] = true
+	}
+	scope := buildSelectScope(sel, names)
+	scope.parent, scope.ctes = parent, ctes
+	for i := range scope.bindings {
+		b := &scope.bindings[i]
+		switch b.Kind {
+		case "base_table":
+			c.facts.Relations = append(c.facts.Relations, RelationFacts{Schema: b.Schema, Name: b.Table, Alias: b.Alias, Kind: "table"})
+		case "cte":
+			b.outputs = renameOutputs(ctes[b.Table], b.colnames)
+		case "derived":
+			outer := parent
+			if b.derived.GetLateral() {
+				outer = &selectScope{parent: parent, bindings: scope.bindings[:i]}
+			}
+			outputs := c.collectSelect(b.derived.GetSubquery().GetSelectStmt(), outer, ctes, "projection")
+			b.outputs = renameOutputs(outputs, b.colnames)
 		}
 	}
 	for _, from := range sel.GetFromClause() {
-		addDerived(from)
+		c.collectJoin(from, scope)
 	}
-	return lineage, bodyRels
-}
-
-func outputLineage(sel *pg_query.SelectStmt, defaultSchema string, lineage cteLineageMap, aliases []*pg_query.Node) map[string][]string {
-	result := make(map[string][]string)
-	outputs := collectOutputs(sel, defaultSchema, lineage)
-	// Ordinals of omitted expressions are unknown.
-	if len(aliases) > 0 && len(outputs) != len(sel.GetTargetList()) {
-		return result
-	}
-	for i, out := range outputs {
-		name := out.Name
-		if i < len(aliases) {
-			name = stringNodeValue(aliases[i])
+	var outputs []selectOutput
+	if sel.GetOp() != pg_query.SetOperation_SETOP_NONE {
+		left := c.collectSelect(sel.GetLarg(), parent, ctes, usage)
+		right := c.collectSelect(sel.GetRarg(), parent, ctes, usage)
+		outputs = mergeOutputs(left, right)
+		// A set operation's ORDER BY sees the result names from its left branch.
+		scope.bindings = []scopeBinding{{Kind: "derived", outputs: outputs}}
+	} else {
+		for _, target := range sel.GetTargetList() {
+			r := target.GetResTarget()
+			out := c.expression(r.GetVal(), scope, usage)
+			if r.GetName() != "" {
+				out.name = r.GetName()
+			}
+			outputs = append(outputs, out)
 		}
-		result[name] = out.Sources
+		for i, row := range sel.GetValuesLists() {
+			var values []selectOutput
+			for j, value := range row.GetList().GetItems() {
+				out := c.expression(value, scope, usage)
+				out.name = fmt.Sprintf("column%d", j+1)
+				values = append(values, out)
+			}
+			if i == 0 {
+				outputs = values
+			} else {
+				outputs = mergeOutputs(outputs, values)
+			}
+		}
 	}
-	return result
+	for _, distinct := range sel.GetDistinctClause() {
+		c.expression(distinct, scope, "distinct_on")
+	}
+	c.expression(sel.GetWhereClause(), scope, "filter")
+	for _, group := range sel.GetGroupClause() {
+		c.expression(group, scope, "grouping")
+	}
+	c.expression(sel.GetHavingClause(), scope, "having")
+	for _, win := range sel.GetWindowClause() {
+		c.window(win.GetWindowDef(), scope)
+	}
+	for _, order := range sel.GetSortClause() {
+		c.expression(order.GetSortBy().GetNode(), scope, "ordering")
+	}
+	c.expression(sel.GetLimitCount(), scope, "limit")
+	c.expression(sel.GetLimitOffset(), scope, "limit")
+	return outputs
 }
 
-// extractReturningFromNode extracts column lineage from RETURNING clauses of DML statements.
-func extractReturningFromNode(node *pg_query.Node, defaultSchema string) map[string][]string {
-	result := make(map[string][]string)
-	var tableName string
-	var returningList []*pg_query.Node
+func (c *dependencyCollector) collectJoin(node *pg_query.Node, scope *selectScope) {
+	if join := node.GetJoinExpr(); join != nil {
+		c.collectJoin(join.GetLarg(), scope)
+		c.collectJoin(join.GetRarg(), scope)
+		c.expression(join.GetQuals(), scope, "join")
+		if len(join.GetUsingClause()) > 0 {
+			c.unresolved("join_using", "unsupported_traversal")
+		}
+	}
+}
 
+// Set operations and VALUES rows align by position, with names from the first row.
+func mergeOutputs(left, right []selectOutput) []selectOutput {
+	if len(left) != len(right) || len(left) == 0 {
+		return []selectOutput{{incomplete: true}}
+	}
+	for i, out := range right {
+		if left[i].wildcard || out.wildcard {
+			return []selectOutput{{incomplete: true, wildcard: true}}
+		}
+		left[i].incomplete = left[i].incomplete || out.incomplete
+		for _, source := range out.sources {
+			if !slices.Contains(left[i].sources, source) {
+				left[i].sources = append(left[i].sources, source)
+			}
+		}
+	}
+	return left
+}
+
+func (c *dependencyCollector) column(ref *pg_query.ColumnRef, scope *selectScope, usage string) selectOutput {
+	r := resolveColumnRef(ref, scope)
+	if r == nil {
+		c.unresolved("column", "ambiguous_reference")
+		return selectOutput{incomplete: true}
+	}
+	out := selectOutput{name: r.Column}
+	src := OperandColumnRef{Schema: r.Schema, Table: r.Table, Column: r.Column}
+	fields := ref.GetFields()
+	if fields[len(fields)-1].GetAStar() != nil {
+		out.wildcard = true
+		if len(fields) > 1 {
+			out.name = stringNodeValue(fields[len(fields)-2]) + ".*"
+		} else if r.Schema == "" {
+			src.Table = ""
+		}
+		out.sources = []OperandColumnRef{src}
+		return out // Structural wildcard barriers are recorded before extraction.
+	}
+	switch {
+	case r.Resolved:
+		out.sources = []OperandColumnRef{src}
+	case r.binding == nil && r.QualRef == "":
+		// Metadata can still disambiguate an unqualified column.
+		out.sources = []OperandColumnRef{src}
+	case r.binding == nil || r.Kind == "base_table":
+		c.unresolved("column", "unresolved_alias")
+		return selectOutput{incomplete: true}
+	default:
+		var found bool
+		for _, candidate := range r.binding.outputs {
+			if candidate.wildcard {
+				return selectOutput{incomplete: true, wildcard: true}
+			}
+			if candidate.name == r.Column {
+				if found {
+					c.unresolved("column", "ambiguous_reference")
+					return selectOutput{incomplete: true}
+				}
+				out, found = candidate, true
+			}
+		}
+		if !found || out.incomplete {
+			c.unresolved("column", "unresolved_alias")
+			return selectOutput{incomplete: true}
+		}
+	}
+	for _, source := range out.sources {
+		c.addColumn(source, r.QualRef, usage)
+	}
+	return out
+}
+
+func (c *dependencyCollector) window(win *pg_query.WindowDef, scope *selectScope) {
+	for _, part := range win.GetPartitionClause() {
+		c.expression(part, scope, "window")
+	}
+	for _, order := range win.GetOrderClause() {
+		c.expression(order.GetSortBy().GetNode(), scope, "ordering")
+	}
+	c.expression(win.GetStartOffset(), scope, "window")
+	c.expression(win.GetEndOffset(), scope, "window")
+}
+
+func (c *dependencyCollector) expression(node *pg_query.Node, scope *selectScope, usage string) selectOutput {
+	if node == nil {
+		return selectOutput{}
+	}
+	walk := func(nodes ...*pg_query.Node) {
+		for _, child := range nodes {
+			c.expression(child, scope, usage)
+		}
+	}
+	switch n := node.GetNode().(type) {
+	case *pg_query.Node_AConst:
+		return selectOutput{}
+	case *pg_query.Node_ColumnRef:
+		return c.column(n.ColumnRef, scope, usage)
+	case *pg_query.Node_SubLink:
+		walk(n.SubLink.GetTestexpr())
+		outputs := c.collectSelect(n.SubLink.GetSubselect().GetSelectStmt(), scope, scope.ctes, usage)
+		if n.SubLink.GetSubLinkType() == pg_query.SubLinkType_EXPR_SUBLINK && len(outputs) == 1 && !outputs[0].wildcard {
+			return outputs[0]
+		}
+	case *pg_query.Node_AExpr:
+		walk(n.AExpr.GetLexpr(), n.AExpr.GetRexpr())
+	case *pg_query.Node_BoolExpr:
+		walk(n.BoolExpr.GetArgs()...)
+	case *pg_query.Node_BooleanTest:
+		walk(n.BooleanTest.GetArg())
+	case *pg_query.Node_NullTest:
+		walk(n.NullTest.GetArg())
+	case *pg_query.Node_TypeCast:
+		walk(n.TypeCast.GetArg())
+	case *pg_query.Node_CoalesceExpr:
+		walk(n.CoalesceExpr.GetArgs()...)
+	case *pg_query.Node_CaseExpr:
+		walk(n.CaseExpr.GetArg(), n.CaseExpr.GetDefresult())
+		for _, arg := range n.CaseExpr.GetArgs() {
+			walk(arg.GetCaseWhen().GetExpr(), arg.GetCaseWhen().GetResult())
+		}
+	case *pg_query.Node_ArrayExpr:
+		walk(n.ArrayExpr.GetElements()...)
+	case *pg_query.Node_AArrayExpr:
+		walk(n.AArrayExpr.GetElements()...)
+	case *pg_query.Node_List:
+		walk(n.List.GetItems()...)
+	case *pg_query.Node_RowExpr:
+		walk(n.RowExpr.GetArgs()...)
+	case *pg_query.Node_FuncCall:
+		walk(n.FuncCall.GetArgs()...)
+		c.expression(n.FuncCall.GetAggFilter(), scope, "filter")
+		for _, order := range n.FuncCall.GetAggOrder() {
+			c.expression(order.GetSortBy().GetNode(), scope, "ordering")
+		}
+		c.window(n.FuncCall.GetOver(), scope)
+	case *pg_query.Node_MinMaxExpr:
+		walk(n.MinMaxExpr.GetArgs()...)
+	case *pg_query.Node_AIndirection:
+		walk(n.AIndirection.GetArg())
+		walk(n.AIndirection.GetIndirection()...)
+	case *pg_query.Node_CollateClause:
+		walk(n.CollateClause.GetArg())
+	case *pg_query.Node_GroupingFunc:
+		walk(n.GroupingFunc.GetArgs()...)
+	case *pg_query.Node_XmlExpr:
+		walk(n.XmlExpr.GetArgs()...)
+		walk(n.XmlExpr.GetNamedArgs()...)
+	}
+	// Traversing an expression proves its dependencies, not its output lineage.
+	return selectOutput{incomplete: true}
+}
+
+func (c *dependencyCollector) collectReturning(node *pg_query.Node) []selectOutput {
+	var rv *pg_query.RangeVar
+	var returning []*pg_query.Node
 	switch n := node.GetNode().(type) {
 	case *pg_query.Node_DeleteStmt:
-		stmt := n.DeleteStmt
-		if rel := stmt.GetRelation(); rel != nil {
-			tableName = rel.GetRelname()
-		}
-		returningList = stmt.GetReturningList()
+		rv, returning = n.DeleteStmt.GetRelation(), n.DeleteStmt.GetReturningList()
 	case *pg_query.Node_UpdateStmt:
-		stmt := n.UpdateStmt
-		if rel := stmt.GetRelation(); rel != nil {
-			tableName = rel.GetRelname()
-		}
-		returningList = stmt.GetReturningList()
+		rv, returning = n.UpdateStmt.GetRelation(), n.UpdateStmt.GetReturningList()
 	case *pg_query.Node_InsertStmt:
-		stmt := n.InsertStmt
-		if rel := stmt.GetRelation(); rel != nil {
-			tableName = rel.GetRelname()
-		}
-		returningList = stmt.GetReturningList()
+		rv, returning = n.InsertStmt.GetRelation(), n.InsertStmt.GetReturningList()
 	default:
-		return result
+		return nil
 	}
-
-	if tableName == "" || len(returningList) == 0 {
-		return result
-	}
-
-	schema := defaultSchema
-	for _, retNode := range returningList {
-		resTarget := retNode.GetResTarget()
-		if resTarget == nil {
-			continue
-		}
-		val := resTarget.GetVal()
-		if val == nil {
-			continue
-		}
-		colRef := val.GetColumnRef()
-		if colRef == nil {
-			continue
-		}
-		fields := colRef.GetFields()
+	c.facts.Relations = append(c.facts.Relations, relationFromRangeVar(rv, ""))
+	var outputs []selectOutput
+	for _, ret := range returning {
+		target := ret.GetResTarget()
+		fields := target.GetVal().GetColumnRef().GetFields()
 		if len(fields) == 0 {
+			outputs = append(outputs, selectOutput{incomplete: true})
 			continue
 		}
-		colName := stringNodeValue(fields[len(fields)-1])
-		if colName == "" {
-			continue
-		}
-		alias := resTarget.GetName()
-		name := alias
+		col := stringNodeValue(fields[len(fields)-1])
+		name := target.GetName()
 		if name == "" {
-			name = colName
+			name = col
 		}
-		source := formatSourceKey(schema, tableName, colName)
-		result[name] = []string{source}
+		outputs = append(outputs, selectOutput{name: name, sources: []OperandColumnRef{{Schema: rv.GetSchemaname(), Table: rv.GetRelname(), Column: col}}})
 	}
-	return result
+	return outputs
 }
 
 func formatSourceKey(schema, table, column string) string {
-	var b strings.Builder
-	if schema != "" {
-		b.WriteString(schema)
-		b.WriteByte('.')
+	if table == "" {
+		return column
 	}
-	b.WriteString(table)
-	b.WriteByte('.')
-	b.WriteString(column)
-	return b.String()
-}
-
-func extractTargetTableFromNode(node *pg_query.Node, defaultSchema string) *RelationFacts {
-	var relName string
-	switch n := node.GetNode().(type) {
-	case *pg_query.Node_DeleteStmt:
-		if r := n.DeleteStmt.GetRelation(); r != nil {
-			relName = r.GetRelname()
-		}
-	case *pg_query.Node_UpdateStmt:
-		if r := n.UpdateStmt.GetRelation(); r != nil {
-			relName = r.GetRelname()
-		}
-	case *pg_query.Node_InsertStmt:
-		if r := n.InsertStmt.GetRelation(); r != nil {
-			relName = r.GetRelname()
-		}
+	if schema == "" {
+		return table + "." + column
 	}
-	if relName == "" {
-		return nil
-	}
-	return &RelationFacts{
-		Schema: defaultSchema,
-		Name:   relName,
-		Kind:   "table",
-	}
-}
-
-func collectRefsFromNode(node *pg_query.Node, scope *selectScope, defaultSchema string, usage string, refs *[]ColumnRefFacts, seen map[[3]string]int, cteLineage cteLineageMap) { //nolint:unparam // defaultSchema used in recursive calls
-	if node == nil {
-		return
-	}
-	switch n := node.GetNode().(type) {
-	case *pg_query.Node_ColumnRef:
-		resolved := resolveColumnRef(n.ColumnRef, scope)
-		if resolved == nil || n.ColumnRef.Fields[len(n.ColumnRef.Fields)-1].GetAStar() != nil {
-			return
-		}
-		if sources := cteLineage[resolved.Table][resolved.Column]; resolved.Schema == "" && len(sources) == 1 {
-			resolved.Schema, resolved.Table, resolved.Column = pgParseSourceColumn(sources[0])
-		}
-		key := [3]string{resolved.Schema, resolved.Table, resolved.Column}
-		if i, ok := seen[key]; ok {
-			col := &(*refs)[i]
-			if !slices.Contains(col.Usages, usage) {
-				col.Usages = append(col.Usages, usage)
-			}
-			return
-		}
-		seen[key] = len(*refs)
-		*refs = append(*refs, ColumnRefFacts{
-			Schema:  resolved.Schema,
-			Table:   resolved.Table,
-			Column:  resolved.Column,
-			Usages:  []string{usage},
-			QualRef: resolved.QualRef,
-		})
-	case *pg_query.Node_ResTarget:
-		if n.ResTarget.GetVal() != nil {
-			collectRefsFromNode(n.ResTarget.GetVal(), scope, defaultSchema, usage, refs, seen, cteLineage)
-		}
-	case *pg_query.Node_AExpr:
-		if n.AExpr.GetLexpr() != nil {
-			collectRefsFromNode(n.AExpr.GetLexpr(), scope, defaultSchema, usage, refs, seen, cteLineage)
-		}
-		if n.AExpr.GetRexpr() != nil {
-			collectRefsFromNode(n.AExpr.GetRexpr(), scope, defaultSchema, usage, refs, seen, cteLineage)
-		}
-	case *pg_query.Node_BoolExpr:
-		for _, arg := range n.BoolExpr.GetArgs() {
-			collectRefsFromNode(arg, scope, defaultSchema, usage, refs, seen, cteLineage)
-		}
-	case *pg_query.Node_NullTest:
-		if n.NullTest.GetArg() != nil {
-			collectRefsFromNode(n.NullTest.GetArg(), scope, defaultSchema, usage, refs, seen, cteLineage)
-		}
-	case *pg_query.Node_TypeCast:
-		if n.TypeCast.GetArg() != nil {
-			collectRefsFromNode(n.TypeCast.GetArg(), scope, defaultSchema, usage, refs, seen, cteLineage)
-		}
-	case *pg_query.Node_CoalesceExpr:
-		for _, arg := range n.CoalesceExpr.GetArgs() {
-			collectRefsFromNode(arg, scope, defaultSchema, usage, refs, seen, cteLineage)
-		}
-	case *pg_query.Node_CaseExpr:
-		caseExpr := n.CaseExpr
-		if caseExpr.GetDefresult() != nil {
-			collectRefsFromNode(caseExpr.GetDefresult(), scope, defaultSchema, usage, refs, seen, cteLineage)
-		}
-		for _, arg := range caseExpr.GetArgs() {
-			if caseWhen := arg.GetCaseWhen(); caseWhen != nil {
-				collectRefsFromNode(caseWhen.GetExpr(), scope, defaultSchema, usage, refs, seen, cteLineage)
-				collectRefsFromNode(caseWhen.GetResult(), scope, defaultSchema, usage, refs, seen, cteLineage)
-			}
-		}
-	case *pg_query.Node_ArrayExpr:
-		for _, elem := range n.ArrayExpr.GetElements() {
-			collectRefsFromNode(elem, scope, defaultSchema, usage, refs, seen, cteLineage)
-		}
-	case *pg_query.Node_RowExpr:
-		for _, arg := range n.RowExpr.GetArgs() {
-			collectRefsFromNode(arg, scope, defaultSchema, usage, refs, seen, cteLineage)
-		}
-	case *pg_query.Node_FuncCall:
-		for _, arg := range n.FuncCall.GetArgs() {
-			collectRefsFromNode(arg, scope, defaultSchema, usage, refs, seen, cteLineage)
-		}
-		if n.FuncCall.GetAggFilter() != nil {
-			collectRefsFromNode(n.FuncCall.GetAggFilter(), scope, defaultSchema, "filter", refs, seen, cteLineage)
-		}
-		for _, order := range n.FuncCall.GetAggOrder() {
-			if sortBy := order.GetSortBy(); sortBy != nil {
-				collectRefsFromNode(sortBy.GetNode(), scope, defaultSchema, "ordering", refs, seen, cteLineage)
-			}
-		}
-		if n.FuncCall.GetOver() != nil {
-			collectWindowRefs(n.FuncCall.GetOver(), scope, defaultSchema, refs, seen, cteLineage)
-		}
-	case *pg_query.Node_SubLink:
-		if sub := n.SubLink.GetSubselect(); sub != nil {
-			if subSel := sub.GetSelectStmt(); subSel != nil {
-				subScope := buildSelectScope(subSel, defaultSchema, scope.cteNames)
-				for _, target := range subSel.GetTargetList() {
-					collectRefsFromNode(target, subScope, defaultSchema, usage, refs, seen, cteLineage)
-				}
-				if subSel.GetWhereClause() != nil {
-					collectRefsFromNode(subSel.GetWhereClause(), subScope, defaultSchema, usage, refs, seen, cteLineage)
-				}
-			}
-		}
-	case *pg_query.Node_MinMaxExpr:
-		for _, arg := range n.MinMaxExpr.GetArgs() {
-			collectRefsFromNode(arg, scope, defaultSchema, usage, refs, seen, cteLineage)
-		}
-	case *pg_query.Node_SqlvalueFunction:
-		// No column references.
-	case *pg_query.Node_AIndirection:
-		if n.AIndirection.GetArg() != nil {
-			collectRefsFromNode(n.AIndirection.GetArg(), scope, defaultSchema, usage, refs, seen, cteLineage)
-		}
-	case *pg_query.Node_SelectStmt:
-		subScope := buildSelectScope(n.SelectStmt, defaultSchema, scope.cteNames)
-		for _, target := range n.SelectStmt.GetTargetList() {
-			collectRefsFromNode(target, subScope, defaultSchema, usage, refs, seen, cteLineage)
-		}
-		if n.SelectStmt.GetWhereClause() != nil {
-			collectRefsFromNode(n.SelectStmt.GetWhereClause(), subScope, defaultSchema, usage, refs, seen, cteLineage)
-		}
-	case *pg_query.Node_RangeVar:
-		// Table reference; no column reference.
-	case *pg_query.Node_RangeSubselect:
-		sub := n.RangeSubselect.GetSubquery()
-		if subSel := sub.GetSelectStmt(); subSel != nil {
-			subScope := buildSelectScope(subSel, defaultSchema, scope.cteNames)
-			for _, target := range subSel.GetTargetList() {
-				collectRefsFromNode(target, subScope, defaultSchema, usage, refs, seen, cteLineage)
-			}
-			if subSel.GetWhereClause() != nil {
-				collectRefsFromNode(subSel.GetWhereClause(), subScope, defaultSchema, usage, refs, seen, cteLineage)
-			}
-		}
-	case *pg_query.Node_JoinExpr:
-		join := n.JoinExpr
-		if join.GetQuals() != nil {
-			collectRefsFromNode(join.GetQuals(), scope, defaultSchema, "join", refs, seen, cteLineage)
-		}
-	}
-}
-
-func collectJoinColumnRefs(join *pg_query.JoinExpr, scope *selectScope, defaultSchema string, refs *[]ColumnRefFacts, seen map[[3]string]int, cteLineage cteLineageMap, extraReasons *[]string) {
-	if join.GetQuals() != nil {
-		collectRefsFromNode(join.GetQuals(), scope, defaultSchema, "join", refs, seen, cteLineage)
-	}
-	if len(join.GetUsingClause()) > 0 && extraReasons != nil {
-		*extraReasons = append(*extraReasons, "unsupported_traversal")
-	}
-}
-
-func collectOutputs(sel *pg_query.SelectStmt, defaultSchema string, cteLineage cteLineageMap) []OutputFacts {
-	outputs := make([]OutputFacts, 0)
-	scope := buildSelectScope(sel, defaultSchema, nil)
-	for _, target := range sel.GetTargetList() {
-		resTarget := target.GetResTarget()
-		if resTarget == nil {
-			continue
-		}
-		val := resTarget.GetVal()
-		if val == nil {
-			continue
-		}
-		if colRef := val.GetColumnRef(); colRef != nil {
-			fields := colRef.GetFields()
-			if len(fields) == 0 {
-				continue
-			}
-			resolved := resolveColumnRef(colRef, scope)
-			if resolved == nil {
-				continue
-			}
-			schema, table, colName := resolved.Schema, resolved.Table, resolved.Column
-			name := resTarget.GetName()
-			if name == "" {
-				name = colName
-			}
-			if fields[len(fields)-1].GetAStar() != nil {
-				if len(fields) > 1 && resTarget.GetName() == "" {
-					name = stringNodeValue(fields[len(fields)-2]) + ".*"
-				}
-				if len(fields) == 1 && schema == "" {
-					table = ""
-				}
-			}
-			if table != "" && schema == "" {
-				if lineage, ok := cteLineage[table]; ok {
-					if sources, ok := lineage[colName]; ok && len(sources) > 0 {
-						outputs = append(outputs, OutputFacts{Name: name, Sources: sources})
-						continue
-					}
-				}
-			}
-			source := colName
-			if table != "" {
-				source = formatSourceKey(schema, table, colName)
-			}
-			outputs = append(outputs, OutputFacts{Name: name, Sources: []string{source}})
-		}
-	}
-	return outputs
+	return strings.Join([]string{schema, table, column}, ".")
 }
 
 func deduplicateRelations(relations []RelationFacts) []RelationFacts {
@@ -1444,16 +1050,4 @@ func deduplicateRelations(relations []RelationFacts) []RelationFacts {
 		}
 	}
 	return result
-}
-
-func pgParseSourceColumn(source string) (schema, table, column string) {
-	parts := strings.SplitN(source, ".", 3)
-	switch len(parts) {
-	case 3:
-		return parts[0], parts[1], parts[2]
-	case 2:
-		return "", parts[0], parts[1]
-	default:
-		return "", "", source
-	}
 }

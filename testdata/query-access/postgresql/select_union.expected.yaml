@@ -17,7 +17,9 @@ expect:
     - table: users
       column: id
       usages: [projection]
-  outputs: []
+  outputs:
+    - name: id
+      sources: [users.id, orders.id]
   requirements:
     - object: unqualified_relation
       privilege: indeterminate
