@@ -22,7 +22,7 @@
     "operatingSystem": "macOS, Linux",
     "description": "Offline-first SQL audit engine for MySQL, TiDB, and PostgreSQL. Catches risky DDL and DML before they reach a database.",
     "url": "https://github.com/Fanduzi/DeltaScope",
-    "softwareVersion": "v1.0.2",
+    "softwareVersion": "v1.0.3",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "license": "https://opensource.org/licenses/Apache-2.0"
   }
@@ -660,7 +660,7 @@
     <section class="hero">
       <div class="container" style="position:relative;">
         <div class="hero-badge animate-fade-up" style="animation-delay:0.05s;">
-          <span class="tag tag-new" data-i18n="hero.badge">v1.0.2 — Query Access and Audit Fixes</span>
+          <span class="tag tag-new" data-i18n="hero.badge">v1.0.3 — DML Audits and Nested Queries</span>
         </div>
         <h1 class="animate-fade-up" style="animation-delay:0.12s;" data-i18n="hero.title">DeltaScope reviews SQL changes before they reach production</h1>
         <p class="hero-sub animate-fade-up" style="animation-delay:0.2s;" data-i18n="hero.sub">Run it in CI, locally, or through MCP to catch unsafe DDL and DML patterns across MySQL, TiDB, and PostgreSQL. DeltaScope turns migrations into actionable findings with rule IDs, finding levels, and CI-friendly output formats.</p>
@@ -1087,15 +1087,24 @@ Statement 1: CREATE TABLE
           <article class="release-spotlight">
             <div class="release-kicker" data-i18n="releases.currentLabel">Current release</div>
             <div class="release-version-row">
-            <div class="release-version">v1.0.2</div>
+            <div class="release-version">v1.0.3</div>
             <span class="tag tag-new" style="font-size:0.65rem;" data-i18n="releases.currentFocus">release focus</span>
           </div>
-            <div class="release-title" data-i18n="releases.currentTitle">Query Access and Audit Fixes</div>
-            <div class="release-copy" data-i18n="releases.items.v102">v1.0.2 tightens read-only query checks, corrects impact estimates for full-table changes, and redacts credential-bearing SQL in audit reports. HTTP audits now contain worker panics and close failed metadata connections.</div>
-            <a class="release-link" href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.2.md" target="_blank" rel="noopener" data-i18n="releases.currentLink" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.2.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.2.zh-CN.md">Read release notes →</a>
+            <div class="release-title" data-i18n="releases.currentTitle">DML Audits and Nested Queries</div>
+            <div class="release-copy" data-i18n="releases.items.v103">v1.0.3 tracks tables and columns in nested queries, keeps known write targets in joined updates, and flags writes inside PostgreSQL CTEs. It also fixes PostgreSQL database selection and npm launcher retries.</div>
+            <a class="release-link" href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.3.md" target="_blank" rel="noopener" data-i18n="releases.currentLink" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.3.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.3.zh-CN.md">Read release notes →</a>
           </article>
 
           <div class="release-grid">
+            <article class="release-card">
+              <div class="release-card-head">
+                <div class="release-card-version">v1.0.2</div>
+                <div class="release-card-label" data-i18n="releases.labels.v102">Query Access and Audit Fixes</div>
+              </div>
+              <div class="release-card-copy" data-i18n="releases.items.v102">v1.0.2 tightens read-only query checks, corrects impact estimates for full-table changes, and redacts credential-bearing SQL in audit reports. HTTP audits now contain worker panics and close failed metadata connections.</div>
+              <a class="release-card-link" href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.2.md" target="_blank" rel="noopener" data-i18n="releases.links.v102" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.2.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.2.zh-CN.md">Open v1.0.2 notes →</a>
+            </article>
+
             <article class="release-card">
               <div class="release-card-head">
                 <div class="release-card-version">v1.0.1</div>
@@ -1112,15 +1121,6 @@ Statement 1: CREATE TABLE
               </div>
               <div class="release-card-copy" data-i18n="releases.items.v100">v1.0.0 fixes audit issues found in real MySQL and PostgreSQL migrations and establishes the v1.x compatibility policy. Go SDK callers using the deprecated dialect-specific Query Access sessions need to migrate to OnlineQueryAccessSession. Static analysis only; not SQL execution or authorization.</div>
               <a class="release-card-link" href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.0.md" target="_blank" rel="noopener" data-i18n="releases.links.v100" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.0.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.0.zh-CN.md">Open v1.0.0 notes →</a>
-            </article>
-
-            <article class="release-card">
-              <div class="release-card-head">
-                <div class="release-card-version">v0.521.0</div>
-                <div class="release-card-label" data-i18n="releases.labels.v05210">PostgreSQL Prospective Schema State</div>
-              </div>
-              <div class="release-card-copy" data-i18n="releases.items.v05210">v0.521.0 adds Minimal PostgreSQL Prospective Schema State across single-batch and ordered multi-file audits (online and offline): case-sensitive table-existence lifecycle tracking, exact column-name tracking for batch-created ordinary tables, live PG17 E2E and transport parity, zero public JSON schema changes, and strict non-fabrication of live catalog proof. Static analysis only; not SQL execution or authorization.</div>
-              <a class="release-card-link" href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.521.0.md" target="_blank" rel="noopener" data-i18n="releases.links.v05210" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.521.0.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v0.521.0.zh-CN.md">Open v0.521.0 notes →</a>
             </article>
 
             <article class="release-card archive">
@@ -1205,7 +1205,7 @@ Statement 1: CREATE TABLE
               <div class="nav-logo-icon">DS</div>
               <span class="nav-logo-text">DeltaScope</span>
             </a>
-            <p data-i18n="footer.brand">DeltaScope v1.0.2 audits DDL and DML for MySQL, TiDB, and PostgreSQL. The core audit engine and public contracts follow SemVer v1.x compatibility. Static analysis only; not SQL execution or authorization.</p>
+            <p data-i18n="footer.brand">DeltaScope v1.0.3 audits DDL and DML for MySQL, TiDB, and PostgreSQL. The core audit engine and public contracts follow SemVer v1.x compatibility. Static analysis only; not SQL execution or authorization.</p>
             <div class="badge-row">
               <span class="tag tag-go">Go</span>
               <span class="tag tag-cli">Apache 2.0</span>
@@ -1217,7 +1217,7 @@ Statement 1: CREATE TABLE
               <li><a href="https://github.com/Fanduzi/DeltaScope#install" target="_blank" rel="noopener" data-i18n="footer.links.install">Install</a></li>
               <li><a href="https://github.com/Fanduzi/DeltaScope#quick-start" target="_blank" rel="noopener" data-i18n="footer.links.quickstart">Quick Start</a></li>
               <li><a href="https://github.com/Fanduzi/DeltaScope/releases" target="_blank" rel="noopener" data-i18n="footer.links.releases">Releases</a></li>
-              <li><a href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.2.md" target="_blank" rel="noopener" data-i18n="footer.links.latest" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.2.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.2.zh-CN.md">Release Notes v1.0.2</a></li>
+              <li><a href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.3.md" target="_blank" rel="noopener" data-i18n="footer.links.latest" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.3.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.0.3.zh-CN.md">Release Notes v1.0.3</a></li>
             </ul>
           </div>
           <div class="footer-col">
@@ -1261,7 +1261,7 @@ Statement 1: CREATE TABLE
           install: 'Install'
         },
         hero: {
-          badge: 'v1.0.2 — Query Access and Audit Fixes',
+          badge: 'v1.0.3 — DML Audits and Nested Queries',
           title: 'DeltaScope reviews SQL changes before they reach production',
           sub: 'Run it in CI, locally, or through MCP to catch unsafe DDL and DML patterns across MySQL, TiDB, and PostgreSQL. DeltaScope turns migrations into actionable findings with rule IDs, finding levels, and CI-friendly output formats.',
           ctaPrimary: 'Install DeltaScope',
@@ -1388,27 +1388,27 @@ Statement 1: CREATE TABLE
           sub: 'The landing page highlights the current release and a short set of recent milestones. Older versions stay in the release archive so this page does not become a changelog.',
           currentLabel: 'Current release',
           currentFocus: 'release focus',
-          currentTitle: 'Query Access and Audit Fixes',
+          currentTitle: 'DML Audits and Nested Queries',
           currentLink: 'Read release notes →',
           labels: {
+            v102: 'Query Access and Audit Fixes',
             v101: 'Quality Hardening',
-            v100: 'Stable Release',
-            v05210: 'PostgreSQL Prospective Schema State'
+            v100: 'Stable Release'
           },
           links: {
+            v102: 'Open v1.0.2 notes →',
             v101: 'Open v1.0.1 notes →',
-            v100: 'Open v1.0.0 notes →',
-            v05210: 'Open v0.521.0 notes →'
+            v100: 'Open v1.0.0 notes →'
           },
           archiveTitle: 'Release archive',
           archiveLabel: 'All versions',
           archiveDesc: 'Browse the full release history when you want older milestones, detailed changelogs, or download artifacts beyond the latest focus items.',
           archiveLink: 'View all release notes →',
           items: {
+            v103: 'v1.0.3 tracks tables and columns in nested queries, keeps known write targets in joined updates, and flags writes inside PostgreSQL CTEs. It also fixes PostgreSQL database selection and npm launcher retries.',
             v102: 'v1.0.2 tightens read-only query checks, corrects impact estimates for full-table changes, and redacts credential-bearing SQL in audit reports. HTTP audits now contain worker panics and close failed metadata connections.',
             v101: 'v1.0.1 closes SDK impact-estimate, rule catalog, metadata forwarding, and SQL parser gaps. HTTP and MCP audit behavior is aligned, installers verify archive checksums, and fast contract checks run on every pull request. Static analysis only; not SQL execution or authorization.',
-            v100: 'v1.0.0 fixes audit issues found in real MySQL and PostgreSQL migrations and establishes the v1.x compatibility policy. Go SDK callers using the deprecated dialect-specific Query Access sessions need to migrate to OnlineQueryAccessSession. Static analysis only; not SQL execution or authorization.',
-            v05210: 'v0.521.0 adds Minimal PostgreSQL Prospective Schema State across single-batch and ordered multi-file audits (online and offline): case-sensitive table-existence lifecycle tracking, exact column-name tracking for batch-created ordinary tables, live PG17 E2E and transport parity, zero public JSON schema changes, and strict non-fabrication of live catalog proof. Static analysis only; not SQL execution or authorization.'
+            v100: 'v1.0.0 fixes audit issues found in real MySQL and PostgreSQL migrations and establishes the v1.x compatibility policy. Go SDK callers using the deprecated dialect-specific Query Access sessions need to migrate to OnlineQueryAccessSession. Static analysis only; not SQL execution or authorization.'
           }
         },
         cta: {
@@ -1418,13 +1418,13 @@ Statement 1: CREATE TABLE
           secondary: 'Read Quick Start'
         },
         footer: {
-          brand: 'DeltaScope v1.0.2 audits DDL and DML for MySQL, TiDB, and PostgreSQL. The core audit engine and public contracts follow SemVer v1.x compatibility. Static analysis only; not SQL execution or authorization.',
+          brand: 'DeltaScope v1.0.3 audits DDL and DML for MySQL, TiDB, and PostgreSQL. The core audit engine and public contracts follow SemVer v1.x compatibility. Static analysis only; not SQL execution or authorization.',
           start: 'Start',
           docs: 'Workflow Docs',
           community: 'Community',
           copyright: '© 2026 Fanduzi. DeltaScope is Apache 2.0 licensed.',
           links: {
-            install: 'Install', quickstart: 'Quick Start', releases: 'Releases', latest: 'Release Notes v1.0.2',
+            install: 'Install', quickstart: 'Quick Start', releases: 'Releases', latest: 'Release Notes v1.0.3',
             migration: 'Migration Review', ci: 'CI Gate', ai: 'AI Agents', reference: 'Reference Docs', author: 'Author'
           }
         }
@@ -1442,7 +1442,7 @@ Statement 1: CREATE TABLE
           install: '安装'
         },
         hero: {
-          badge: 'v1.0.2 查询访问与审核修复',
+          badge: 'v1.0.3 DML 审核与嵌套查询',
           title: 'DeltaScope 在 SQL 变更进入生产前完成审查',
           sub: '你可以在 CI、本地命令行或 MCP 中运行它，提前发现 MySQL、TiDB 和 PostgreSQL 的高风险 DDL/DML 模式，并输出带规则 ID、级别和修复建议的审查结果。',
           ctaPrimary: '安装 DeltaScope',
@@ -1569,27 +1569,27 @@ Statement 1: CREATE TABLE
           sub: '首页只突出当前版本和少量近期里程碑；更早版本放到发布归档，避免首页变成 changelog。',
           currentLabel: '当前版本',
           currentFocus: '版本焦点',
-          currentTitle: '查询访问与审核修复',
+          currentTitle: 'DML 审核与嵌套查询',
           currentLink: '查看发布说明 →',
           labels: {
+            v102: '查询访问与审核修复',
             v101: '质量加固',
-            v100: '稳定版本',
-            v05210: 'PostgreSQL 推演 schema 状态'
+            v100: '稳定版本'
           },
           links: {
+            v102: '查看 v1.0.2 发布说明 →',
             v101: '查看 v1.0.1 发布说明 →',
-            v100: '查看 v1.0.0 发布说明 →',
-            v05210: '查看 v0.521.0 发布说明 →'
+            v100: '查看 v1.0.0 发布说明 →'
           },
           archiveTitle: '发布归档',
           archiveLabel: '全部版本',
           archiveDesc: '如果你想查看更早的里程碑、完整 changelog 或下载历史产物，可以从这里进入完整发布历史。',
           archiveLink: '查看全部发布说明 →',
           items: {
+            v103: 'v1.0.3 会追踪嵌套查询中的表和列，保留多表更新中已确定的写入目标，并指出 PostgreSQL CTE 中的写操作。还修复了 PostgreSQL 连接选错数据库、npm 启动器下载失败后无法重试的问题。',
             v102: 'v1.0.2 收紧了只读查询的判定条件，修正了整表变更的影响比例，并对审核报告中含凭据的 SQL 脱敏。HTTP 审核可以从协程 panic 中恢复，也会在元数据探测失败后关闭连接。',
             v101: 'v1.0.1 修复了 SDK 影响评估、规则目录、元数据转发和 SQL 解析的问题，统一了 HTTP 与 MCP 的审核行为，安装流程会校验安装包，并在每次拉取请求时运行快速契约检查。仅静态分析；不执行 SQL，也不是鉴权。',
-            v100: 'v1.0.0 修复了实际 MySQL 和 PostgreSQL 迁移中发现的审核问题，并确立了 v1.x 兼容性约定。仍在使用旧版方言专用 Query Access 会话的 Go SDK 调用方需迁移到 OnlineQueryAccessSession。仅静态分析；不执行 SQL，也不是鉴权。',
-            v05210: 'v0.521.0 为 PostgreSQL 单批次与多文件有序审计（在线和离线）新增最小 Prospective Schema State：严格区分大小写的表存在性生命周期跟踪、同批次新建普通表精确列名跟踪、实时 PG17 E2E 与全接入面验证、公开 JSON 零改动，需要 PG17 实时目录证据的检查仍须查阅目录。仅静态分析；不执行 SQL，也不是鉴权。'
+            v100: 'v1.0.0 修复了实际 MySQL 和 PostgreSQL 迁移中发现的审核问题，并确立了 v1.x 兼容性约定。仍在使用旧版方言专用 Query Access 会话的 Go SDK 调用方需迁移到 OnlineQueryAccessSession。仅静态分析；不执行 SQL，也不是鉴权。'
           }
         },
         cta: {
@@ -1599,13 +1599,13 @@ Statement 1: CREATE TABLE
           secondary: '查看 Quick Start'
         },
         footer: {
-          brand: 'DeltaScope v1.0.2 审核 MySQL、TiDB 和 PostgreSQL 的 DDL 和 DML。核心审核引擎和公开契约遵循 SemVer v1.x 兼容性约定。仅静态分析；不执行 SQL，也不是鉴权。',
+          brand: 'DeltaScope v1.0.3 审核 MySQL、TiDB 和 PostgreSQL 的 DDL 和 DML。核心审核引擎和公开契约遵循 SemVer v1.x 兼容性约定。仅静态分析；不执行 SQL，也不是鉴权。',
           start: '开始',
           docs: '工作流文档',
           community: '社区',
           copyright: '© 2026 Fanduzi. DeltaScope 采用 Apache 2.0 许可。',
           links: {
-            install: '安装', quickstart: 'Quick Start', releases: '发布版本', latest: 'v1.0.2 发布说明',
+            install: '安装', quickstart: 'Quick Start', releases: '发布版本', latest: 'v1.0.3 发布说明',
             migration: '迁移审查', ci: 'CI 门禁', ai: 'AI Agent', reference: '参考文档', author: '作者'
           }
         }

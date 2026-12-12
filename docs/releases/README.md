@@ -2,7 +2,7 @@
 
 Versioned release notes for published DeltaScope tags.
 
-v1.0.2 is the current release. Official v0.510.0 GitHub Actions run 33302045413 passed provenance then failed in TestAuditCommandLoadsTLSCAFile before any assets; candidate notes remain as release-notes-v0.510.0.md and release-notes-v0.510.0.zh-CN.md. v0.510.0 is not a successful published GitHub Release.
+v1.0.3 is the current release. Official v0.510.0 GitHub Actions run 33302045413 passed provenance then failed in TestAuditCommandLoadsTLSCAFile before any assets; candidate notes remain as release-notes-v0.510.0.md and release-notes-v0.510.0.zh-CN.md. v0.510.0 is not a successful published GitHub Release.
 
 ## Archive checksums
 
@@ -10,6 +10,8 @@ Starting with v1.0.1, `install.sh` and the composite action verify the archive's
 
 ## Contents
 
+- [v1.0.3](release-notes-v1.0.3.md)
+- [v1.0.3 中文版](release-notes-v1.0.3.zh-CN.md)
 - [v1.0.2](release-notes-v1.0.2.md)
 - [v1.0.2 中文版](release-notes-v1.0.2.zh-CN.md)
 - [v1.0.1](release-notes-v1.0.1.md)

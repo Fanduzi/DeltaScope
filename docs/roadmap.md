@@ -4,11 +4,15 @@ This roadmap tracks near-term engineering milestones and explicit follow-up work
 
 It is not a promise of exhaustive SQL grammar support. DeltaScope continues to prioritize tested, auditable, offline-first coverage over broad syntax claims.
 
-## Latest Completed Milestone: v1.0.2 Query Access and Audit Fixes
+## Latest Completed Milestone: v1.0.3 DML Audits and Nested Queries
 
-v1.0.2 contains HTTP audit failures, tightens read-only query classification, corrects DML impact and join checks, and redacts credential-bearing statements in reports. [Release notes](releases/release-notes-v1.0.2.md) · [中文发行说明](releases/release-notes-v1.0.2.zh-CN.md)
+v1.0.3 corrects DML checks for joined updates and PostgreSQL inserts, flags writes inside CTEs, and tracks Query Access dependencies through nested queries. It also fixes PostgreSQL database name encoding and npm launcher retries. [Release notes](releases/release-notes-v1.0.3.md) · [中文发行说明](releases/release-notes-v1.0.3.zh-CN.md)
 
 DeltaScope is in stable maintenance. The core audit engine and public contracts follow SemVer `v1.x` compatibility. Maintenance focuses on fixes tracked in issues and follows upstream database major versions as their dependencies become available. The PostgreSQL 18 watch is passive until `pg_query_go` ships `libpg_query` 18 support. [#149](https://github.com/Fanduzi/DeltaScope/issues/149)
+
+## Previous Completed Milestone: v1.0.2 Query Access and Audit Fixes
+
+v1.0.2 contains HTTP audit failures, tightens read-only query classification, corrects DML impact and join checks, and redacts credential-bearing statements in reports. [Release notes](releases/release-notes-v1.0.2.md) · [中文发行说明](releases/release-notes-v1.0.2.zh-CN.md)
 
 ## Previous Completed Milestone: v1.0.1 Quality Hardening
 

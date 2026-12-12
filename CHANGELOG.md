@@ -6,6 +6,16 @@ The format follows Keep a Changelog and the project uses semantic versioning for
 
 ## [Unreleased]
 
+## [v1.0.3] - 2026-12-12
+
+### Fixed
+
+- PostgreSQL audits distinguish same-named tables in different schemas, count explicit `INSERT ... VALUES` rows, and report incomplete coverage for writes inside CTEs. MySQL and TiDB retain known targets in joined updates with a mix of qualified and unqualified assignments.
+- PostgreSQL connections encode database names once. The npm launcher releases its cache lock if `tar` fails to start ([#169](https://github.com/Fanduzi/DeltaScope/issues/169)).
+- Query Access tracks nested table and column references, catches MySQL/TiDB locks and user-variable assignments, and follows PostgreSQL output columns across set operations and `VALUES` rows ([#170](https://github.com/Fanduzi/DeltaScope/issues/170)).
+
+[Release notes](docs/releases/release-notes-v1.0.3.md) · [中文发行说明](docs/releases/release-notes-v1.0.3.zh-CN.md)
+
 ## [v1.0.2] - 2026-12-11
 
 ### Fixed
