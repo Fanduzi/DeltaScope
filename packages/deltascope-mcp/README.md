@@ -6,7 +6,7 @@ Bootstrap package for launching the native `deltascope-mcp` stdio server from np
 
 This package does not implement DeltaScope MCP tools itself. It downloads the matching native `deltascope-mcp` release binary, caches it locally, and then starts the real stdio server.
 
-The launcher verifies the downloaded archive against the official DeltaScope release checksums before it updates the local cache.
+The launcher verifies the downloaded archive against the official DeltaScope release checksums before it updates the local cache. If `tar` cannot start, the launcher reports the error, removes the temporary archive directory and releases the cache lock so you can retry immediately.
 
 ## Supported MCP Surface
 

@@ -96,8 +96,11 @@ func extractUpdateMutationTables(stmt *ast.UpdateStmt, join *ast.Join) []spec.Ta
 
 	targetQualifiers := make([]string, 0, len(stmt.List))
 	for _, assignment := range stmt.List {
-		if assignment == nil || assignment.Column == nil || strings.TrimSpace(assignment.Column.Table.L) == "" {
+		if assignment == nil || assignment.Column == nil {
 			return nil
+		}
+		if strings.TrimSpace(assignment.Column.Table.L) == "" {
+			continue
 		}
 		qualifier := assignment.Column.Table.L
 		if assignment.Column.Schema.L != "" {

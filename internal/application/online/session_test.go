@@ -432,6 +432,21 @@ func TestBuildMySQLConfig_TLSDoesNotUseGlobalRegistry(t *testing.T) {
 	}
 }
 
+func TestBuildPostgreSQLDSNDatabaseRoundTrip(t *testing.T) {
+	for _, socket := range []string{"", "/tmp"} {
+		for _, database := range []string{"acct", "acct west", "café", "acct%west", "acct?x#y"} {
+			cfg := SessionConfig{Host: "127.0.0.1", Socket: socket, Database: database, User: "postgres"}
+			parsed, err := pgx.ParseConfig(buildPostgreSQLDSN(cfg))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if parsed.Database != database {
+				t.Errorf("socket %q: parsed database %q, want %q", socket, parsed.Database, database)
+			}
+		}
+	}
+}
+
 func TestBuildPostgreSQLDSN_Disabled(t *testing.T) {
 	cfg := SessionConfig{
 		Host:     "127.0.0.1",

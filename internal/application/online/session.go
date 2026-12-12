@@ -322,7 +322,7 @@ func buildPostgreSQLDSN(cfg SessionConfig) string {
 		return (&url.URL{
 			Scheme:   "postgres",
 			User:     user,
-			Path:     "/" + url.PathEscape(database),
+			Path:     "/" + database,
 			RawQuery: query.Encode(),
 		}).String()
 	}
@@ -331,7 +331,7 @@ func buildPostgreSQLDSN(cfg SessionConfig) string {
 		Scheme:   "postgres",
 		User:     user,
 		Host:     net.JoinHostPort(host, strconv.Itoa(port)),
-		Path:     "/" + url.PathEscape(database),
+		Path:     "/" + database,
 		RawQuery: query.Encode(),
 	}).String()
 }

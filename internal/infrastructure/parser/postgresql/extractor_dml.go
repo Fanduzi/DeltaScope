@@ -8,30 +8,43 @@ import (
 
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
 	pg_query "github.com/pganalyze/pg_query_go/v6"
+	"google.golang.org/protobuf/reflect/protopath"
+	"google.golang.org/protobuf/reflect/protorange"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
+
+func pgHasModifyingCTE(with *pg_query.WithClause) bool {
+	if with == nil {
+		return false
+	}
+	// Walk the entire WITH subtree so nested queries cannot hide writes.
+	found := false
+	_ = protorange.Range(with.ProtoReflect(), func(path protopath.Values) error {
+		if msg, ok := path.Index(-1).Value.Interface().(protoreflect.Message); ok {
+			switch msg.Interface().(type) {
+			case *pg_query.InsertStmt, *pg_query.UpdateStmt, *pg_query.DeleteStmt, *pg_query.MergeStmt:
+				found = true
+				return protorange.Terminate
+			}
+		}
+		return nil
+	})
+	return found
+}
 
 func extractInsert(stmt *pg_query.InsertStmt) *spec.DML {
 	relation := stmt.GetRelation()
 	tables := singleTableSlice(tableFromRangeVar(relation))
+	rows := len(stmt.GetSelectStmt().GetSelectStmt().GetValuesLists())
 	return &spec.DML{
 		Operation:                spec.DMLOperationInsert,
 		Tables:                   tables,
 		MutationTargets:          tables,
-		IsInsertSelect:           isInsertSelect(stmt),
+		InsertRows:               rows,
+		IsInsertSelect:           stmt.GetSelectStmt() != nil && rows == 0,
 		HasOnDuplicate:           false,
 		PGTargetCatalogQualified: relation.GetCatalogname() != "",
 	}
-}
-
-func isInsertSelect(stmt *pg_query.InsertStmt) bool {
-	if stmt == nil || stmt.GetSelectStmt() == nil {
-		return false
-	}
-	selectStmt := stmt.GetSelectStmt().GetSelectStmt()
-	if selectStmt == nil {
-		return true
-	}
-	return len(selectStmt.GetValuesLists()) == 0
 }
 
 func extractUpdate(stmt *pg_query.UpdateStmt) *spec.DML {
@@ -60,7 +73,8 @@ func pgMutationJoinSatisfied(relation *pg_query.RangeVar, clause []*pg_query.Nod
 	}
 	// Each conditioned join tree is one source component. WHERE comparisons
 	// add undirected edges; independent filters and OR arms cannot add one.
-	components := map[string]int{pgRelationEffectiveQualifier(relation): 0}
+	components := make(map[string]int)
+	collectPGRelationQualifiers(relation, components, 0)
 	for i, node := range clause {
 		collectPGClauseQualifiers(node, components, i+1)
 	}
@@ -80,14 +94,30 @@ func pgMutationJoinSatisfied(relation *pg_query.RangeVar, clause []*pg_query.Nod
 	return len(seen) == len(edges)
 }
 
-func pgRelationEffectiveQualifier(relation *pg_query.RangeVar) string {
-	if relation == nil {
-		return ""
+func registerPGQualifier(out map[string]int, name string, component int) {
+	if name == "" {
+		return
 	}
+	if previous, ok := out[name]; ok && previous != component {
+		component = -1 // Ambiguous across components, so it cannot prove a link.
+	}
+	out[name] = component
+}
+
+func collectPGRelationQualifiers(relation *pg_query.RangeVar, out map[string]int, component int) {
 	if alias := relation.GetAlias().GetAliasname(); alias != "" {
-		return alias
+		registerPGQualifier(out, alias, component)
+		return
 	}
-	return relation.GetRelname()
+	name := relation.GetRelname()
+	registerPGQualifier(out, name, component)
+	if schema := relation.GetSchemaname(); schema != "" {
+		name = schema + "." + name
+		registerPGQualifier(out, name, component)
+		if catalog := relation.GetCatalogname(); catalog != "" {
+			registerPGQualifier(out, catalog+"."+name, component)
+		}
+	}
 }
 
 func collectPGClauseQualifiers(node *pg_query.Node, out map[string]int, component int) {
@@ -95,26 +125,24 @@ func collectPGClauseQualifiers(node *pg_query.Node, out map[string]int, componen
 		return
 	}
 	if rv := node.GetRangeVar(); rv != nil {
-		if q := pgRelationEffectiveQualifier(rv); q != "" {
-			out[q] = component
-		}
+		collectPGRelationQualifiers(rv, out, component)
 		return
 	}
 	if rs := node.GetRangeSubselect(); rs != nil {
 		if alias := rs.GetAlias().GetAliasname(); alias != "" {
-			out[alias] = component
+			registerPGQualifier(out, alias, component)
 		}
 		return
 	}
 	if rf := node.GetRangeFunction(); rf != nil {
 		if alias := rf.GetAlias().GetAliasname(); alias != "" {
-			out[alias] = component
+			registerPGQualifier(out, alias, component)
 		}
 		return
 	}
 	if je := node.GetJoinExpr(); je != nil {
 		if alias := je.GetAlias().GetAliasname(); alias != "" {
-			out[alias] = component
+			registerPGQualifier(out, alias, component)
 			return
 		}
 		collectPGClauseQualifiers(je.GetLarg(), out, component)
@@ -150,6 +178,9 @@ func collectPGJoinEdges(node *pg_query.Node, components map[string]int, edges []
 	}
 	left, lok := components[lq]
 	right, rok := components[rq]
+	if left < 0 || right < 0 {
+		return
+	}
 	if !lok || !rok {
 		// Preserve the offline single-source heuristic, but only within
 		// one comparison, never across filters or multiple sources.
@@ -167,12 +198,10 @@ func pgJoinColumn(node *pg_query.Node) (qualifier, column string) {
 		node = node.GetTypeCast().GetArg()
 	}
 	fields := node.GetColumnRef().GetFields()
-	if len(fields) == 0 {
+	if len(fields) == 0 || len(fields) > 4 {
 		return "", ""
 	}
-	if len(fields) > 1 {
-		qualifier = stringNodeValue(fields[len(fields)-2])
-	}
+	qualifier = strings.Join(stringValuesFromNodes(fields[:len(fields)-1]), ".")
 	return qualifier, stringNodeValue(fields[len(fields)-1])
 }
 

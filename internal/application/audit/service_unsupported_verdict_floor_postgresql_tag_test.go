@@ -15,6 +15,31 @@ import (
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
 )
 
+func TestAuditDMLCTECoverage(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		sql       string
+		modifying bool
+	}{
+		{"WITH changed AS (UPDATE app.tasks SET archived=true RETURNING id) UPDATE app.jobs j SET archived=true FROM changed r WHERE j.id=r.id", true},
+		{"WITH ids AS (SELECT id FROM app.jobs WHERE old) DELETE FROM app.jobs USING ids WHERE app.jobs.id = ids.id", false},
+	} {
+		result, err := AuditSQL(context.Background(), Request{SQL: tt.sql, Dialect: spec.DialectPostgreSQL})
+		want := report.CoverageComplete
+		if tt.modifying {
+			want = report.CoverageIncomplete
+			if !errors.Is(err, ErrUnsupportedStatement) || len(result.Unsupported) != 1 || result.Unsupported[0].Feature != "dml.with_modifying_cte" {
+				t.Fatalf("expected unsupported modifying CTE, got %+v, %v", result.Unsupported, err)
+			}
+		} else if err != nil || result.Verdict != report.VerdictPass {
+			t.Fatalf("read-only CTE: verdict %s, error %v", result.Verdict, err)
+		}
+		if len(result.Statements) != 1 || result.Statements[0].Coverage.Status != want || result.Coverage.Status != want {
+			t.Errorf("%s: expected statement and aggregate coverage %s, got %+v", tt.sql, want, result)
+		}
+	}
+}
+
 func TestAuditUnsupportedStatementFloorsPassVerdictToReview(t *testing.T) {
 	t.Parallel()
 

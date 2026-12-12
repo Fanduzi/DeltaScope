@@ -1,0 +1,16 @@
+name: mixed_update_denylist
+dialect: mysql
+category: dml
+expect:
+  parse_ok: true
+  unsupported:
+    count: 0
+  findings:
+    include:
+      - dml.table.denylist.forbid
+config:
+  rules:
+    dml.table.denylist.forbid:
+      enabled: true
+      params:
+        tables: [audit_log]

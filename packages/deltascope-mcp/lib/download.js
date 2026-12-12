@@ -5,15 +5,15 @@ import { spawn } from "node:child_process";
 import crypto from "node:crypto";
 
 async function runTar(args) {
-  const child = spawn("tar", args, { stdio: ["ignore", "pipe", "pipe"] });
   let stderr = "";
-  for await (const chunk of child.stderr) {
-    stderr += chunk.toString();
-  }
-
+  const child = spawn("tar", args, { stdio: ["ignore", "pipe", "pipe"] });
   const exitCode = await new Promise((resolve, reject) => {
     child.on("error", reject);
     child.on("close", resolve);
+    child.stderr.setEncoding("utf8").on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.stdout?.resume();
   });
 
   if (exitCode !== 0) {

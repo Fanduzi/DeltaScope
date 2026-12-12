@@ -47,6 +47,24 @@ test("downloadAndExtractBinary downloads a release archive and extracts deltasco
   assert.equal(await fs.readFile(extractedPath.binaryPath, "utf8"), "#!/bin/sh\necho launcher-ok\n");
 });
 
+test("downloadAndExtractBinary removes the temporary archive when tar cannot spawn", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "deltascope-mcp-no-tar-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  t.mock.method(os, "tmpdir", () => dir);
+  const originalPath = process.env.PATH;
+  t.after(() => { process.env.PATH = originalPath; });
+  process.env.PATH = dir;
+  const sha = crypto.createHash("sha256").update("archive").digest("hex");
+  await assert.rejects(downloadAndExtractBinary({
+    archiveURL: "archive.tar.gz",
+    archiveName: "archive.tar.gz",
+    checksumsURL: "checksums.txt",
+    destinationPath: path.join(dir, "deltascope-mcp"),
+    fetchImpl: async (url) => new Response(url === "checksums.txt" ? `${sha}  archive.tar.gz` : "archive")
+  }), { code: "ENOENT", syscall: "spawn tar" });
+  assert.deepEqual(await fs.readdir(dir), []);
+});
+
 test("downloadAndExtractBinary rejects checksum mismatches", async () => {
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "deltascope-mcp-download-"));
   const fixtureDir = path.join(tempDir, "fixture");

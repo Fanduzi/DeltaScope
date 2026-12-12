@@ -32,6 +32,7 @@ func (e pgExtractor) Extract(dialect spec.Dialect, rawSQL string) (spec.Statemen
 		return unsupportedStatement(statement, featureNameForUnknown(rawSQL), "postgresql statement did not include a parser node"), nil
 	}
 
+	var with *pg_query.WithClause
 	switch node := e.node.GetNode().(type) {
 	case *pg_query.Node_CreateStmt:
 		return extractCreateStmt(statement, node.CreateStmt), nil
@@ -174,14 +175,14 @@ func (e pgExtractor) Extract(dialect spec.Dialect, rawSQL string) (spec.Statemen
 	case *pg_query.Node_AlterOwnerStmt:
 		return extractAlterOwnerStmt(statement, node.AlterOwnerStmt), nil
 	case *pg_query.Node_InsertStmt:
+		with = node.InsertStmt.GetWithClause()
 		statement.DML = extractInsert(node.InsertStmt)
-		return statement, nil
 	case *pg_query.Node_UpdateStmt:
+		with = node.UpdateStmt.GetWithClause()
 		statement.DML = extractUpdate(node.UpdateStmt)
-		return statement, nil
 	case *pg_query.Node_DeleteStmt:
+		with = node.DeleteStmt.GetWithClause()
 		statement.DML = extractDelete(node.DeleteStmt)
-		return statement, nil
 	case *pg_query.Node_TransactionStmt:
 		return extractTransactionStmt(statement, node.TransactionStmt), nil
 	case *pg_query.Node_VariableSetStmt:
@@ -189,6 +190,10 @@ func (e pgExtractor) Extract(dialect spec.Dialect, rawSQL string) (spec.Statemen
 	default:
 		return unsupportedStatement(statement, featureNameForNode(e.node), "postgresql statement type is not covered by audited semantics"), nil
 	}
+	if pgHasModifyingCTE(with) {
+		return unsupportedStatement(statement, "dml.with_modifying_cte", "postgresql data-modifying CTE is not covered by audited semantics"), nil
+	}
+	return statement, nil
 }
 
 func extractTransactionStmt(statement spec.Statement, stmt *pg_query.TransactionStmt) spec.Statement {

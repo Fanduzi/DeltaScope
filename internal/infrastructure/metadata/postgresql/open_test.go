@@ -12,6 +12,21 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+func TestConnectionConfigDSNDatabaseRoundTrip(t *testing.T) {
+	for _, socket := range []string{"", "/tmp"} {
+		for _, database := range []string{"acct", "acct west", "café", "acct%west", "acct?x#y"} {
+			cfg := ConnectionConfig{Host: "127.0.0.1", Socket: socket, Database: database, User: "postgres"}
+			parsed, err := pgx.ParseConfig(cfg.DSN())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if parsed.Database != database {
+				t.Errorf("socket %q: parsed database %q, want %q", socket, parsed.Database, database)
+			}
+		}
+	}
+}
+
 func TestConnectionConfigDSNUsesTCPHostPortAndDatabase(t *testing.T) {
 	config := ConnectionConfig{
 		Host:     "127.0.0.1",

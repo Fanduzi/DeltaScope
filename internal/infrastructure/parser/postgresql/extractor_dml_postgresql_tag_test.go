@@ -110,6 +110,40 @@ func equalStrings(got, want []string) bool {
 	return true
 }
 
+func TestExtractDMLInsertRows(t *testing.T) {
+	t.Parallel()
+	for _, tt := range []struct {
+		sql          string
+		rows         int
+		selectSource bool
+	}{
+		{"INSERT INTO jobs(id) VALUES (1), (2)", 2, false},
+		{"INSERT INTO jobs(id) SELECT id FROM tasks", 0, true},
+		{"INSERT INTO jobs DEFAULT VALUES", 0, false},
+	} {
+		dml := extractPostgreSQLStatement(t, tt.sql).DML
+		if dml == nil || dml.InsertRows != tt.rows || dml.IsInsertSelect != tt.selectSource {
+			t.Errorf("%s: got %#v, want rows %d, select %v", tt.sql, dml, tt.rows, tt.selectSource)
+		}
+	}
+}
+
+func TestExtractDMLModifyingCTE(t *testing.T) {
+	t.Parallel()
+	for _, sql := range []string{
+		"WITH changed AS (UPDATE app.tasks SET archived=true RETURNING id) UPDATE app.jobs j SET archived=true FROM changed r WHERE j.id=r.id",
+		"WITH added AS (INSERT INTO tasks VALUES (1) RETURNING id) DELETE FROM jobs USING added WHERE jobs.id = added.id",
+		"WITH removed AS (DELETE FROM jobs RETURNING id) INSERT INTO archive SELECT id FROM removed",
+		"WITH merged AS (MERGE INTO jobs j USING tasks t ON j.id=t.id WHEN MATCHED THEN DELETE) DELETE FROM archive WHERE id=1",
+		"WITH ids AS (WITH removed AS (DELETE FROM tasks RETURNING id) SELECT id FROM removed) DELETE FROM jobs USING ids WHERE jobs.id=ids.id",
+	} {
+		stmt := extractPostgreSQLStatement(t, sql)
+		if stmt.DML != nil || stmt.Unsupported == nil || stmt.Unsupported.Feature != "dml.with_modifying_cte" {
+			t.Errorf("%s: expected unsupported modifying CTE, got %+v", sql, stmt.Unsupported)
+		}
+	}
+}
+
 func TestExtractDMLJoinCondition(t *testing.T) {
 	t.Parallel()
 
@@ -119,6 +153,14 @@ func TestExtractDMLJoinCondition(t *testing.T) {
 		wantHasJoin   bool
 		wantHasJoinOn bool
 	}{
+		{"same name delete", "DELETE FROM dst.orders USING src.orders WHERE dst.orders.id = src.orders.id", true, true},
+		{"same name update", "UPDATE dst.orders SET status = src.orders.status FROM src.orders WHERE dst.orders.id = src.orders.id", true, true},
+		{"catalog qualification", "DELETE FROM db.dst.orders USING db.src.orders WHERE db.dst.orders.id = db.src.orders.id", true, true},
+		{"ambiguous names", "DELETE FROM dst.orders USING src.orders WHERE orders.id = orders.id", true, false},
+		{"one ambiguous name", "DELETE FROM dst.orders USING src.orders WHERE dst.orders.id = orders.id", true, false},
+		{"distinct names", "DELETE FROM dst.orders USING src.other WHERE orders.id = other.id", true, true},
+		{"alias hides relation", "DELETE FROM dst.orders d USING src.other WHERE dst.orders.id = other.id", true, false},
+		{"unknown schema", "DELETE FROM dst.orders USING src.other WHERE src.orders.id = other.id", true, false},
 		{"independent filters", "delete from accounts a using flags f where a.status = 'active' and f.enabled = true", true, false},
 		{"unjoined sibling", "delete from accounts a using flags f, tenants t where a.id = f.account_id", true, false},
 		{"transitively joined sibling", "delete from accounts a using flags f, tenants t where t.id = f.tenant_id and a.id = f.account_id", true, true},

@@ -3,6 +3,7 @@ package tidbparser
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"testing"
 
@@ -560,6 +561,24 @@ func TestExtractorHelperPredicatesAndAlterVariants(t *testing.T) {
 	}
 	if got := extractAlterName(&ast.AlterTableSpec{Name: "custom"}); got != "custom" {
 		t.Fatalf("expected custom name, got %q", got)
+	}
+}
+
+func TestJoinedUpdateMutationTargets(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		set  string
+		want []spec.Table
+	}{
+		{"l.reviewed=1, last_seen=1", []spec.Table{{Name: "audit_log"}}},
+		{"u.active=1, last_seen=1, l.reviewed=1", []spec.Table{{Name: "audit_log"}, {Name: "users"}}},
+		{"last_seen=1", nil},
+		{"l.reviewed=1, unknown_alias.x=1", nil},
+	} {
+		dml := extractSingleStatement(t, "UPDATE audit_log l JOIN users u ON l.uid=u.id SET "+tc.set+" WHERE u.id=1").DML
+		if dml.IsSingleTable || !slices.Equal(dml.MutationTargets, tc.want) || !slices.Equal(dml.Tables, tc.want) || (tc.want == nil && dml.MutationTargets != nil) {
+			t.Errorf("SET %s: got %+v, want joined update of %v", tc.set, dml, tc.want)
+		}
 	}
 }
 

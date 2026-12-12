@@ -1,0 +1,10 @@
+name: pg_delete_using_same_name
+dialect: postgresql
+category: dml
+expect:
+  parse_ok: true
+  unsupported:
+    count: 0
+  findings:
+    exclude:
+      - dml.join.on.require

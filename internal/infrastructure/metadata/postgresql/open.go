@@ -76,7 +76,7 @@ func (c ConnectionConfig) sslMode() string {
 // DSN formats the config for the pgx database/sql driver.
 func (c ConnectionConfig) DSN() string {
 	user := url.User(c.User)
-	database := "/" + url.PathEscape(c.DatabaseName())
+	database := "/" + c.DatabaseName()
 	query := url.Values{}
 	query.Set("sslmode", c.sslMode())
 	query.Set("connect_timeout", strconv.Itoa(int(math.Ceil(c.connectTimeout().Seconds()))))

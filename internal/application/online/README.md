@@ -10,7 +10,7 @@ Shared online connection identity and error boundaries for the CLI, HTTP, and pu
 | session.go | Opens and pins MySQL/TiDB or PostgreSQL sessions, performs liveness and identity probes, and closes owned resources |
 | errors.go | Maps online operation failures to bounded HTTP codes, messages, and statuses without exposing driver or connection details |
 | identity_test.go | Verifies supported, mismatched, malformed, unsupported, and bounded PostgreSQL identity behavior |
-| session_test.go | Verifies identity probes, session lifecycle, DSN construction, and connection defaults |
+| session_test.go | Verifies identity probes, session lifecycle, connection defaults and PostgreSQL database name round trips through pgx over TCP and Unix sockets |
 | session_integration_test.go | Verifies real Docker-backed identity and session behavior |
 
 ## Exports

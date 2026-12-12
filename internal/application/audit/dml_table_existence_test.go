@@ -6,6 +6,7 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/Fanduzi/DeltaScope/internal/domain/policy"
 	"github.com/Fanduzi/DeltaScope/internal/domain/rule"
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
 )
@@ -121,6 +122,37 @@ func TestAuditMetadataDMLUsesMutationTargetFromJoinedUpdate(t *testing.T) {
 	}
 	if !hasDMLTableExistenceFinding(result.Statements[0].Findings) {
 		t.Fatalf("expected missing mutation target finding, got %#v", result.Statements[0].Findings)
+	}
+}
+
+func TestAuditMixedUpdateKeepsKnownTarget(t *testing.T) {
+	t.Parallel()
+	config := writeIsolatedPolicy(t, map[string]policy.RulePolicy{
+		"dml.table.denylist.forbid": {Enabled: true, Params: map[string]any{"tables": []string{"audit_log"}}},
+	})
+	for _, dialect := range []spec.Dialect{spec.DialectMySQL, spec.DialectTiDB} {
+		t.Run(string(dialect), func(t *testing.T) {
+			provider := &dmlTableMetadataProvider{snapshots: map[string]*spec.TableSnapshot{
+				"app.audit_log": {Schema: "app", Exists: true},
+			}}
+			result, err := AuditSQL(context.Background(), Request{
+				SQL:              "UPDATE audit_log l JOIN users u ON l.uid=u.id SET l.reviewed=1, last_seen=1 WHERE u.id=1",
+				Dialect:          dialect,
+				Schema:           "app",
+				ConfigPath:       config,
+				MetadataProvider: provider,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(provider.snapshotCalls) != 1 || provider.snapshotCalls[0] != "app.audit_log" {
+				t.Errorf("snapshot calls = %v, want only app.audit_log", provider.snapshotCalls)
+			}
+			findings := result.Statements[0].Findings
+			if len(findings) != 1 || findings[0].RuleID != "dml.table.denylist.forbid" || findings[0].Metadata["table"] != "audit_log" {
+				t.Errorf("expected audit_log denylist finding, got %+v", findings)
+			}
+		})
 	}
 }
 

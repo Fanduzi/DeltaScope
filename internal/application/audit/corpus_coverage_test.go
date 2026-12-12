@@ -399,7 +399,6 @@ func isMySQLFamilyOnlyRule(ruleID string) bool {
 		"dml.limit.forbid",
 		"dml.order_by.forbid",
 		"dml.join.on.require",
-		"dml.insert.rows.max_count",
 		"dml.replace.forbid",
 		"dml.insert.on_duplicate.forbid",
 		"dml.subquery.forbid",

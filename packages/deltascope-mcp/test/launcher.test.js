@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
+import { downloadAndExtractBinary } from "../lib/download.js";
 import { resolveCacheBinaryPath, resolveCacheMetadataPath } from "../lib/cache.js";
 import {
   bootstrapLauncher,
@@ -98,6 +100,30 @@ test("ensureExecutable redownloads when cache metadata is missing", async () => 
   assert.equal(await fs.readFile(cachedBinary, "utf8"), "#!/bin/sh\nexit 0\n");
   const metadata = JSON.parse(await fs.readFile(metadataPath, "utf8"));
   assert.equal(metadata.archiveChecksum, "abc123");
+});
+
+test("ensureExecutable releases the cache lock when tar cannot spawn", async (t) => {
+  const homeDir = await fs.mkdtemp(path.join(os.tmpdir(), "deltascope-mcp-no-tar-"));
+  t.after(() => fs.rm(homeDir, { recursive: true, force: true }));
+  t.mock.method(os, "tmpdir", () => homeDir);
+  const originalPath = process.env.PATH;
+  t.after(() => { process.env.PATH = originalPath; });
+  process.env.PATH = homeDir;
+  const platform = { os: "linux", arch: "amd64" };
+  const version = "v0.7.0";
+  const cacheDir = path.dirname(resolveCacheBinaryPath({ homeDir, version, ...platform }));
+  const sha = crypto.createHash("sha256").update("archive").digest("hex");
+  await assert.rejects(ensureExecutable({
+    homeDir, version, platform,
+    downloadBinary: (destinationPath) => downloadAndExtractBinary({
+      archiveURL: "archive.tar.gz",
+      archiveName: "archive.tar.gz",
+      checksumsURL: "checksums.txt",
+      destinationPath,
+      fetchImpl: async (url) => new Response(url === "checksums.txt" ? `${sha}  archive.tar.gz` : "archive")
+    })
+  }), { code: "ENOENT", syscall: "spawn tar" });
+  assert.deepEqual(await fs.readdir(cacheDir), []);
 });
 
 test("ensureExecutable times out on a fresh lock and recovers from a stale lock", async () => {
