@@ -244,6 +244,14 @@
     }
     .film-close:hover { background: var(--surface); }
     .film-dialog video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: black; }
+    .film-loading {
+      position: absolute;
+      top: 50%; left: 50%; transform: translate(-50%, -50%);
+      padding: 8px 16px;
+      border-radius: var(--radius);
+      background: #03070ee8;
+      font-size: 0.9rem;
+    }
     .film-dialog details { padding: 12px 18px; color: var(--muted); font-size: 0.9rem; }
     .film-dialog summary { color: var(--accent); cursor: pointer; }
     .film-dialog p { margin-top: 8px; overflow-wrap: anywhere; }
@@ -1380,6 +1388,7 @@ Statement 1: CREATE TABLE
       </button>
     </div>
     <video controls playsinline preload="none" width="1920" height="1080" aria-labelledby="film-title"></video>
+    <span class="film-loading" role="status" data-i18n="film.loading" hidden>Loading video…</span>
     <details>
       <summary data-i18n="film.summary">Video transcript</summary>
       <p data-i18n="film.transcript"></p>
@@ -1410,6 +1419,7 @@ Statement 1: CREATE TABLE
         },
         film: {
           play: 'Play the 24-second DeltaScope demo',
+          loading: 'Loading video…',
           title: 'DeltaScope · Delete just one row?',
           close: 'Close video',
           summary: 'Video transcript',
@@ -1598,6 +1608,7 @@ Statement 1: CREATE TABLE
         },
         film: {
           play: '播放 DeltaScope 演示视频，时长 24 秒',
+          loading: '正在加载视频…',
           title: 'DeltaScope · 只想删一行？',
           close: '关闭视频',
           summary: '画面说明',
@@ -1772,14 +1783,37 @@ Statement 1: CREATE TABLE
     const filmLink = document.querySelector('.hero-film');
     const filmDialog = document.getElementById('film-dialog');
     const film = filmDialog.querySelector('video');
+    const filmLoading = filmDialog.querySelector('.film-loading');
+    let filmRequest;
+    let filmObjectURL;
 
-    filmLink.addEventListener('click', (event) => {
+    filmLink.addEventListener('click', async (event) => {
       if (!filmDialog.showModal || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       filmDialog.showModal();
-      film.src = film.clientWidth <= 720
+      const source = film.clientWidth <= 720
         ? filmLink.href.replace('.mp4', '-720.mp4')
         : filmLink.href;
+
+      // Pages serves the entire MP4 even for byte ranges. A local blob makes it seekable.
+      if (location.protocol !== 'file:') {
+        filmRequest = new AbortController();
+        const { signal } = filmRequest;
+        filmLoading.hidden = false;
+        film.controls = false;
+        let blob;
+        try {
+          const response = await fetch(source, { signal });
+          if (response.ok) blob = await response.blob();
+        } catch {
+          // Allow the native player to retry the source if the download failed.
+        }
+        if (signal.aborted || !filmDialog.open) return;
+        if (blob) filmObjectURL = URL.createObjectURL(blob);
+        filmLoading.hidden = true;
+        film.controls = true;
+      }
+      film.src = filmObjectURL || source;
       film.play().catch(() => { /* Native controls remain available if playback is blocked. */ });
     });
 
@@ -1788,9 +1822,13 @@ Statement 1: CREATE TABLE
       if (event.target === filmDialog) filmDialog.close();
     });
     filmDialog.addEventListener('close', () => {
+      filmRequest?.abort();
+      filmLoading.hidden = true;
       film.pause();
       film.removeAttribute('src');
       film.load();
+      if (filmObjectURL) URL.revokeObjectURL(filmObjectURL);
+      filmObjectURL = null;
       filmDialog.querySelector('details').open = false;
     });
 
