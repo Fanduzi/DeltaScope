@@ -136,7 +136,7 @@
     .nav-cta:hover { opacity: 0.85; color: #0d1117; }
 
     .hero {
-      padding: 160px 0 100px;
+      padding: 136px 0 80px;
       text-align: center;
       position: relative;
     }
@@ -144,32 +144,111 @@
       content: '';
       position: absolute;
       top: 0; left: 50%; transform: translateX(-50%);
-      width: 800px; height: 600px;
+      width: min(100%, 1000px); height: 600px;
       background: radial-gradient(ellipse at center, rgba(88,166,255,0.08) 0%, transparent 70%);
       pointer-events: none;
     }
-    .hero-badge { margin-bottom: 24px; }
+    .hero-intro {
+      display: grid;
+      grid-template-columns: minmax(0, 45fr) minmax(0, 55fr);
+      column-gap: min(4vw, 56px);
+      margin-bottom: 56px;
+      text-align: left;
+    }
+    .hero-badge { margin-bottom: 20px; }
     .hero h1 {
-      font-size: clamp(2.8rem, 6vw, 4.4rem);
-      font-weight: 900;
+      font-size: clamp(2.25rem, 3.77vw, 2.65rem);
+      font-weight: 800;
       letter-spacing: -0.04em;
-      line-height: 1.05;
-      margin-bottom: 24px;
+      line-height: 1.09;
+      text-wrap: balance;
+      margin-bottom: 20px;
       background: linear-gradient(135deg, #e6edf3 30%, #79c0ff 100%);
       -webkit-background-clip: text;
       -webkit-text-fill-color: transparent;
       background-clip: text;
       white-space: pre-line;
     }
+    .hero h1:lang(zh-CN) { font-size: min(3.65vw, 2.55rem); line-height: 1.21; }
     .hero-sub {
-      font-size: clamp(1rem, 2.5vw, 1.18rem);
+      font-size: 1rem;
       color: var(--muted);
-      max-width: 760px;
-      margin: 0 auto 40px;
-      line-height: 1.75;
+      max-width: 680px;
+      margin: 0 auto 28px;
+      line-height: 1.65;
       white-space: pre-line;
     }
-    .hero-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; margin-bottom: 48px; }
+    .hero-actions { display: flex; gap: 12px; justify-content: center; flex-wrap: wrap; }
+    .hero-intro .hero-actions { justify-content: flex-start; }
+    .hero-intro .hero-actions a { padding-inline: 20px; }
+    .hero-film {
+      grid-column: 2;
+      grid-row: 1 / 5;
+      align-self: center;
+      display: grid;
+      place-items: center;
+      position: relative;
+      aspect-ratio: 16 / 9;
+      background: var(--bg) center / cover no-repeat;
+      border-radius: 16px;
+      box-shadow: 0 0 0 1px #354862, 0 22px 54px #03081080, 0 0 72px var(--glow);
+      text-decoration: none;
+      color: white;
+    }
+    .film-play {
+      display: grid;
+      place-items: center;
+      width: 10%;
+      aspect-ratio: 1;
+      border-radius: 50%;
+      background: #163451ca;
+      border: 1px solid #b8ddff99;
+      box-shadow: inset 0 1px 4px #eef8ff47, 0 8px 22px #0006;
+    }
+    .film-play svg { width: 42%; }
+    .hero-film:is(:hover, :focus-visible) .film-play { background: #2467ac; border-color: white; }
+    .film-time {
+      position: absolute;
+      bottom: 5%; right: 3%;
+      padding: 2px 7px;
+      background: #030810c9;
+      border-radius: 5px;
+      font: 600 0.8rem/1.6 'IBM Plex Mono', monospace;
+    }
+    .film-dialog {
+      margin: auto;
+      width: min(1120px, 94vw);
+      width: min(1120px, 94vw, calc((100dvh - 124px) * 16 / 9));
+      max-width: none;
+      max-height: calc(100dvh - 16px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .film-dialog:not([open]) { display: none; }
+    .film-dialog::backdrop { background: #03070ee8; }
+    body:has(.film-dialog[open]) { overflow: hidden; }
+    .film-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 8px 4px 18px;
+      font-weight: 600;
+    }
+    .film-close {
+      width: 44px; height: 44px;
+      display: grid; place-items: center;
+      border: 0; border-radius: 50%;
+      color: var(--text); background: transparent; cursor: pointer;
+    }
+    .film-close:hover { background: var(--surface); }
+    .film-dialog video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: black; }
+    .film-dialog details { padding: 12px 18px; color: var(--muted); font-size: 0.9rem; }
+    .film-dialog summary { color: var(--accent); cursor: pointer; }
+    .film-dialog p { margin-top: 8px; overflow-wrap: anywhere; }
+    .hero-film:focus-visible,
+    .film-dialog :focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
     .btn-primary {
       padding: 12px 28px;
       background: var(--accent); color: #0d1117;
@@ -192,7 +271,7 @@
       border: 1px solid var(--border);
       border-radius: var(--radius);
       padding: 20px 28px;
-      max-width: 620px;
+      max-width: 740px;
       margin: 0 auto;
       text-align: left;
       position: relative;
@@ -592,6 +671,11 @@
     }
 
     @media (max-width: 980px) {
+      .hero { padding-top: 108px; }
+      .hero-intro { grid-template-columns: 1fr; text-align: center; margin-bottom: 36px; }
+      .hero h1:lang(zh-CN) { font-size: clamp(1.5rem, 7.55vw, 2.55rem); }
+      .hero-intro .hero-actions { justify-content: center; }
+      .hero-film { grid-area: auto; width: min(100%, 740px); margin: 4px auto 24px; }
       .impact-grid,
       .benefits-grid,
       .scenarios-grid,
@@ -612,7 +696,12 @@
       .surfaces-grid,
       .footer-grid,
       .release-grid { grid-template-columns: 1fr; }
-      .hero { padding: 120px 0 60px; }
+      .hero { padding: 96px 0 60px; }
+      .hero h1 { font-size: clamp(2rem, 8.6vw, 2.5rem); }
+      .hero-sub { margin-bottom: 20px; }
+      .hero-intro .hero-actions a { padding-inline: 12px; font-size: 0.85rem; }
+      .hero-film { border-radius: var(--radius); }
+      .hero-code { padding-inline: 16px; }
       .release-spotlight,
       .release-card { padding: 20px; }
       .workflow-steps { flex-direction: column; }
@@ -628,7 +717,31 @@
         height: 40px;
       }
     }
+    @media (max-width: 380px) {
+      .hero .container, nav .container { padding-inline: 14px; }
+      .nav-lang { white-space: nowrap; }
+      .nav-logo { gap: 6px; }
+      .nav-logo-text { font-size: 1rem; }
+      .nav-cta { font-size: 0.8rem; padding-inline: 8px; }
+      .hero-badge .tag { font-size: 0.675rem; }
+      .hero h1 { font-size: 1.8rem; }
+      .hero-intro .hero-actions { gap: 8px; }
+      .hero-intro .hero-actions a { padding-inline: 9px; font-size: 0.8rem; }
+    }
+    @media (max-height: 520px) and (orientation: landscape) {
+      .film-dialog[open] {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        width: min(94vw, calc((100dvh - 68px) * 16 / 9));
+      }
+      .film-header { display: contents; }
+      #film-title { display: none; }
+      .film-close { grid-area: 1 / 2; margin-right: 4px; }
+      .film-dialog details { grid-area: 1 / 1; }
+      .film-dialog video { grid-area: 2 / 1 / auto / -1; }
+    }
   </style>
+  <noscript><style>.hero-film { background-image: url("media/row-42/deltascope-en.jpg"); }</style></noscript>
 </head>
 <body>
   <div class="i18n-root" id="i18n-root">
@@ -659,14 +772,24 @@
 
     <section class="hero">
       <div class="container" style="position:relative;">
-        <div class="hero-badge animate-fade-up" style="animation-delay:0.05s;">
-          <span class="tag tag-new" data-i18n="hero.badge">v1.0.3 — DML Audits and Nested Queries</span>
-        </div>
-        <h1 class="animate-fade-up" style="animation-delay:0.12s;" data-i18n="hero.title">DeltaScope reviews SQL changes before they reach production</h1>
-        <p class="hero-sub animate-fade-up" style="animation-delay:0.2s;" data-i18n="hero.sub">Run it in CI, locally, or through MCP to catch unsafe DDL and DML patterns across MySQL, TiDB, and PostgreSQL. DeltaScope turns migrations into actionable findings with rule IDs, finding levels, and CI-friendly output formats.</p>
-        <div class="hero-actions animate-fade-up" style="animation-delay:0.28s;">
-          <a href="https://github.com/Fanduzi/DeltaScope#install" class="btn-primary" target="_blank" rel="noopener" data-i18n="hero.ctaPrimary">Install DeltaScope</a>
-          <a href="#scenarios" class="btn-secondary" data-i18n="hero.ctaSecondary">See Real Workflows</a>
+        <div class="hero-intro">
+          <div class="hero-badge animate-fade-up" style="animation-delay:0.05s;">
+            <span class="tag tag-new" data-i18n="hero.badge">v1.0.3 — DML Audits and Nested Queries</span>
+          </div>
+          <h1 class="animate-fade-up" style="animation-delay:0.12s;" data-i18n="hero.title">DeltaScope reviews SQL changes before they reach production</h1>
+          <a class="hero-film" href="media/row-42/deltascope-en.mp4" aria-haspopup="dialog"
+             aria-controls="film-dialog" aria-labelledby="film-play-label">
+            <span id="film-play-label" hidden data-i18n="film.play">Play the 24-second DeltaScope demo</span>
+            <span class="film-play" aria-hidden="true">
+              <svg viewBox="0 0 32 32" fill="currentColor"><path d="M8 5q0-3 3-1l17 10q3 2 0 4L11 28q-3 2-3-1Z"/></svg>
+            </span>
+            <span class="film-time" aria-hidden="true">0:24</span>
+          </a>
+          <p class="hero-sub animate-fade-up" style="animation-delay:0.2s;" data-i18n="hero.sub">Run it in CI, locally, or through MCP to catch unsafe DDL and DML patterns across MySQL, TiDB, and PostgreSQL. DeltaScope turns migrations into actionable findings with rule IDs, finding levels, and CI-friendly output formats.</p>
+          <div class="hero-actions animate-fade-up" style="animation-delay:0.28s;">
+            <a href="https://github.com/Fanduzi/DeltaScope#install" class="btn-primary" target="_blank" rel="noopener" data-i18n="hero.ctaPrimary">Install DeltaScope</a>
+            <a href="#scenarios" class="btn-secondary" data-i18n="hero.ctaSecondary">See Real Workflows</a>
+          </div>
         </div>
         <div class="hero-code animate-fade-up" style="animation-delay:0.36s;">
           <code><span class="c"># macOS (Homebrew)</span>
@@ -1246,6 +1369,23 @@ Statement 1: CREATE TABLE
     </footer>
   </div>
 
+  <dialog class="film-dialog" id="film-dialog" aria-labelledby="film-title">
+    <div class="film-header">
+      <span id="film-title" data-i18n="film.title">DeltaScope · Delete just one row?</span>
+      <button class="film-close" type="button" aria-labelledby="film-close-label" autofocus>
+        <span id="film-close-label" hidden data-i18n="film.close">Close video</span>
+        <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true">
+          <path d="m5 5 10 10M15 5 5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </button>
+    </div>
+    <video controls playsinline preload="none" width="1920" height="1080" aria-labelledby="film-title"></video>
+    <details>
+      <summary data-i18n="film.summary">Video transcript</summary>
+      <p data-i18n="film.transcript"></p>
+    </details>
+  </dialog>
+
   <script>
     const translations = {
       en: {
@@ -1267,6 +1407,13 @@ Statement 1: CREATE TABLE
           ctaPrimary: 'Install DeltaScope',
           ctaSecondary: 'See Real Workflows',
           badgeAgent: 'Agent Ready'
+        },
+        film: {
+          play: 'Play the 24-second DeltaScope demo',
+          title: 'DeltaScope · Delete just one row?',
+          close: 'Close video',
+          summary: 'Video transcript',
+          transcript: 'Row 42 lights up. The developer wants to delete this row, but <code>DELETE FROM users;</code> would delete every row. DeltaScope audits the file offline without executing the SQL. The result is <code>reject</code>. Rule <code>dml.where.require</code> flags the missing WHERE clause. The developer adds <code>WHERE id = 42</code> and runs the audit again. The result is <code>pass</code> with zero blockers. The film shows CLI, CI and MCP alongside MySQL, TiDB and PostgreSQL, then the project address <code>github.com/Fanduzi/DeltaScope</code>.'
         },
         why: {
           label: 'Why DeltaScope',
@@ -1443,11 +1590,18 @@ Statement 1: CREATE TABLE
         },
         hero: {
           badge: 'v1.0.3 DML 审核与嵌套查询',
-          title: 'DeltaScope 在 SQL 变更进入生产前完成审查',
+          title: 'DeltaScope 在 SQL 变更\n进入生产前完成审查',
           sub: '你可以在 CI、本地命令行或 MCP 中运行它，提前发现 MySQL、TiDB 和 PostgreSQL 的高风险 DDL/DML 模式，并输出带规则 ID、级别和修复建议的审查结果。',
           ctaPrimary: '安装 DeltaScope',
           ctaSecondary: '查看真实场景',
           badgeAgent: '支持 Agent'
+        },
+        film: {
+          play: '播放 DeltaScope 演示视频，时长 24 秒',
+          title: 'DeltaScope · 只想删一行？',
+          close: '关闭视频',
+          summary: '画面说明',
+          transcript: '42 号记录亮起蓝光。开发者只想删这一行，但 <code>DELETE FROM users;</code> 会删掉整张表的数据。DeltaScope 离线审核文件，没有执行 SQL。审核结果为 <code>reject</code>，规则 <code>dml.where.require</code> 指出语句缺少 WHERE 子句。开发者补上 <code>WHERE id = 42</code> 后再次审核，结果为 <code>pass</code>，没有阻断项。随后画面展示 CLI、CI、MCP 和 MySQL、TiDB、PostgreSQL，最后出现项目地址 <code>github.com/Fanduzi/DeltaScope</code>。'
         },
         why: {
           label: '为什么选择 DeltaScope',
@@ -1615,6 +1769,30 @@ Statement 1: CREATE TABLE
     const root = document.getElementById('i18n-root');
     const langButtons = document.querySelectorAll('.lang-btn');
     const backToTopButton = document.getElementById('back-to-top');
+    const filmLink = document.querySelector('.hero-film');
+    const filmDialog = document.getElementById('film-dialog');
+    const film = filmDialog.querySelector('video');
+
+    filmLink.addEventListener('click', (event) => {
+      if (!filmDialog.showModal || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      event.preventDefault();
+      filmDialog.showModal();
+      film.src = film.clientWidth <= 720
+        ? filmLink.href.replace('.mp4', '-720.mp4')
+        : filmLink.href;
+      film.play().catch(() => { /* Native controls remain available if playback is blocked. */ });
+    });
+
+    filmDialog.querySelector('.film-close').addEventListener('click', () => filmDialog.close());
+    filmDialog.addEventListener('click', (event) => {
+      if (event.target === filmDialog) filmDialog.close();
+    });
+    filmDialog.addEventListener('close', () => {
+      film.pause();
+      film.removeAttribute('src');
+      film.load();
+      filmDialog.querySelector('details').open = false;
+    });
 
     function getLang() {
       const params = new URLSearchParams(window.location.search);
@@ -1639,6 +1817,10 @@ Statement 1: CREATE TABLE
       });
 
       const hrefLang = lang === 'zh-CN' ? 'zh' : lang;
+      const filmPath = 'media/row-42/deltascope-' + hrefLang;
+      filmLink.href = filmPath + '.mp4';
+      filmLink.style.backgroundImage = 'url("' + filmPath + '.jpg")';
+      film.poster = filmPath + '.jpg';
       document.querySelectorAll('[data-i18n-href-' + hrefLang + ']').forEach((node) => {
         node.setAttribute('href', node.getAttribute('data-i18n-href-' + hrefLang));
       });
