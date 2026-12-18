@@ -1,0 +1,12 @@
+<clickhouse>
+    <remote_servers>
+        <prod_cluster>
+            <shard>
+                <replica>
+                    <host>127.0.0.1</host>
+                    <port>9000</port>
+                </replica>
+            </shard>
+        </prod_cluster>
+    </remote_servers>
+</clickhouse>

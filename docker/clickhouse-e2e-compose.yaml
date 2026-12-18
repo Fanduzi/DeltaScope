@@ -1,0 +1,21 @@
+services:
+  clickhouse:
+    image: ${CLICKHOUSE_E2E_IMAGE:-clickhouse/clickhouse-server:26.8.34.13}
+    container_name: deltascope-clickhouse-e2e
+    environment:
+      CLICKHOUSE_USER: deltascope
+      CLICKHOUSE_PASSWORD: deltascope_pw
+      CLICKHOUSE_DB: analytics
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+    ports:
+      - "127.0.0.1:19000:9000"
+      - "127.0.0.1:18123:8123"
+    volumes:
+      - ./clickhouse/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./clickhouse/clusters.xml:/etc/clickhouse-server/config.d/clusters.xml:ro
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user deltascope --password deltascope_pw --query \"SELECT count() FROM system.tables WHERE database = 'analytics' AND name = 'Events'\" | grep -qx 1"]
+      interval: 3s
+      timeout: 5s
+      retries: 30
+      start_period: 5s
