@@ -67,7 +67,7 @@ type corpusUnresolved struct {
 }
 
 // queryAccessDialects lists the dialects this runner exercises without build tags.
-var queryAccessDialects = []string{"mysql", "tidb"}
+var queryAccessDialects = []string{"mysql", "tidb", "clickhouse"}
 
 // queryAccessWalkDialects walks only the dialect subdirectories.
 func queryAccessWalkDialects(corpusRoot string, dialects []string) ([]string, error) {

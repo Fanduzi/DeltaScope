@@ -67,3 +67,33 @@ func TestAuditClickHouseCredentialRedaction(t *testing.T) {
 		}
 	}
 }
+
+func TestAnalyzeQueryAccessClickHouseOffline(t *testing.T) {
+	ctx := context.Background()
+
+	res, err := AnalyzeQueryAccess(ctx, QueryAccessRequest{
+		SQL:     "SELECT EventID, TenantName FROM analytics.Events WHERE TenantName = 'acme'",
+		Dialect: DialectClickHouse,
+		Mode:    QueryAccessModeStrict,
+	})
+	if err != nil {
+		t.Fatalf("AnalyzeQueryAccess(clickhouse) error: %v", err)
+	}
+	if res.ReadClassification != QueryAccessReadOnly || res.Admission != QueryAccessAdmissible {
+		t.Fatalf("unexpected QA result: classification=%s admission=%s reasons=%v", res.ReadClassification, res.Admission, res.ReasonCodes)
+	}
+	if len(res.Requirements) != 3 {
+		t.Fatalf("expected 3 requirements (table + 2 cols), got %+v", res.Requirements)
+	}
+
+	writeRes, err := AnalyzeQueryAccess(ctx, QueryAccessRequest{
+		SQL:     "ALTER TABLE analytics.Events DELETE WHERE TenantName = 'acme'",
+		Dialect: DialectClickHouse,
+	})
+	if err != nil {
+		t.Fatalf("AnalyzeQueryAccess(clickhouse write) error: %v", err)
+	}
+	if writeRes.ReadClassification != QueryAccessNotReadOnly || writeRes.Admission != QueryAccessRejected {
+		t.Fatalf("expected write rejection, got classification=%s admission=%s", writeRes.ReadClassification, writeRes.Admission)
+	}
+}

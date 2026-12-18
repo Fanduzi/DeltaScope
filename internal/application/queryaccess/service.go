@@ -398,6 +398,8 @@ func extractByDialect(ctx context.Context, req QueryAccessRequest) (QueryAccessR
 		return ExtractTiDBQueryAccess(ctx, req)
 	case "postgresql":
 		return AnalyzePostgreSQL(ctx, req)
+	case "clickhouse":
+		return ExtractClickHouseQueryAccess(ctx, req)
 	default:
 		return QueryAccessResult{}, fmt.Errorf("unsupported dialect: %q", req.Dialect)
 	}

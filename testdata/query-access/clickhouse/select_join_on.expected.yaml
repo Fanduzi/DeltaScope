@@ -1,0 +1,55 @@
+name: clickhouse_select_join_on
+dialect: clickhouse
+mode: strict
+expect:
+  read_classification: read_only
+  admission: admissible
+  relations:
+    - schema: analytics
+      name: events
+      alias: e
+      kind: table
+      permission_required: true
+    - schema: analytics
+      name: users
+      alias: u
+      kind: table
+      permission_required: true
+  referenced_columns:
+    - schema: analytics
+      table: events
+      column: id
+      usages: [projection]
+    - schema: analytics
+      table: events
+      column: user_id
+      usages: [join]
+    - schema: analytics
+      table: users
+      column: id
+      usages: [join]
+    - schema: analytics
+      table: users
+      column: name
+      usages: [projection]
+  outputs:
+    - name: id
+      sources: [analytics.events.id]
+    - name: name
+      sources: [analytics.users.name]
+  requirements:
+    - object: analytics.events
+      privilege: read_table
+    - object: analytics.events.id
+      privilege: read_column
+    - object: analytics.events.user_id
+      privilege: read_column
+    - object: analytics.users
+      privilege: read_table
+    - object: analytics.users.id
+      privilege: read_column
+    - object: analytics.users.name
+      privilege: read_column
+  unresolved: []
+  warnings: []
+  reason_codes: []

@@ -1,0 +1,28 @@
+name: clickhouse_select_prewhere_projection
+dialect: clickhouse
+mode: projection_only
+expect:
+  read_classification: read_only
+  admission: admissible
+  relations:
+    - name: events
+      kind: table
+      permission_required: true
+  referenced_columns:
+    - table: events
+      column: id
+      usages: [projection]
+    - table: events
+      column: secret_score
+      usages: [filter]
+  outputs:
+    - name: id
+      sources: [events.id]
+  requirements:
+    - object: events
+      privilege: read_table
+    - object: events.id
+      privilege: read_column
+  unresolved: []
+  warnings: [projection_only_inference_risk]
+  reason_codes: []

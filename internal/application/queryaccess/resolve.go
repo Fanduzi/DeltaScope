@@ -101,7 +101,7 @@ func (s *resolutionState) resolveSchema(schema, name string) (RelationSchema, bo
 }
 
 func (s *resolutionState) identifierKey(name string) string {
-	if s.dialect == "postgresql" {
+	if s.dialect == "postgresql" || s.dialect == "clickhouse" {
 		return name
 	}
 	return strings.ToLower(name)

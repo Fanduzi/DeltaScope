@@ -1,0 +1,35 @@
+name: clickhouse_simple_select
+dialect: clickhouse
+mode: strict
+expect:
+  read_classification: read_only
+  admission: admissible
+  relations:
+    - schema: analytics
+      name: Events
+      kind: table
+      permission_required: true
+  referenced_columns:
+    - schema: analytics
+      table: Events
+      column: EventID
+      usages: [projection]
+    - schema: analytics
+      table: Events
+      column: TenantName
+      usages: [filter, projection]
+  outputs:
+    - name: EventID
+      sources: [analytics.Events.EventID]
+    - name: TenantName
+      sources: [analytics.Events.TenantName]
+  requirements:
+    - object: analytics.Events
+      privilege: read_table
+    - object: analytics.Events.EventID
+      privilege: read_column
+    - object: analytics.Events.TenantName
+      privilege: read_column
+  unresolved: []
+  warnings: []
+  reason_codes: []
