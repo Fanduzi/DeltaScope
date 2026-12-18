@@ -78,6 +78,15 @@ MYSQL_SQL='CREATE TABLE smoke_users (
   PRIMARY KEY (id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='"'"'smoke users'"'"';'
 
+CLICKHOUSE_SQL='CREATE TABLE analytics.smoke_events (
+  event_id UInt64 COMMENT '"'"'event id'"'"',
+  tenant LowCardinality(String) COMMENT '"'"'tenant'"'"',
+  created_at DateTime COMMENT '"'"'created at'"'"'
+) ENGINE = MergeTree()
+PARTITION BY toYYYYMM(created_at)
+ORDER BY (tenant, event_id)
+COMMENT '"'"'smoke events'"'"';'
+
 PG_FORBIDDEN_RULES=(
   ddl.table.primary_key.unsigned.require
   ddl.table.primary_key.auto_increment.require
@@ -146,6 +155,7 @@ main() {
   local pg_findings="${tmp_dir}/pg_findings.txt"
   extract_findings "${pg_json}" >"${pg_findings}"
 
+  check_findings "${pg_findings}" no-prefix "ddl.ch." "dml.ch."
   check_findings "${pg_findings}" no-rule "${PG_FORBIDDEN_RULES[@]}"
   check_findings "${pg_findings}" no-text "${PG_FORBIDDEN_TOKENS[@]}"
 
@@ -155,7 +165,7 @@ main() {
   local mysql_findings="${tmp_dir}/mysql_findings.txt"
   extract_findings "${mysql_json}" >"${mysql_findings}"
 
-  check_findings "${mysql_findings}" no-prefix "ddl.pg."
+  check_findings "${mysql_findings}" no-prefix "ddl.pg." "ddl.ch." "dml.ch."
   check_findings "${mysql_findings}" no-rule "${PG_ONLY_RULES[@]}"
   check_findings "${mysql_findings}" no-text "${PG_ONLY_TOKENS[@]}"
 
@@ -165,9 +175,19 @@ main() {
   local tidb_findings="${tmp_dir}/tidb_findings.txt"
   extract_findings "${tidb_json}" >"${tidb_findings}"
 
-  check_findings "${tidb_findings}" no-prefix "ddl.pg."
+  check_findings "${tidb_findings}" no-prefix "ddl.pg." "ddl.ch." "dml.ch."
   check_findings "${tidb_findings}" no-rule "${PG_ONLY_RULES[@]}"
   check_findings "${tidb_findings}" no-text "${PG_ONLY_TOKENS[@]}"
+
+  # --- ClickHouse smoke ---
+  local ch_json="${tmp_dir}/clickhouse.json"
+  "${DELTASCOPE_BIN}" audit --dialect clickhouse --format json --fail-on none --sql "${CLICKHOUSE_SQL}" >"${ch_json}"
+  local ch_findings="${tmp_dir}/clickhouse_findings.txt"
+  extract_findings "${ch_json}" >"${ch_findings}"
+
+  check_findings "${ch_findings}" no-prefix "ddl.pg." "ddl.tidb."
+  check_findings "${ch_findings}" no-rule "${PG_FORBIDDEN_RULES[@]}" "${PG_ONLY_RULES[@]}"
+  check_findings "${ch_findings}" no-text "${PG_FORBIDDEN_TOKENS[@]}"
 }
 
 main "$@"

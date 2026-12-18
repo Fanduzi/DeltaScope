@@ -1844,7 +1844,7 @@ func TestAuditHelpIncludesOfflineAndMetadataAwareExamples(t *testing.T) {
 		"--host",
 		"--ask-password",
 		"--schema",
-		"postgresql connections",
+		"postgresql, and clickhouse connections",
 		"auto-detects the dialect",
 	} {
 		if !strings.Contains(output, expected) {

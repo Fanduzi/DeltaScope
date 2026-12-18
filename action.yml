@@ -1,7 +1,7 @@
 # action.yml — DeltaScope GitHub Actions Composite Action
 # Caller usage: uses: Fanduzi/DeltaScope@v1.0.3
 name: 'DeltaScope SQL Audit'
-description: 'Audit MySQL, TiDB, and PostgreSQL migrations with inline annotations, a job summary, and an optional idempotent PR comment.'
+description: 'Audit MySQL, TiDB, PostgreSQL, and ClickHouse migrations with inline annotations, a job summary, and an optional idempotent PR comment.'
 author: 'Fanduzi'
 
 branding:
@@ -18,7 +18,7 @@ inputs:
     required: false
     default: 'migrations/*.sql'
   dialect:
-    description: 'SQL dialect: mysql | tidb | postgresql'
+    description: 'SQL dialect: mysql | tidb | postgresql | clickhouse'
     required: false
     default: 'mysql'
   preset:

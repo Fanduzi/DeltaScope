@@ -22,7 +22,7 @@ func TestTaggedCapabilitiesIncludePostgreSQL(t *testing.T) {
 		t.Fatalf("expected exit code 0, got %d", code)
 	}
 	output := stdout.String()
-	for _, expected := range []string{"available in this build:", "product dialects:", "mysql", "tidb", "postgresql"} {
+	for _, expected := range []string{"available in this build:", "product dialects:", "mysql", "tidb", "postgresql", "clickhouse"} {
 		if !strings.Contains(output, expected) {
 			t.Fatalf("expected tagged capabilities output to contain %q, got %q", expected, output)
 		}
@@ -50,7 +50,7 @@ func TestTaggedVersionCommandShowsCompiledDialects(t *testing.T) {
 		t.Fatalf("expected exit code 0, got %d", code)
 	}
 	output := stdout.String()
-	for _, expected := range []string{"test-build", "mysql", "tidb", "postgresql"} {
+	for _, expected := range []string{"test-build", "mysql", "tidb", "postgresql", "clickhouse"} {
 		if !strings.Contains(output, expected) {
 			t.Fatalf("expected tagged version output to contain %q, got %q", expected, output)
 		}
@@ -75,7 +75,7 @@ func TestTaggedRootVersionFlagShowsCompiledDialects(t *testing.T) {
 		t.Fatalf("expected exit code 0, got %d", code)
 	}
 	output := strings.TrimSpace(stdout.String())
-	for _, expected := range []string{"test-build", "mysql", "tidb", "postgresql"} {
+	for _, expected := range []string{"test-build", "mysql", "tidb", "postgresql", "clickhouse"} {
 		if !strings.Contains(output, expected) {
 			t.Fatalf("expected tagged root version output to contain %q, got %q", expected, output)
 		}
@@ -96,7 +96,7 @@ func TestTaggedRootHelpWordingMatchesCapabilitySurface(t *testing.T) {
 		t.Fatalf("expected exit code 0, got %d", code)
 	}
 	output := stdout.String()
-	for _, expected := range []string{"MySQL", "TiDB", "PostgreSQL", "postgresql"} {
+	for _, expected := range []string{"MySQL", "TiDB", "PostgreSQL", "ClickHouse", "postgresql", "clickhouse"} {
 		if !strings.Contains(output, expected) {
 			t.Fatalf("expected tagged help output to contain %q, got %q", expected, output)
 		}

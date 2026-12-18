@@ -134,7 +134,7 @@ func executeRegistryAwareAudit(
 	requestedDialect := connDialect
 	if dialect, source := resolveHTTPAuditDialect(string(request.Dialect)); source == "request" {
 		switch dialect {
-		case deltascope.DialectMySQL, deltascope.DialectTiDB, deltascope.DialectPostgreSQL:
+		case deltascope.DialectMySQL, deltascope.DialectTiDB, deltascope.DialectPostgreSQL, deltascope.DialectClickHouse:
 			requestedDialect = toMetadataDialect(dialect)
 		default:
 			return auditResponse{}, appaudit.ErrUnknownDialect
@@ -229,6 +229,8 @@ func resolveHTTPAuditDialect(raw string) (deltascope.Dialect, string) {
 		return deltascope.DialectTiDB, "request"
 	case "postgresql":
 		return deltascope.DialectPostgreSQL, "request"
+	case "clickhouse":
+		return deltascope.DialectClickHouse, "request"
 	default:
 		return deltascope.Dialect(strings.ToLower(strings.TrimSpace(raw))), "request"
 	}
@@ -245,6 +247,8 @@ func toMetadataDialect(dialect deltascope.Dialect) spec.Dialect {
 	switch dialect {
 	case deltascope.DialectTiDB:
 		return spec.DialectTiDB
+	case deltascope.DialectClickHouse:
+		return spec.DialectClickHouse
 	case deltascope.DialectMySQL, "":
 		return spec.DialectMySQL
 	default:

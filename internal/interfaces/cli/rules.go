@@ -99,7 +99,7 @@ func newRulesListCmd(exitCode *int) *cobra.Command {
 		},
 	}
 
-	cmd.Flags().StringVar(&dialect, "dialect", "", "filter by dialect: mysql, tidb, postgresql, common")
+	cmd.Flags().StringVar(&dialect, "dialect", "", "filter by dialect: mysql, tidb, postgresql, clickhouse, common")
 	cmd.Flags().StringVar(&level, "level", "", "filter by level: blocker, warning, notice")
 	cmd.Flags().StringVar(&kind, "kind", "", "filter by kind: ddl, dml")
 	cmd.Flags().StringVar(&category, "category", "", "filter by category (case-insensitive substring)")

@@ -85,7 +85,7 @@ func TestListRulesToolFiltersByQuery(t *testing.T) {
 	}
 }
 
-func TestListRulesCallQueryWhereReturnsOneCompactRule(t *testing.T) {
+func TestListRulesCallQueryWhereReturnsCompactRules(t *testing.T) {
 	t.Parallel()
 
 	session := newRuleToolSession(t)
@@ -95,20 +95,30 @@ func TestListRulesCallQueryWhereReturnsOneCompactRule(t *testing.T) {
 	if body["query"] != "where" {
 		t.Fatalf("query not reflected: %#v", body["query"])
 	}
-	if body["count"] != float64(1) {
-		t.Fatalf("expected one rule for query=where, got %#v", body["count"])
-	}
 	rules, ok := body["rules"].([]any)
-	if !ok || len(rules) != 1 {
-		t.Fatalf("expected one compact rule, got %#v", body["rules"])
+	if !ok || len(rules) == 0 {
+		t.Fatalf("expected compact rules for query=where, got %#v", body["rules"])
 	}
-	row, ok := rules[0].(map[string]any)
-	if !ok {
-		t.Fatalf("expected rule object, got %T", rules[0])
+	if int(body["count"].(float64)) != len(rules) {
+		t.Fatalf("count %#v does not match rules len %d", body["count"], len(rules))
 	}
-	assertCompactListRuleMap(t, row)
-	if row["rule_id"] != "dml.where.require" {
-		t.Fatalf("unexpected rule_id: %#v", row["rule_id"])
+	foundCommon := false
+	foundClickHouse := false
+	for _, raw := range rules {
+		row, ok := raw.(map[string]any)
+		if !ok {
+			t.Fatalf("expected rule object, got %T", raw)
+		}
+		assertCompactListRuleMap(t, row)
+		switch row["rule_id"] {
+		case "dml.where.require":
+			foundCommon = true
+		case "dml.ch.delete.where.require":
+			foundClickHouse = true
+		}
+	}
+	if !foundCommon || !foundClickHouse {
+		t.Fatalf("expected both dml.where.require and dml.ch.delete.where.require, got %#v", rules)
 	}
 
 	text := requireToolText(t, result)
@@ -246,10 +256,10 @@ func TestListRulesCallTextIsNotStructuredJSON(t *testing.T) {
 	if strings.HasPrefix(trimmed, "{") || strings.HasPrefix(trimmed, "[") {
 		t.Fatalf("content[0].text looks like a JSON dump: %q", truncateForTest(trimmed, 120))
 	}
-	if len(text) > 96_000 {
+	if len(text) > 120_000 {
 		t.Fatalf("content[0].text is %d bytes; want a compact catalog, not a dump", len(text))
 	}
-	if len(structuredJSON) > 144_000 {
+	if len(structuredJSON) > 168_000 {
 		t.Fatalf("structuredContent is %d bytes; want compact rows", len(structuredJSON))
 	}
 	if !strings.Contains(text, "dml.where.require") {
@@ -285,10 +295,10 @@ func TestGetCapabilitiesToolReturnsKnownSummary(t *testing.T) {
 			Surfaces:  []string{"cli", "http"},
 		},
 		AuditModes:                []string{"offline", "metadata-aware"},
-		Dialects:                  []string{"mysql", "tidb", "postgresql"},
+		Dialects:                  []string{"mysql", "tidb", "postgresql", "clickhouse"},
 		TopLevelInputs:            []string{"sql", "dialect", "config_path", "preset", "target_version", "connection_ref", "connection"},
 		ConnectionInputs:          []string{"connection.host", "connection.port", "connection.socket", "connection.user", "connection.database", "connection.schema", "connection.dialect", "connection.password", "connection.password_env", "connection.password_file", "connection.connect_timeout"},
-		InputRules:                []string{"connection_ref and connection are mutually exclusive", "top-level dialect overrides connection.dialect when both are set", "connection inputs support mysql, tidb, and postgresql metadata-aware audit"},
+		InputRules:                []string{"connection_ref and connection are mutually exclusive", "top-level dialect overrides connection.dialect when both are set", "connection inputs support mysql, tidb, postgresql, and clickhouse metadata-aware audit"},
 		ConnectionRefPath:         "~/.config/deltascope/connections.yaml",
 		ConnectionRefOverrideFlag: "-connections-path",
 		ResultFields:              []string{"verdict", "coverage", "summary", "statements", "global_findings", "unsupported", "rejected_suppressions", "explanation", "diagnostics", "version", "context"},

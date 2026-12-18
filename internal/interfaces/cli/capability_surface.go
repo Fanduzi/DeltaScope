@@ -3,7 +3,7 @@
 package cli
 
 func supportedDialects() []string {
-	return []string{"mysql", "tidb"}
+	return []string{"mysql", "tidb", "clickhouse"}
 }
 
 func rootCommandShort() string {

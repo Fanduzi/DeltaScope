@@ -244,14 +244,20 @@ func TestHandlerCapabilitiesReturnsSurfaceSummary(t *testing.T) {
 		t.Fatalf("expected dialects array, got %#v", payload["dialects"])
 	}
 	foundPostgreSQL := false
+	foundClickHouse := false
 	for _, item := range dialects {
 		if item == "postgresql" {
 			foundPostgreSQL = true
-			break
+		}
+		if item == "clickhouse" {
+			foundClickHouse = true
 		}
 	}
 	if !foundPostgreSQL {
 		t.Fatalf("expected capabilities payload to include postgresql, got %#v", dialects)
+	}
+	if !foundClickHouse {
+		t.Fatalf("expected capabilities payload to include clickhouse, got %#v", dialects)
 	}
 	structuredErrors, ok := payload["structured_errors"].([]any)
 	if !ok {

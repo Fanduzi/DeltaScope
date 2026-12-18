@@ -65,6 +65,7 @@ func newQueryAccessAnalyzeCmd(options *cliOptions, exitCode *int) *cobra.Command
 		Example: "Offline example:\n" +
 			"  deltascope query-access analyze --sql \"SELECT id, name FROM users WHERE id = 1\" --dialect mysql\n" +
 			"  deltascope query-access analyze --file ./query.sql --dialect postgresql --mode projection_only\n" +
+			"  deltascope query-access analyze --sql \"SELECT event_id, tenant FROM analytics.events PREWHERE tenant = 'acme'\" --dialect clickhouse\n" +
 			"  cat ./query.sql | deltascope query-access analyze --dialect mysql\n\n" +
 			"Online MySQL/TiDB example (--schema supplies the catalog and default qualifier):\n" +
 			"  deltascope query-access analyze --sql \"SELECT id, name FROM users WHERE id = 1\" --host 127.0.0.1 --port 3306 --user root --ask-password --schema app",

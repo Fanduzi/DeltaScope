@@ -64,7 +64,7 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 		Use:   "audit",
 		Short: "Audit SQL from flags, files, or stdin",
 		Long: "Audit SQL in offline mode or enrich the same audit engine with live metadata.\n" +
-			"When connection flags are present, DeltaScope uses metadata-aware mode, auto-detects the dialect, and infers schema when possible for mysql, tidb, and postgresql connections.\n" +
+			"When connection flags are present, DeltaScope uses metadata-aware mode, auto-detects the dialect, and infers schema when possible for mysql, tidb, postgresql, and clickhouse connections.\n" +
 			"SQL input comes from --sql, --file, --dir, --glob, or stdin. Explicit empty or whitespace-only --sql fails with \"audit: SQL input must not be empty\" and exit 2 without reading stdin.\n" +
 			"Fail Threshold (--fail-on) controls process exit only; it does not change Verdict.\n" +
 			"Exit codes:\n" +
@@ -90,7 +90,8 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 		},
 		Example: "Offline example:\n" +
 			"  deltascope audit --sql \"delete from users\" --dialect mysql\n" +
-			"  deltascope audit --sql \"drop index idx_name;\" --dialect postgresql\n\n" +
+			"  deltascope audit --sql \"drop index idx_name;\" --dialect postgresql\n" +
+			"  deltascope audit --sql \"CREATE TABLE events (id UInt64) ENGINE = MergeTree() ORDER BY id\" --dialect clickhouse\n\n" +
 			"Metadata-aware example:\n" +
 			"  deltascope audit --sql \"alter table users add column email varchar(255)\" --host 127.0.0.1 --port 3306 --user root --ask-password --schema app",
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -222,14 +223,14 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 	cmd.Flags().BoolVar(&includeSkippedRules, "include-skipped-rules", false, "include full skipped-rule details in JSON output")
 	cmd.Flags().StringVar(&options.FailOn, "fail-on", options.FailOn, "Fail Threshold for process exit: blocker, warning, notice, or none; does not change Verdict")
 	cmd.Flags().StringVarP(&options.Host, "host", "H", "", "database host for metadata-aware audit")
-	cmd.Flags().IntVarP(&options.Port, "port", "P", options.Port, "database port for metadata-aware audit (3306 for MySQL/TiDB/auto-detect; 5432 for explicit PostgreSQL)")
+	cmd.Flags().IntVarP(&options.Port, "port", "P", options.Port, "database port for metadata-aware audit (3306 for MySQL/TiDB/auto-detect; 5432 for explicit PostgreSQL; 9000 for explicit ClickHouse)")
 	cmd.Flags().StringVarP(&options.User, "user", "u", "", "database user for metadata-aware audit")
 	cmd.Flags().StringVar(&options.PasswordEnv, "password-env", "", "environment variable that contains the database password for metadata-aware audit")
 	cmd.Flags().StringVar(&options.PasswordFile, "password-file", "", "file path that contains the database password for metadata-aware audit")
 	cmd.Flags().BoolVar(&options.AskPassword, "ask-password", false, "prompt for a database password without echo")
-	cmd.Flags().StringVarP(&options.Schema, "schema", "D", "", "schema for metadata-aware audit (MySQL/TiDB catalog; PostgreSQL schema)")
+	cmd.Flags().StringVarP(&options.Schema, "schema", "D", "", "schema for metadata-aware audit (MySQL/TiDB/ClickHouse catalog; PostgreSQL schema)")
 	cmd.Flags().StringVarP(&options.Socket, "socket", "S", "", "database Unix socket for metadata-aware audit")
-	cmd.Flags().StringVar(&options.Database, "database", "", "database/catalog for metadata-aware audit (MySQL/TiDB alias of --schema; PostgreSQL database)")
+	cmd.Flags().StringVar(&options.Database, "database", "", "database/catalog for metadata-aware audit (MySQL/TiDB/ClickHouse alias of --schema; PostgreSQL database)")
 	cmd.Flags().StringVar(&options.MetadataConnectTimeout, "metadata-connect-timeout", "", "metadata connection timeout for metadata-aware audit, for example 5s or 500ms")
 	cmd.Flags().StringVar(&options.TargetVersion, "target-version", "", "expected server version [v]MAJOR.MINOR.PATCH; offline it is the version fact, online it is verified against the observed version")
 	cmd.Flags().StringVar(&options.DeploymentEvidenceFile, "deployment-evidence-file", "", "read-only local JSON deployment evidence file (source/product/version/target plus host_vcpus, priority_capable, feature_supported) for MySQL resource-group premises")
@@ -318,7 +319,7 @@ func resolveConnectionOptions(cmd *cobra.Command, options *cliOptions) (auditCon
 		CACert:            cfg.CACert,
 		passwordSourceSet: options.AskPassword || strings.TrimSpace(options.PasswordEnv) != "" || strings.TrimSpace(options.PasswordFile) != "" || cfg.Password != "",
 	}
-	if dialectExplicit && (cfg.Dialect == string(spec.DialectMySQL) || cfg.Dialect == string(spec.DialectTiDB)) {
+	if dialectExplicit && (cfg.Dialect == string(spec.DialectMySQL) || cfg.Dialect == string(spec.DialectTiDB) || cfg.Dialect == string(spec.DialectClickHouse)) {
 		resolved.Database = cfg.Database
 	}
 	return resolved, nil
@@ -390,6 +391,8 @@ func parseDialect(value string) spec.Dialect {
 		return spec.DialectTiDB
 	case "postgresql":
 		return spec.DialectPostgreSQL
+	case "clickhouse":
+		return spec.DialectClickHouse
 	default:
 		return spec.Dialect(strings.ToLower(strings.TrimSpace(value)))
 	}

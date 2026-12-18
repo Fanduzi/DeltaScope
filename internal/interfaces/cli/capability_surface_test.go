@@ -28,6 +28,7 @@ func TestPureGoCapabilitiesAdvertiseUnifiedProductSurface(t *testing.T) {
 		"mysql",
 		"tidb",
 		"postgresql",
+		"clickhouse",
 		"postgresql requires a PG-capable build",
 	} {
 		if !strings.Contains(output, expected) {
@@ -57,7 +58,7 @@ func TestPureGoVersionCommandShowsCompiledDialects(t *testing.T) {
 	if !strings.Contains(output, "____") {
 		t.Fatalf("expected logo output, got %q", output)
 	}
-	for _, expected := range []string{"test-build", "mysql", "tidb"} {
+	for _, expected := range []string{"test-build", "mysql", "tidb", "clickhouse"} {
 		if !strings.Contains(output, expected) {
 			t.Fatalf("expected pure-Go version output to contain %q, got %q", expected, output)
 		}
@@ -85,7 +86,7 @@ func TestPureGoRootVersionFlagShowsCompiledDialects(t *testing.T) {
 		t.Fatalf("expected exit code 0, got %d", code)
 	}
 	output := strings.TrimSpace(stdout.String())
-	for _, expected := range []string{"test-build", "mysql", "tidb"} {
+	for _, expected := range []string{"test-build", "mysql", "tidb", "clickhouse"} {
 		if !strings.Contains(output, expected) {
 			t.Fatalf("expected pure-Go root version output to contain %q, got %q", expected, output)
 		}
@@ -109,7 +110,7 @@ func TestPureGoRootHelpWordingMatchesCapabilitySurface(t *testing.T) {
 		t.Fatalf("expected exit code 0, got %d", code)
 	}
 	output := stdout.String()
-	for _, expected := range []string{"MySQL", "TiDB", "PostgreSQL", "postgresql requires a PG-capable build"} {
+	for _, expected := range []string{"MySQL", "TiDB", "PostgreSQL", "ClickHouse", "postgresql requires a PG-capable build"} {
 		if !strings.Contains(output, expected) {
 			t.Fatalf("expected pure-Go help output to contain %q, got %q", expected, output)
 		}

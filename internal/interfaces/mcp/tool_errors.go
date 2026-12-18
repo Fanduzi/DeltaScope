@@ -66,7 +66,7 @@ func mapAuditToolErrorMessage(err error, code string) string {
 	case errors.Is(err, appaudit.ErrEmptySQL):
 		return "audit SQL must not be empty"
 	case errors.Is(err, appaudit.ErrUnknownDialect):
-		return "unsupported dialect: use mysql, tidb, or postgresql"
+		return "unsupported dialect: use mysql, tidb, postgresql, or clickhouse"
 	case errors.Is(err, appaudit.ErrInvalidTargetVersion):
 		return "invalid target_version: use [v]MAJOR.MINOR.PATCH"
 	case errors.Is(err, appaudit.ErrTargetVersionMismatch):

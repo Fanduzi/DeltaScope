@@ -82,6 +82,8 @@ func resolvePublicDialect(raw string) (publicapi.Dialect, string) {
 		return publicapi.DialectTiDB, "request"
 	case "postgresql":
 		return publicapi.DialectPostgreSQL, "request"
+	case "clickhouse":
+		return publicapi.DialectClickHouse, "request"
 	default:
 		return publicapi.Dialect(strings.ToLower(strings.TrimSpace(raw))), "request"
 	}
@@ -299,6 +301,8 @@ func toDomainDialect(dialect publicapi.Dialect) spec.Dialect {
 	switch dialect {
 	case publicapi.DialectTiDB:
 		return spec.DialectTiDB
+	case publicapi.DialectClickHouse:
+		return spec.DialectClickHouse
 	case publicapi.DialectMySQL, "":
 		return spec.DialectMySQL
 	default:
@@ -330,7 +334,7 @@ func validateSupportedAuditDialect(raw string) error {
 		return nil
 	}
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case "mysql", "tidb", "postgresql":
+	case "mysql", "tidb", "postgresql", "clickhouse":
 		return nil
 	default:
 		return appaudit.ErrUnknownDialect

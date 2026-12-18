@@ -97,6 +97,15 @@ type InstanceFacts = spec.InstanceFacts
 // TableSnapshot mirrors metadata-aware target table snapshots for public providers.
 type TableSnapshot = spec.TableSnapshot
 
+// ClickHouseInstanceFacts carries ClickHouse cluster and database catalog facts for public providers.
+type ClickHouseInstanceFacts = spec.ClickHouseInstanceFacts
+
+// ClickHouseTableSnapshot carries ClickHouse table, column, and active-part metadata for public providers.
+type ClickHouseTableSnapshot = spec.ClickHouseTableSnapshot
+
+// ClickHouseColumn carries ClickHouse column metadata for public providers.
+type ClickHouseColumn = spec.ClickHouseColumn
+
 // PGRelationState carries the schema-local relation observation for custom PostgreSQL providers.
 // TableSnapshot.PGRelation stays out of serialized metadata.
 type PGRelationState = spec.PGRelationState
@@ -640,6 +649,12 @@ func cloneInstanceFacts(in *spec.InstanceFacts) *spec.InstanceFacts {
 			out.MySQLResourceGroupBound[key] = bound
 		}
 	}
+	if in.ClickHouse != nil {
+		ch := *in.ClickHouse
+		ch.Clusters = maps.Clone(in.ClickHouse.Clusters)
+		ch.Databases = maps.Clone(in.ClickHouse.Databases)
+		out.ClickHouse = &ch
+	}
 	return &out
 }
 
@@ -697,6 +712,11 @@ func cloneTableSnapshot(in *spec.TableSnapshot) *spec.TableSnapshot {
 		out.PartitionNames = append([]string{}, in.PartitionNames...)
 	}
 	out.PartitionPlacements = maps.Clone(in.PartitionPlacements)
+	if in.ClickHouse != nil {
+		ch := *in.ClickHouse
+		ch.Columns = maps.Clone(in.ClickHouse.Columns)
+		out.ClickHouse = &ch
+	}
 	return &out
 }
 

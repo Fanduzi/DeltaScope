@@ -177,7 +177,7 @@ func capabilitiesPayload(connectionsPath string) capabilitiesResponse {
 			Surfaces:  []string{"cli", "http"},
 		},
 		AuditModes: []string{"offline", "metadata-aware"},
-		Dialects:   []string{"mysql", "tidb", "postgresql"},
+		Dialects:   []string{"mysql", "tidb", "postgresql", "clickhouse"},
 		TopLevelInputs: []string{
 			"sql",
 			"dialect",
@@ -200,7 +200,7 @@ func capabilitiesPayload(connectionsPath string) capabilitiesResponse {
 			"connection.password_file",
 			"connection.connect_timeout",
 		},
-		InputRules:                []string{"connection_ref and connection are mutually exclusive", "top-level dialect overrides connection.dialect when both are set", "connection inputs support mysql, tidb, and postgresql metadata-aware audit"},
+		InputRules:                []string{"connection_ref and connection are mutually exclusive", "top-level dialect overrides connection.dialect when both are set", "connection inputs support mysql, tidb, postgresql, and clickhouse metadata-aware audit"},
 		ConnectionRefPath:         connectionsPath,
 		ConnectionRefOverrideFlag: "-connections-path",
 		ResultFields:              []string{"verdict", "coverage", "summary", "statements", "global_findings", "unsupported", "rejected_suppressions", "explanation", "diagnostics", "version", "context"},

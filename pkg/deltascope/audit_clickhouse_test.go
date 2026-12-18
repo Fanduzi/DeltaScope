@@ -97,3 +97,82 @@ func TestAnalyzeQueryAccessClickHouseOffline(t *testing.T) {
 		t.Fatalf("expected write rejection, got classification=%s admission=%s", writeRes.ReadClassification, writeRes.Admission)
 	}
 }
+
+type stubClickHouseProvider struct {
+	facts     *InstanceFacts
+	snapshots map[string]*TableSnapshot
+}
+
+func (s *stubClickHouseProvider) LoadInstanceFacts(context.Context, Dialect, string) (*InstanceFacts, error) {
+	return s.facts, nil
+}
+
+func (s *stubClickHouseProvider) LoadTableSnapshot(_ context.Context, _ Dialect, schema, table string) (*TableSnapshot, error) {
+	if snap, ok := s.snapshots[schema+"."+table]; ok {
+		return snap, nil
+	}
+	return &TableSnapshot{Schema: schema, Exists: false}, nil
+}
+
+func TestAuditClickHouseWithMetadataProvider(t *testing.T) {
+	ctx := context.Background()
+	provider := &stubClickHouseProvider{
+		facts: &InstanceFacts{
+			Version: "ClickHouse 26.8.1.42",
+			ClickHouse: &ClickHouseInstanceFacts{
+				ClustersKnown:  true,
+				Clusters:       map[string]bool{"prod_cluster": true},
+				DatabasesKnown: true,
+				Databases:      map[string]string{"analytics": "Atomic"},
+			},
+		},
+		snapshots: map[string]*TableSnapshot{
+			"analytics.events": {
+				Schema: "analytics",
+				Exists: true,
+				ClickHouse: &ClickHouseTableSnapshot{
+					Engine:           "MergeTree",
+					ColumnsKnown:     true,
+					Columns:          map[string]ClickHouseColumn{"event_id": {Name: "event_id", RawType: "UInt64"}},
+					ActivePartsKnown: true,
+					ActiveParts:      450,
+				},
+			},
+		},
+	}
+
+	sql := `CREATE TABLE analytics.events ON CLUSTER ghost_cluster (event_id UInt64) ENGINE = MergeTree() ORDER BY event_id;
+CREATE TABLE analytics.events_dist (event_id UInt64) ENGINE = Distributed(prod_cluster, analytics, events_missing, rand());
+ALTER TABLE analytics.events ADD COLUMN event_id UInt64;`
+
+	res, err := Audit(ctx, Request{
+		SQL:              sql,
+		Dialect:          DialectClickHouse,
+		Schema:           "analytics",
+		MetadataProvider: provider,
+	})
+	if err != nil {
+		t.Fatalf("Audit(clickhouse metadata) error: %v", err)
+	}
+	if res.Verdict != VerdictReject {
+		t.Fatalf("expected reject verdict, got %s", res.Verdict)
+	}
+
+	seen := map[string]bool{}
+	for _, st := range res.Statements {
+		for _, f := range st.Findings {
+			seen[f.RuleID] = true
+		}
+	}
+	for _, want := range []string{
+		"ddl.ch.table.create.exists.forbid",
+		"ddl.ch.cluster.exists.require",
+		"ddl.ch.distributed.local_table.exists.require",
+		"ddl.ch.alter.add_column.exists.forbid",
+		"ddl.ch.parts.active.max_count",
+	} {
+		if !seen[want] {
+			t.Fatalf("expected metadata rule %q to fire, seen=%v", want, seen)
+		}
+	}
+}
