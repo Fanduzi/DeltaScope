@@ -1,0 +1,2 @@
+CREATE MATERIALIZED VIEW mv_implicit ENGINE = MergeTree() ORDER BY id POPULATE AS SELECT id FROM events;
+CREATE MATERIALIZED VIEW mv_star TO events_agg AS SELECT * FROM events;

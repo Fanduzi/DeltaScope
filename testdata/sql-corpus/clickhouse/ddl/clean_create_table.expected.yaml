@@ -1,0 +1,19 @@
+name: clickhouse_clean_create_table
+dialect: clickhouse
+category: ddl
+expect:
+  parse_ok: true
+  statement_kind: ddl
+  operation: create_table
+  unsupported:
+    count: 0
+  findings:
+    exclude:
+      - ddl.ch.table.engine.require
+      - ddl.ch.table.engine.allowlist
+      - ddl.ch.table.order_by.require
+      - ddl.ch.table.comment.require
+      - ddl.ch.column.comment.require
+      - ddl.ch.column.codec.recommend.notice
+      - ddl.table.primary_key.require
+      - ddl.table.audit_columns.require

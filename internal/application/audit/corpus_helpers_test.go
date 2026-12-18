@@ -220,6 +220,24 @@ func newCorpusMetadataProvider(metadata *corpusMetadata) *corpusFixtureMetadataP
 			MySQLReadOnlyExempt:                metadata.Instance.MySQLReadOnlyExempt,
 			MySQLReadOnlyExemptKnown:           metadata.Instance.MySQLReadOnlyExemptKnown,
 		}
+		if len(metadata.Instance.ClickHouseClusters) > 0 || len(metadata.Instance.ClickHouseDatabases) > 0 {
+			chInst := &spec.ClickHouseInstanceFacts{}
+			if len(metadata.Instance.ClickHouseClusters) > 0 {
+				chInst.ClustersKnown = true
+				chInst.Clusters = make(map[string]bool, len(metadata.Instance.ClickHouseClusters))
+				for _, c := range metadata.Instance.ClickHouseClusters {
+					chInst.Clusters[c] = true
+				}
+			}
+			if len(metadata.Instance.ClickHouseDatabases) > 0 {
+				chInst.DatabasesKnown = true
+				chInst.Databases = make(map[string]string, len(metadata.Instance.ClickHouseDatabases))
+				for k, v := range metadata.Instance.ClickHouseDatabases {
+					chInst.Databases[k] = v
+				}
+			}
+			provider.instance.ClickHouse = chInst
+		}
 	}
 	for tableName, snapshot := range metadata.Tables {
 		converted := corpusTableSnapshotToSpec(tableName, metadata.Schema, snapshot)
@@ -1252,6 +1270,21 @@ func corpusTableSnapshotToSpec(tableName, defaultSchema string, snapshot corpusT
 			Name:    snapshot.Table.Name,
 			Comment: snapshot.Table.Comment,
 		}
+	}
+	if snapshot.ClickHouseActiveParts != nil || len(snapshot.Columns) > 0 {
+		chSnap := &spec.ClickHouseTableSnapshot{}
+		if snapshot.ClickHouseActiveParts != nil {
+			chSnap.ActivePartsKnown = true
+			chSnap.ActiveParts = *snapshot.ClickHouseActiveParts
+		}
+		if len(snapshot.Columns) > 0 {
+			chSnap.ColumnsKnown = true
+			chSnap.Columns = make(map[string]spec.ClickHouseColumn, len(snapshot.Columns))
+			for _, col := range snapshot.Columns {
+				chSnap.Columns[col.Name] = spec.ClickHouseColumn{Name: col.Name, RawType: col.Type}
+			}
+		}
+		out.ClickHouse = chSnap
 	} else if strings.TrimSpace(tableName) != "" {
 		out.Table = &spec.Table{Schema: out.Schema, Name: tableName}
 	}

@@ -1,0 +1,23 @@
+name: clickhouse_table_engine_and_keys
+dialect: clickhouse
+category: ddl
+expect:
+  parse_ok: true
+  unsupported:
+    count: 0
+  findings:
+    include:
+      - ddl.ch.table.engine.require
+      - ddl.ch.table.engine.allowlist
+      - ddl.ch.table.order_by.require
+      - ddl.ch.table.order_by.nullable.forbid
+      - ddl.ch.table.order_by.columns.max_count
+      - ddl.ch.table.primary_key.order_by_prefix.valid
+      - ddl.ch.table.partition_by.nullable.forbid
+      - ddl.ch.table.partition_by.high_cardinality.warn
+      - ddl.ch.table.replicated.cluster.warn
+      - ddl.ch.distributed.sharding_key.require
+    exclude:
+      - ddl.table.primary_key.require
+      - ddl.table.engine.allowlist
+      - ddl.table.charset.allowlist

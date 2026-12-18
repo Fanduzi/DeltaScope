@@ -35,6 +35,7 @@ func TestSQLCorpusPrintSupportedRuleCoverageInventory(t *testing.T) {
 		"mysql":      0,
 		"tidb":       0,
 		"postgresql": 0,
+		"clickhouse": 0,
 	}
 	for dialect, count := range expectedFilesByDialect {
 		corpusFilesByDialect[dialect] = count
@@ -67,8 +68,8 @@ func TestSQLCorpusPrintSupportedRuleCoverageInventory(t *testing.T) {
 	fmt.Printf("covered_rule_dialect_targets=%d\n", coveredTargets)
 	fmt.Printf("coverage_percent=%.1f\n", coveragePercent)
 	fmt.Printf("expected_yaml_files_total=%d\n", len(files))
-	fmt.Printf("expected_yaml_files_by_dialect=mysql:%d tidb:%d postgresql:%d\n",
-		corpusFilesByDialect["mysql"], corpusFilesByDialect["tidb"], corpusFilesByDialect["postgresql"])
+	fmt.Printf("expected_yaml_files_by_dialect=mysql:%d tidb:%d postgresql:%d clickhouse:%d\n",
+		corpusFilesByDialect["mysql"], corpusFilesByDialect["tidb"], corpusFilesByDialect["postgresql"], corpusFilesByDialect["clickhouse"])
 	fmt.Printf("deferred_rule_ids=%d\n", len(deferred))
 	for _, ruleID := range deferred {
 		fmt.Printf("deferred=%s\n", ruleID)

@@ -16,12 +16,13 @@ import (
 
 // corpusDialectMap translates expected YAML dialect strings to spec.Dialect values.
 var corpusDialectMap = map[string]spec.Dialect{
-	"mysql": spec.DialectMySQL,
-	"tidb":  spec.DialectTiDB,
+	"mysql":      spec.DialectMySQL,
+	"tidb":       spec.DialectTiDB,
+	"clickhouse": spec.DialectClickHouse,
 }
 
 // corpusDialects lists the dialects this runner exercises.
-var corpusDialects = []string{"mysql", "tidb"}
+var corpusDialects = []string{"mysql", "tidb", "clickhouse"}
 
 // corpusWalkDialects walks only the dialect subdirectories listed in corpusDialects.
 func corpusWalkDialects(corpusRoot string) ([]string, error) {

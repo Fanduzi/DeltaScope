@@ -1,0 +1,10 @@
+CREATE TABLE missing_engine (id UInt64);
+CREATE TABLE tmp_memory (id UInt64) ENGINE = Memory;
+CREATE TABLE no_order (id UInt64) ENGINE = MergeTree() ORDER BY tuple();
+CREATE TABLE nullable_key (id Nullable(UInt64)) ENGINE = MergeTree() ORDER BY id;
+CREATE TABLE wide_order (a UInt64, b UInt64, c UInt64, d UInt64, e UInt64) ENGINE = MergeTree() ORDER BY (a, b, c, d, e);
+CREATE TABLE pk_mismatch (tenant String, ts DateTime) ENGINE = MergeTree() PRIMARY KEY (ts) ORDER BY (tenant, ts);
+CREATE TABLE part_nullable (id UInt64, dt Nullable(Date)) ENGINE = MergeTree() PARTITION BY dt ORDER BY id;
+CREATE TABLE part_high_card (user_id UInt64, ts DateTime) ENGINE = MergeTree() PARTITION BY user_id ORDER BY ts;
+CREATE TABLE repl_no_cluster (id UInt64) ENGINE = ReplicatedMergeTree('/ch/t/{shard}', '{replica}') ORDER BY id;
+CREATE TABLE dist_no_shard AS repl_no_cluster ENGINE = Distributed('prod', 'analytics', 'repl_no_cluster');

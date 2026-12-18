@@ -1,0 +1,35 @@
+name: clickhouse_metadata_live_checks
+dialect: clickhouse
+category: ddl
+expect:
+  parse_ok: true
+  unsupported:
+    count: 0
+  findings:
+    include:
+      - ddl.ch.table.exists.require
+      - ddl.ch.table.create.exists.forbid
+      - ddl.ch.alter.column.exists.require
+      - ddl.ch.alter.add_column.exists.forbid
+      - ddl.ch.cluster.exists.require
+      - ddl.ch.distributed.local_table.exists.require
+      - ddl.ch.parts.active.max_count
+metadata:
+  schema: analytics
+  instance:
+    version: ClickHouse 26.8.1.10
+    clickhouse_clusters:
+      - prod_cluster
+    clickhouse_databases:
+      analytics: Atomic
+  tables:
+    missing_events:
+      exists: false
+    missing_local:
+      exists: false
+    events:
+      exists: true
+      clickhouse_active_parts: 420
+      columns:
+        - name: event_id
+          type: UInt64

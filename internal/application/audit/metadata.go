@@ -229,6 +229,52 @@ func enrichStatementsWithMetadataLimits(ctx context.Context, dialect spec.Dialec
 			metadata.TargetTable = snapshot
 		}
 
+		if dialect == spec.DialectClickHouse && statement.DDL != nil && statement.DDL.ClickHouse != nil &&
+			statement.DDL.Operation == spec.DDLOperationCreateTable &&
+			statement.DDL.ClickHouse.Distributed != nil &&
+			strings.TrimSpace(statement.DDL.ClickHouse.Distributed.RemoteTable) != "" {
+			dist := statement.DDL.ClickHouse.Distributed
+			remoteDB := strings.TrimSpace(dist.RemoteDatabase)
+			if remoteDB == "" || strings.EqualFold(remoteDB, "currentDatabase()") {
+				remoteDB = metadataSchema
+			}
+			remoteTable := strings.TrimSpace(dist.RemoteTable)
+			localKey := [2]string{remoteDB, remoteTable}
+			localSnap, ok := snapshots[localKey]
+			if !ok {
+				localSnap, err = request.Provider.LoadTableSnapshot(ctx, dialect, remoteDB, remoteTable)
+				if err != nil {
+					return nil, fmt.Errorf("load distributed local table snapshot for %s: %w", remoteTable, err)
+				}
+				snapshots[localKey] = localSnap
+			}
+			if metadata.TargetTable == nil {
+				metadata.TargetTable = &spec.TableSnapshot{Schema: metadataSchema, Exists: false}
+			} else {
+				cp := *metadata.TargetTable
+				metadata.TargetTable = &cp
+			}
+			var chSnap spec.ClickHouseTableSnapshot
+			if metadata.TargetTable.ClickHouse != nil {
+				chSnap = *metadata.TargetTable.ClickHouse
+			}
+			localEngine := ""
+			localExists := false
+			if localSnap != nil {
+				localExists = localSnap.Exists
+				if localSnap.ClickHouse != nil {
+					localEngine = localSnap.ClickHouse.Engine
+				}
+			}
+			chSnap.LocalTargetTable = &spec.ClickHouseLocalTableSnapshot{
+				Database: remoteDB,
+				Table:    remoteTable,
+				Exists:   localExists,
+				Engine:   localEngine,
+			}
+			metadata.TargetTable.ClickHouse = &chSnap
+		}
+
 		if metadata.Schema != "" || metadata.Instance != nil || metadata.TargetTable != nil || metadata.Version != nil {
 			enriched[i].Metadata = metadata
 		}

@@ -1,0 +1,12 @@
+name: clickhouse_mv_and_views
+dialect: clickhouse
+category: ddl
+expect:
+  parse_ok: true
+  unsupported:
+    count: 0
+  findings:
+    include:
+      - ddl.ch.mv.to_table.require
+      - ddl.ch.mv.populate.forbid
+      - ddl.ch.mv.select_star.forbid

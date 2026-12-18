@@ -179,6 +179,9 @@ func corpusRuleDialectTargets(ruleID string) []string {
 	if strings.HasPrefix(ruleID, "ddl.pg.") || isPostgreSQLOnlyRule(ruleID) {
 		return []string{"postgresql"}
 	}
+	if strings.HasPrefix(ruleID, "ddl.ch.") || strings.HasPrefix(ruleID, "dml.ch.") {
+		return []string{"clickhouse"}
+	}
 	if isTiDBOnlyRule(ruleID) {
 		return []string{"tidb"}
 	}

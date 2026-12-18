@@ -606,6 +606,8 @@ type corpusInstanceFacts struct {
 	MySQLHostVCPUs                     uint64          `yaml:"mysql_host_vcpus,omitempty"`
 	MySQLHostVCPUsKnown                bool            `yaml:"mysql_host_vcpus_known,omitempty"`
 	MySQLResourceGroupAdmin            bool            `yaml:"mysql_resource_group_admin,omitempty"`
+	ClickHouseClusters                 []string          `yaml:"clickhouse_clusters,omitempty"`
+	ClickHouseDatabases                map[string]string `yaml:"clickhouse_databases,omitempty"`
 	MySQLResourceGroupAdminKnown       bool            `yaml:"mysql_resource_group_admin_known,omitempty"`
 	MySQLResourceGroupBound            map[string]bool `yaml:"mysql_resource_group_bound,omitempty"`
 	MySQLResourceGroupBoundComplete    bool            `yaml:"mysql_resource_group_bound_complete,omitempty"`
@@ -787,6 +789,8 @@ type corpusTableSnapshot struct {
 	PGConstraints []corpusPGConstraint   `yaml:"pg_constraints,omitempty"`
 	PGColumns     *corpusPGColumnCatalog `yaml:"pg_columns,omitempty"`
 	PGRelation    corpusPGRelation       `yaml:"pg_relation,omitempty"`
+
+	ClickHouseActiveParts *int `yaml:"clickhouse_active_parts,omitempty"`
 }
 
 type corpusPGRelation struct {
@@ -908,6 +912,7 @@ var validDialects = map[string]bool{
 	"mysql":      true,
 	"tidb":       true,
 	"postgresql": true,
+	"clickhouse": true,
 }
 
 var validCategories = map[string]bool{
@@ -974,7 +979,7 @@ func TestSQLCorpusExpectedFilesAreWellFormed(t *testing.T) {
 				t.Fatal("missing required field: name")
 			}
 			if !validDialects[tc.Dialect] {
-				t.Fatalf("invalid dialect %q; must be one of mysql, tidb, postgresql", tc.Dialect)
+				t.Fatalf("invalid dialect %q; must be one of mysql, tidb, postgresql, clickhouse", tc.Dialect)
 			}
 			if !validCategories[tc.Category] {
 				t.Fatalf("invalid category %q; must be one of ddl, dml", tc.Category)

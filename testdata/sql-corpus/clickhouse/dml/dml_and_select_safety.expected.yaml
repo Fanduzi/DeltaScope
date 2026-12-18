@@ -1,0 +1,16 @@
+name: clickhouse_dml_and_select_safety
+dialect: clickhouse
+category: dml
+expect:
+  parse_ok: true
+  unsupported:
+    count: 0
+  findings:
+    include:
+      - dml.ch.delete.where.require
+      - dml.ch.insert.columns.require
+      - dml.ch.select.star.warn
+      - dml.ch.select.final.warn
+      - dml.ch.select.external_table_function.warn
+    exclude:
+      - dml.where.require

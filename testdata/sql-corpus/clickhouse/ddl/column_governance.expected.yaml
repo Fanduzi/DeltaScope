@@ -1,0 +1,25 @@
+name: clickhouse_column_governance
+dialect: clickhouse
+category: ddl
+expect:
+  parse_ok: true
+  statement_kind: ddl
+  operation: create_table
+  unsupported:
+    count: 0
+  findings:
+    include:
+      - ddl.ch.column.nullable_low_cardinality.invalid
+      - ddl.ch.column.nullable.warn
+      - ddl.ch.column.low_cardinality.type.warn
+      - ddl.ch.column.codec.none.warn
+      - ddl.ch.column.codec.recommend.notice
+      - ddl.ch.column.float.warn
+      - ddl.ch.table.comment.require
+      - ddl.ch.column.comment.require
+      - ddl.ch.table.name.pattern.require
+      - ddl.ch.column.name.pattern.require
+    exclude:
+      - ddl.table.comment.require
+      - ddl.column.comment.require
+      - ddl.column.float_double.forbid

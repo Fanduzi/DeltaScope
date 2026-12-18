@@ -1,0 +1,25 @@
+name: clickhouse_alter_and_lifecycle
+dialect: clickhouse
+category: ddl
+expect:
+  parse_ok: true
+  unsupported:
+    count: 0
+  findings:
+    include:
+      - ddl.ch.alter.mutation.delete.forbid
+      - ddl.ch.alter.mutation.update.warn
+      - ddl.ch.alter.mutation.where.require
+      - ddl.ch.alter.drop_column.warn
+      - ddl.ch.alter.modify_column.warn
+      - ddl.ch.alter.drop_partition.forbid
+      - ddl.ch.alter.modify_order_by.warn
+      - ddl.ch.alter.ttl.change.warn
+      - ddl.ch.table.drop.forbid
+      - ddl.ch.table.truncate.forbid
+      - ddl.ch.database.drop.forbid
+      - ddl.ch.database.engine.ordinary.forbid
+      - ddl.ch.optimize.final.forbid
+    exclude:
+      - ddl.table.drop.forbid
+      - ddl.table.truncate.forbid
