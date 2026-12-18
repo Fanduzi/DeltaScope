@@ -30,6 +30,8 @@ const (
 	VersionProductMySQL = "mysql"
 	// VersionProductTiDB identifies a TiDB server identity.
 	VersionProductTiDB = "tidb"
+	// VersionProductClickHouse identifies a ClickHouse server identity.
+	VersionProductClickHouse = "clickhouse"
 	// VersionSourceTarget marks an identity derived from the caller-supplied target_version.
 	VersionSourceTarget = "target"
 	// VersionSourceObserved marks an identity derived from the live server banner.
@@ -44,6 +46,7 @@ var (
 	targetVersionPattern  = regexp.MustCompile(`^[vV]?(\d+)\.(\d+)\.(\d+)$`)
 	observedVersionPrefix = regexp.MustCompile(`^(\d+)\.(\d+)\.(\d+)`)
 	tidbVersionMarker     = regexp.MustCompile(`(?i)-TiDB-v(\d+)\.(\d+)\.(\d+)`)
+	clickhouseVersionMark = regexp.MustCompile(`(?i)^ClickHouse\s+(\d+)\.(\d+)\.(\d+)`)
 )
 
 // PG17Observed requires an observed PostgreSQL 17 server banner.
@@ -62,19 +65,26 @@ func VersionProductForDialect(dialect Dialect) string {
 		return VersionProductMySQL
 	case DialectTiDB:
 		return VersionProductTiDB
+	case DialectClickHouse:
+		return VersionProductClickHouse
 	default:
 		return ""
 	}
 }
 
 // VersionInValidatedSeries reports whether (product, major, minor) belongs to
-// the milestone-validated series: MySQL 5.7.x/8.0.x/8.4.x and TiDB 8.5.x.
+// the milestone-validated series: MySQL 5.7.x/8.0.x/8.4.x, TiDB 8.5.x, and
+// ClickHouse LTS series 24.8/25.3/25.8/26.3/26.8.
 func VersionInValidatedSeries(product string, major int, minor int) bool {
 	switch strings.ToLower(strings.TrimSpace(product)) {
 	case VersionProductMySQL:
 		return (major == 5 && minor == 7) || (major == 8 && (minor == 0 || minor == 4))
 	case VersionProductTiDB:
 		return major == 8 && minor == 5
+	case VersionProductClickHouse:
+		return (major == 24 && minor == 8) ||
+			(major == 25 && (minor == 3 || minor == 8)) ||
+			(major == 26 && (minor == 3 || minor == 8))
 	default:
 		return false
 	}
@@ -140,6 +150,18 @@ func ParseObservedVersion(banner string) *VersionIdentity {
 	raw := strings.TrimSpace(banner)
 	if raw == "" {
 		return nil
+	}
+	if matches := clickhouseVersionMark.FindStringSubmatch(raw); matches != nil {
+		major, minor, patch := atoiOrZero(matches[1]), atoiOrZero(matches[2]), atoiOrZero(matches[3])
+		return &VersionIdentity{
+			Product:        VersionProductClickHouse,
+			Version:        fmt.Sprintf("%d.%d.%d", major, minor, patch),
+			Major:          major,
+			Minor:          minor,
+			Patch:          patch,
+			Source:         VersionSourceObserved,
+			ValidatedRange: VersionInValidatedSeries(VersionProductClickHouse, major, minor),
+		}
 	}
 	if matches := tidbVersionMarker.FindStringSubmatch(raw); matches != nil {
 		return &VersionIdentity{

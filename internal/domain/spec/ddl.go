@@ -121,6 +121,8 @@ type DDL struct {
 	// target, optional ordering clause, OLD/NEW pseudo-column usage, and
 	// the FOR EACH ROW body reusing the routine member model.
 	Trigger *TriggerDeclaration `json:"-"`
+	// ClickHouse carries parser-neutral ClickHouse DDL facts when Dialect == DialectClickHouse.
+	ClickHouse *ClickHouseDDL `json:"clickhouse,omitempty"`
 	// OmittedTargets counts parsed statement targets the normalized model
 	// collapsed or ignored entirely: extra names in DROP USER/ROLE/SEQUENCE
 	// lists, extra CREATE/ALTER USER specs, and the whole user list on
@@ -488,6 +490,14 @@ const (
 	DDLOperationDropTransform      DDLOperation = "drop_transform"
 	DDLOperationDropAccessMethod   DDLOperation = "drop_access_method"
 	DDLOperationAlterLargeObject   DDLOperation = "alter_large_object"
+
+	// ClickHouse DDL operations.
+	DDLOperationCreateDatabase        DDLOperation = "create_database"
+	DDLOperationDropDatabase          DDLOperation = "drop_database"
+	DDLOperationOptimizeTable         DDLOperation = "optimize_table"
+	DDLOperationCreateDictionary      DDLOperation = "create_dictionary"
+	DDLOperationDropDictionary        DDLOperation = "drop_dictionary"
+	DDLOperationCreateNamedCollection DDLOperation = "create_named_collection"
 )
 
 // Table describes a table-level object.

@@ -3,6 +3,7 @@ module github.com/Fanduzi/DeltaScope
 go 1.26.1
 
 require (
+	github.com/AfterShip/clickhouse-sql-parser v0.5.7
 	github.com/gin-gonic/gin v1.11.0
 	github.com/go-sql-driver/mysql v1.7.1
 	github.com/google/jsonschema-go v0.4.2

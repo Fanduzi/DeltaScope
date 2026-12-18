@@ -9,6 +9,7 @@ const (
 	DMLOperationInsert  DMLOperation = "insert"
 	DMLOperationUpdate  DMLOperation = "update"
 	DMLOperationDelete  DMLOperation = "delete"
+	DMLOperationSelect  DMLOperation = "select"
 )
 
 // DML contains the structural metadata extracted from a DML statement.
@@ -32,8 +33,10 @@ type DML struct {
 	MatchedKeyName           string          `json:"matched_key_name,omitempty"`
 	MatchedKeyKind           IndexKind       `json:"matched_key_kind,omitempty"`
 	IsSingleTable            bool            `json:"is_single_table,omitempty"`
-	Impact                   *ImpactEstimate `json:"impact,omitempty"`
-	PGTargetCatalogQualified bool            `json:"-"`
+	Impact                   *ImpactEstimate   `json:"impact,omitempty"`
+	PGTargetCatalogQualified bool              `json:"-"`
+	ClickHouse               *ClickHouseDML    `json:"clickhouse,omitempty"`
+	ClickHouseSelect         *ClickHouseSelect `json:"clickhouse_select,omitempty"`
 }
 
 // MutationTargetTables returns the tables a DML statement writes.

@@ -23,6 +23,7 @@ const (
 	DialectMySQL      Dialect = "mysql"
 	DialectTiDB       Dialect = "tidb"
 	DialectPostgreSQL Dialect = "postgresql"
+	DialectClickHouse Dialect = "clickhouse"
 )
 
 // String returns the string form of the dialect.
@@ -112,6 +113,27 @@ func (s Statement) redactedSQL() string {
 			return "CREATE USER MAPPING <redacted>"
 		case DDLOperationAlterUserMapping:
 			return "ALTER USER MAPPING <redacted>"
+		}
+	}
+	if s.Dialect == DialectClickHouse {
+		if s.DDL != nil && s.DDL.ClickHouse != nil && s.DDL.ClickHouse.Sensitive {
+			if s.DDL.ClickHouse.RedactedAction != "" {
+				return s.DDL.ClickHouse.RedactedAction
+			}
+			return "CLICKHOUSE DDL <redacted>"
+		}
+		if op == "" && s.Unsupported != nil {
+			op = DDLOperation(s.Unsupported.Feature)
+		}
+		switch op {
+		case DDLOperationCreateUser:
+			return "CREATE USER <redacted>"
+		case DDLOperationAlterUser:
+			return "ALTER USER <redacted>"
+		case DDLOperationCreateNamedCollection:
+			return "CREATE NAMED COLLECTION <redacted>"
+		case DDLOperationCreateDictionary:
+			return "CREATE DICTIONARY <redacted>"
 		}
 	}
 	return ""

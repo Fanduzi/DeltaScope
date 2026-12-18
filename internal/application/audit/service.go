@@ -21,7 +21,7 @@ var (
 	// ErrEmptySQL indicates the request did not include auditable SQL text.
 	ErrEmptySQL = errors.New("audit SQL must not be empty")
 	// ErrUnknownDialect indicates the request did not specify a supported dialect.
-	ErrUnknownDialect = errors.New("audit dialect must be mysql, tidb, or postgresql")
+	ErrUnknownDialect = errors.New("audit dialect must be mysql, tidb, postgresql, or clickhouse")
 	// ErrUnsupportedStatement indicates at least one parsed statement is recognized but unsupported.
 	ErrUnsupportedStatement = errors.New("audit includes unsupported statements")
 	// ErrInvalidTargetVersion indicates target_version did not match [v]MAJOR.MINOR.PATCH.
@@ -112,7 +112,7 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 	} else if strings.TrimSpace(sql) == "" {
 		return report.Result{}, ErrEmptySQL
 	}
-	if request.Dialect != spec.DialectMySQL && request.Dialect != spec.DialectTiDB && request.Dialect != spec.DialectPostgreSQL {
+	if request.Dialect != spec.DialectMySQL && request.Dialect != spec.DialectTiDB && request.Dialect != spec.DialectPostgreSQL && request.Dialect != spec.DialectClickHouse {
 		return report.Result{}, ErrUnknownDialect
 	}
 	// The effective privilege mode follows the same precedence as the

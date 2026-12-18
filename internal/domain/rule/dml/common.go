@@ -18,13 +18,15 @@ const (
 )
 
 func appliesToMutation(statement spec.Statement) bool {
-	return statement.Kind == spec.KindDML &&
+	return statement.Dialect != spec.DialectClickHouse &&
+		statement.Kind == spec.KindDML &&
 		statement.DML != nil &&
 		(statement.DML.Operation == spec.DMLOperationUpdate || statement.DML.Operation == spec.DMLOperationDelete)
 }
 
 func appliesToInsert(statement spec.Statement) bool {
-	return statement.Kind == spec.KindDML &&
+	return statement.Dialect != spec.DialectClickHouse &&
+		statement.Kind == spec.KindDML &&
 		statement.DML != nil &&
 		statement.DML.Operation == spec.DMLOperationInsert
 }

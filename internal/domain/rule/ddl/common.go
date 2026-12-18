@@ -652,7 +652,7 @@ const (
 const ruleIDAlterModifyColumnExplicitNullabilityUnknownPriorStateAdvisory = "ddl.alter.modify_column.explicit_nullability_change.unknown_prior_state.advisory"
 
 func appliesToCreateTable(statement spec.Statement) bool {
-	if statement.Kind != spec.KindDDL || statement.DDL == nil || statement.DDL.Table == nil {
+	if statement.Dialect == spec.DialectClickHouse || statement.Kind != spec.KindDDL || statement.DDL == nil || statement.DDL.Table == nil {
 		return false
 	}
 	switch statement.DDL.Operation {
@@ -674,7 +674,7 @@ func appliesToCreateTableIndexes(statement spec.Statement) bool {
 }
 
 func appliesToDDLWithIndexes(statement spec.Statement) bool {
-	if statement.Kind != spec.KindDDL || statement.DDL == nil || statement.DDL.Table == nil || len(declaredIndexes(statement)) == 0 {
+	if statement.Dialect == spec.DialectClickHouse || statement.Kind != spec.KindDDL || statement.DDL == nil || statement.DDL.Table == nil || len(declaredIndexes(statement)) == 0 {
 		return false
 	}
 	switch statement.DDL.Operation {
@@ -686,7 +686,7 @@ func appliesToDDLWithIndexes(statement spec.Statement) bool {
 }
 
 func appliesToAlterTable(statement spec.Statement) bool {
-	if statement.Kind != spec.KindDDL || statement.DDL == nil || statement.DDL.Table == nil || len(statement.DDL.Alter) == 0 {
+	if statement.Dialect == spec.DialectClickHouse || statement.Kind != spec.KindDDL || statement.DDL == nil || statement.DDL.Table == nil || len(statement.DDL.Alter) == 0 {
 		return false
 	}
 	switch statement.DDL.Operation {
@@ -700,12 +700,16 @@ func appliesToAlterTable(statement spec.Statement) bool {
 }
 
 func appliesToStandaloneDDLAction(statement spec.Statement, action string) bool {
+	if statement.Dialect == spec.DialectClickHouse {
+		return false
+	}
 	return len(matchingStandaloneDDLActions(statement, action)) > 0
 }
 
 //nolint:unused
 func appliesToCreateView(statement spec.Statement) bool {
-	return statement.Kind == spec.KindDDL &&
+	return statement.Dialect != spec.DialectClickHouse &&
+		statement.Kind == spec.KindDDL &&
 		statement.DDL != nil &&
 		statement.DDL.Table != nil &&
 		statement.DDL.Operation == spec.DDLOperationCreateView
@@ -713,7 +717,8 @@ func appliesToCreateView(statement spec.Statement) bool {
 
 //nolint:unused
 func appliesToDropTable(statement spec.Statement) bool {
-	return statement.Kind == spec.KindDDL &&
+	return statement.Dialect != spec.DialectClickHouse &&
+		statement.Kind == spec.KindDDL &&
 		statement.DDL != nil &&
 		statement.DDL.Table != nil &&
 		statement.DDL.Operation == spec.DDLOperationDropTable
@@ -721,7 +726,8 @@ func appliesToDropTable(statement spec.Statement) bool {
 
 //nolint:unused
 func appliesToTruncateTable(statement spec.Statement) bool {
-	return statement.Kind == spec.KindDDL &&
+	return statement.Dialect != spec.DialectClickHouse &&
+		statement.Kind == spec.KindDDL &&
 		statement.DDL != nil &&
 		statement.DDL.Table != nil &&
 		statement.DDL.Operation == spec.DDLOperationTruncateTable

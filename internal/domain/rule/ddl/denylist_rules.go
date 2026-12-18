@@ -44,7 +44,7 @@ func newTableDenylistRule(ruleID string, fallbackLevel rule.Level, cfg policy.Ru
 func (r tableDenylistRule) ID() string { return r.ruleID }
 
 func (r tableDenylistRule) AppliesTo(statement spec.Statement) bool {
-	return statement.Kind == spec.KindDDL && statement.DDL != nil && len(statement.DDL.TableTargets()) > 0
+	return statement.Dialect != spec.DialectClickHouse && statement.Kind == spec.KindDDL && statement.DDL != nil && len(statement.DDL.TableTargets()) > 0
 }
 
 func (r tableDenylistRule) Evaluate(ctx context.Context, statement spec.Statement) ([]rule.Finding, error) {

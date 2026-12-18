@@ -19,6 +19,7 @@ const (
 	DialectMySQL      Dialect = "mysql"
 	DialectTiDB       Dialect = "tidb"
 	DialectPostgreSQL Dialect = "postgresql"
+	DialectClickHouse Dialect = "clickhouse"
 )
 
 var ErrUnsupportedStatement = errors.New("deltascope audit includes unsupported statements")
@@ -416,6 +417,8 @@ func toDomainDialect(dialect Dialect) spec.Dialect {
 		return spec.DialectTiDB
 	case DialectPostgreSQL:
 		return spec.DialectPostgreSQL
+	case DialectClickHouse:
+		return spec.DialectClickHouse
 	case DialectMySQL, "":
 		return spec.DialectMySQL
 	default:

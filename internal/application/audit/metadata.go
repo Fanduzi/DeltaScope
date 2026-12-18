@@ -956,8 +956,8 @@ func targetTableName(statement spec.Statement) string {
 	if statement.DDL != nil && statement.DDL.Table != nil {
 		switch statement.DDL.Operation {
 		case spec.DDLOperationCreateTable, spec.DDLOperationAlterTable, spec.DDLOperationDropTable, spec.DDLOperationTruncateTable,
-			spec.DDLOperationSplitRegion, spec.DDLOperationCompactTable:
-			if statement.Dialect == spec.DialectPostgreSQL {
+			spec.DDLOperationSplitRegion, spec.DDLOperationCompactTable, spec.DDLOperationOptimizeTable, spec.DDLOperationRenameTable:
+			if statement.Dialect == spec.DialectPostgreSQL || statement.Dialect == spec.DialectClickHouse {
 				return statement.DDL.Table.Name
 			}
 			return strings.TrimSpace(statement.DDL.Table.Name)
@@ -974,7 +974,8 @@ func targetTableName(statement spec.Statement) string {
 }
 
 func metadataTargetSchema(request *MetadataRequest, statement spec.Statement) string {
-	if statement.Dialect == spec.DialectPostgreSQL && statement.DDL != nil && statement.DDL.Table != nil && statement.DDL.Table.Schema != "" {
+	if (statement.Dialect == spec.DialectPostgreSQL || statement.Dialect == spec.DialectClickHouse) &&
+		statement.DDL != nil && statement.DDL.Table != nil && statement.DDL.Table.Schema != "" {
 		return statement.DDL.Table.Schema
 	}
 	if statement.DML != nil {

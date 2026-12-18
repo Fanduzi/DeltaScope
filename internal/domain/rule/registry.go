@@ -181,6 +181,12 @@ func inferSkipReason(ruleID string, statement spec.Statement) SkipReason {
 	if strings.HasPrefix(ruleID, "ddl.mysql.") && statement.Dialect != spec.DialectMySQL {
 		return SkipReasonDialectMismatch
 	}
+	if (strings.HasPrefix(ruleID, "ddl.ch.") || strings.HasPrefix(ruleID, "dml.ch.")) && statement.Dialect != spec.DialectClickHouse {
+		return SkipReasonDialectMismatch
+	}
+	if statement.Dialect == spec.DialectClickHouse && !strings.HasPrefix(ruleID, "ddl.ch.") && !strings.HasPrefix(ruleID, "dml.ch.") {
+		return SkipReasonDialectMismatch
+	}
 	return ""
 }
 

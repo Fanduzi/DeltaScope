@@ -37,6 +37,9 @@ func newForbiddenDDLOperationRule(ruleID string, operation spec.DDLOperation, la
 func (r forbiddenDDLOperationRule) ID() string { return r.ruleID }
 
 func (r forbiddenDDLOperationRule) AppliesTo(statement spec.Statement) bool {
+	if statement.Dialect == spec.DialectClickHouse {
+		return false
+	}
 	operation := statement.DDL != nil && (statement.DDL.Operation == r.operation ||
 		(r.ruleID == ruleIDViewCreateForbid && statement.DDL.Operation == spec.DDLOperationAlterView &&
 			statement.DDL.View != nil && (statement.Dialect == spec.DialectMySQL || statement.Dialect == spec.DialectTiDB)))
@@ -81,7 +84,8 @@ func newTableOperationExistenceRule(ruleID string, operation spec.DDLOperation, 
 func (r tableOperationExistenceRule) ID() string { return r.ruleID }
 
 func (r tableOperationExistenceRule) AppliesTo(statement spec.Statement) bool {
-	return statement.Kind == spec.KindDDL &&
+	return statement.Dialect != spec.DialectClickHouse &&
+		statement.Kind == spec.KindDDL &&
 		statement.DDL != nil &&
 		statement.DDL.Operation == r.operation &&
 		statement.DDL.Table != nil
@@ -181,7 +185,8 @@ func newAdaptiveHashLifecycleRule(ruleID string, operation spec.DDLOperation, la
 func (r adaptiveHashLifecycleRule) ID() string { return r.ruleID }
 
 func (r adaptiveHashLifecycleRule) AppliesTo(statement spec.Statement) bool {
-	return statement.Kind == spec.KindDDL &&
+	return statement.Dialect != spec.DialectClickHouse &&
+		statement.Kind == spec.KindDDL &&
 		statement.DDL != nil &&
 		statement.DDL.Operation == r.operation &&
 		statement.DDL.Table != nil
@@ -229,7 +234,8 @@ func newTableRowCountRiskRule(ruleID string, operation spec.DDLOperation, label 
 func (r tableRowCountRiskRule) ID() string { return r.ruleID }
 
 func (r tableRowCountRiskRule) AppliesTo(statement spec.Statement) bool {
-	return statement.Kind == spec.KindDDL &&
+	return statement.Dialect != spec.DialectClickHouse &&
+		statement.Kind == spec.KindDDL &&
 		statement.DDL != nil &&
 		statement.DDL.Operation == r.operation &&
 		statement.DDL.Table != nil

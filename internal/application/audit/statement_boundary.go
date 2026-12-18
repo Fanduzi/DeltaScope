@@ -135,7 +135,7 @@ func splitSQLStatements(scanText string, dialect spec.Dialect) []statementChunk 
 	for i := 0; i < len(scanText); {
 		switch state {
 		case scanNormal:
-			if dialect != spec.DialectPostgreSQL && (i == 0 || scanText[i-1] == '\n') {
+			if isMySQLFamilyDialect(dialect) && (i == 0 || scanText[i-1] == '\n') {
 				if d, end := clientDelimiter(scanText, i); d != "" {
 					if blanked == nil {
 						blanked = []byte(scanText)
@@ -187,7 +187,7 @@ func splitSQLStatements(scanText string, dialect spec.Dialect) []statementChunk 
 			case startsLineComment(scanText, i, dialect):
 				state = scanLineComment
 				i += 2
-			case scanText[i] == '#' && dialect != spec.DialectPostgreSQL:
+			case scanText[i] == '#' && isMySQLFamilyDialect(dialect):
 				state = scanLineComment
 				i++
 			case i+1 < len(scanText) && scanText[i:i+2] == "/*":
@@ -205,7 +205,7 @@ func splitSQLStatements(scanText string, dialect spec.Dialect) []statementChunk 
 				// sits in member-initial position (T28).
 				memberStart, lastInitial = true, false
 				i++
-			case dialect != spec.DialectPostgreSQL && isWordByte(scanText[i]):
+			case isMySQLFamilyDialect(dialect) && isWordByte(scanText[i]):
 				j := i
 				for j < len(scanText) && isWordByte(scanText[j]) {
 					j++
@@ -259,7 +259,7 @@ func splitSQLStatements(scanText string, dialect spec.Dialect) []statementChunk 
 		case scanSingleQuote:
 			i = scanQuoted(scanText, i, '\'', quoteBackslashEscapes, &state)
 		case scanDoubleQuote:
-			i = scanQuoted(scanText, i, '"', dialect != spec.DialectPostgreSQL, &state)
+			i = scanQuoted(scanText, i, '"', isMySQLFamilyDialect(dialect), &state)
 		case scanBacktick:
 			i = scanQuoted(scanText, i, '`', true, &state)
 		case scanLineComment:
@@ -333,11 +333,15 @@ func scanQuoted(sql string, i int, quote byte, backslashEscapes bool, state *int
 	return i + 1
 }
 
+func isMySQLFamilyDialect(dialect spec.Dialect) bool {
+	return dialect == spec.DialectMySQL || dialect == spec.DialectTiDB
+}
+
 func startsLineComment(sql string, i int, dialect spec.Dialect) bool {
 	if i+1 >= len(sql) || sql[i:i+2] != "--" {
 		return false
 	}
-	return dialect == spec.DialectPostgreSQL || i+2 == len(sql) || sql[i+2] <= ' '
+	return dialect == spec.DialectPostgreSQL || dialect == spec.DialectClickHouse || i+2 == len(sql) || sql[i+2] <= ' '
 }
 
 func dollarQuoteDelimiter(sql string, start int) string {

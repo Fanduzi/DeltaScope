@@ -87,7 +87,7 @@ func parseSQL(ctx context.Context, sql string, dialect spec.Dialect) (ParsedSQL,
 }
 
 func parseSources(ctx context.Context, files []SourceFile, dialect spec.Dialect, attributed bool) (ParsedSQL, error) {
-	if dialect != spec.DialectMySQL && dialect != spec.DialectTiDB && dialect != spec.DialectPostgreSQL {
+	if dialect != spec.DialectMySQL && dialect != spec.DialectTiDB && dialect != spec.DialectPostgreSQL && dialect != spec.DialectClickHouse {
 		return ParsedSQL{}, fmt.Errorf("unsupported dialect: %s", dialect)
 	}
 
@@ -170,6 +170,8 @@ func parseStatement(ctx context.Context, sql string, dialect spec.Dialect) (Pars
 		return parseTiDB(ctx, sql, dialect)
 	case spec.DialectPostgreSQL:
 		return parsePostgreSQL(ctx, sql)
+	case spec.DialectClickHouse:
+		return parseClickHouse(ctx, sql)
 	default:
 		return ParsedSQL{}, fmt.Errorf("unsupported dialect: %s", dialect)
 	}

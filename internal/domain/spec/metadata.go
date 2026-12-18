@@ -371,6 +371,9 @@ type InstanceFacts struct {
 	// (T24-R6).
 	MySQLServerUUID      string `json:"mysql_server_uuid,omitempty"`
 	MySQLServerUUIDKnown bool   `json:"mysql_server_uuid_known,omitempty"`
+
+	// ClickHouse holds live ClickHouse server facts (clusters, databases).
+	ClickHouse *ClickHouseInstanceFacts `json:"-"`
 }
 
 // DeploymentEvidence is a caller-sourced fact bundle for the premises
@@ -630,6 +633,9 @@ type TableSnapshot struct {
 	// proven-empty. Consumers (TRUNCATE's 1701 premise and TiDB's TTL
 	// prerequisite) must gap instead of reading an unvouched set as safe.
 	ReferencedByUnknown bool `json:"-"`
+
+	// ClickHouse holds live ClickHouse table metadata (engine, keys, active parts, columns).
+	ClickHouse *ClickHouseTableSnapshot `json:"-"`
 }
 
 // InboundForeignKey is one catalog-visible foreign key another table

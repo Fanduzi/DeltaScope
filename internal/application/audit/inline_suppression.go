@@ -163,7 +163,7 @@ func parseLeadingInlineSuppressions(chunk statementChunk, dialect spec.Dialect) 
 				items = append(items, parsedItems...)
 			}
 			i = end
-		case src[i] == '#' && dialect != spec.DialectPostgreSQL:
+		case src[i] == '#' && isMySQLFamilyDialect(dialect):
 			// Regular MySQL/TiDB hash comment: skip without breaking attachment.
 			for i < len(src) && src[i] != '\n' {
 				i++
@@ -194,7 +194,7 @@ func parseLeadingInlineSuppressions(chunk statementChunk, dialect spec.Dialect) 
 }
 
 func isExecutableBlockComment(src string, i int, dialect spec.Dialect) bool {
-	if dialect == spec.DialectPostgreSQL {
+	if !isMySQLFamilyDialect(dialect) {
 		return false
 	}
 	if i+2 < len(src) && src[i+2] == '!' {

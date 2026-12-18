@@ -42,7 +42,7 @@ func newTableDenylistRule(cfg policy.RulePolicy) (rule.StatementRule, error) {
 func (r tableDenylistRule) ID() string { return ruleIDTableDenylistForbid }
 
 func (r tableDenylistRule) AppliesTo(statement spec.Statement) bool {
-	return statement.Kind == spec.KindDML && statement.DML != nil && len(statement.DML.Tables) > 0
+	return statement.Dialect != spec.DialectClickHouse && statement.Kind == spec.KindDML && statement.DML != nil && len(statement.DML.Tables) > 0
 }
 
 func (r tableDenylistRule) Evaluate(ctx context.Context, statement spec.Statement) ([]rule.Finding, error) {
