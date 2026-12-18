@@ -54,13 +54,14 @@ func extractDelete(stmt *spec.Statement, n *chparser.DeleteClause) {
 
 func extractInsert(stmt *spec.Statement, n *chparser.InsertStmt) {
 	var tables []spec.Table
-	if ti, ok := n.Table.(*chparser.TableIdentifier); ok {
-		if tbl := extractTableIdentifier(ti); tbl != nil {
+	switch tblNode := n.Table.(type) {
+	case *chparser.TableIdentifier:
+		if tbl := extractTableIdentifier(tblNode); tbl != nil {
 			tables = []spec.Table{*tbl}
 		}
-	} else if tf, ok := n.Table.(*chparser.TableFunctionExpr); ok {
+	case *chparser.TableFunctionExpr:
 		// INSERT INTO FUNCTION s3(...) / url(...) — may embed credentials.
-		fnName := tableFunctionName(tf)
+		fnName := tableFunctionName(tblNode)
 		if isExternalTableFunction(fnName) {
 			stmt.DDL = &spec.DDL{
 				ClickHouse: &spec.ClickHouseDDL{
