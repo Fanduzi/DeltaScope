@@ -214,6 +214,9 @@ func cloneParamValue(value any) any {
 }
 
 func summaryForRule(ruleID string) string {
+	if meta, ok := clickhouseCatalogMeta[ruleID]; ok && meta.Summary != "" {
+		return meta.Summary
+	}
 	switch {
 	case strings.HasSuffix(ruleID, ".require"):
 		return humanize(strings.TrimSuffix(ruleID, ".require"), "Require")
@@ -235,6 +238,9 @@ func summaryForRule(ruleID string) string {
 }
 
 func descriptionForRule(ruleID string, policy domainpolicy.RulePolicy, metadataAware bool) string {
+	if meta, ok := clickhouseCatalogMeta[ruleID]; ok && meta.Description != "" {
+		return meta.Description
+	}
 	if ruleID == "ddl.routine.target.valid" {
 		return "Checks MySQL stored routine guard availability and observed qualified routine identity."
 	}
@@ -490,6 +496,11 @@ func triggerExampleForRule(ruleID string) string {
 		return "CREATE ALGORITHM=TEMPTABLE VIEW v AS SELECT id FROM t WITH LOCAL CHECK OPTION;"
 	case ruleID == "dml.where.require":
 		return "DELETE FROM users;"
+	case strings.HasPrefix(ruleID, "ddl.ch."), strings.HasPrefix(ruleID, "dml.ch."):
+		if meta, ok := clickhouseCatalogMeta[ruleID]; ok && meta.Trigger != "" {
+			return meta.Trigger
+		}
+		return "CREATE TABLE events (id UInt64);"
 	case strings.HasPrefix(ruleID, "dml."):
 		return "UPDATE users SET status = 'disabled';"
 	case strings.Contains(ruleID, ".drop."):
@@ -542,6 +553,11 @@ func validExampleForRule(ruleID string) string {
 		return "CREATE VIEW v AS SELECT id FROM t;"
 	case ruleID == "dml.where.require":
 		return "DELETE FROM users WHERE id = 1;"
+	case strings.HasPrefix(ruleID, "ddl.ch."), strings.HasPrefix(ruleID, "dml.ch."):
+		if meta, ok := clickhouseCatalogMeta[ruleID]; ok && meta.Valid != "" {
+			return meta.Valid
+		}
+		return "CREATE TABLE events (id UInt64) ENGINE = MergeTree() ORDER BY id;"
 	case strings.HasPrefix(ruleID, "dml."):
 		return "UPDATE users SET status = 'disabled' WHERE id = 1;"
 	case strings.Contains(ruleID, "comment.require"):
@@ -720,6 +736,9 @@ func metadataNotesForRule(ruleID string) *MetadataNotes {
 }
 
 func metadataKindsForRule(ruleID string) ([]MetadataKind, bool) {
+	if meta, ok := clickhouseCatalogMeta[ruleID]; ok && len(meta.MetadataKinds) > 0 {
+		return append([]MetadataKind(nil), meta.MetadataKinds...), true
+	}
 	switch ruleID {
 	case "ddl.routine.target.valid", "ddl.mysql.stored_object.target.valid",
 		"ddl.mysql.server.create.notice", "ddl.mysql.server.alter.notice", "ddl.mysql.server.drop.notice",
@@ -842,6 +861,8 @@ func dialectsForRule(ruleID string) []string {
 		return []string{"mysql"}
 	case strings.HasPrefix(ruleID, "ddl.tidb."):
 		return []string{"tidb"}
+	case strings.HasPrefix(ruleID, "ddl.ch."), strings.HasPrefix(ruleID, "dml.ch."):
+		return []string{"clickhouse"}
 	case strings.Contains(ruleID, ".merge.mysql."):
 		return []string{"mysql"}
 	case strings.Contains(ruleID, ".merge.tidb."):
@@ -873,6 +894,9 @@ func isCheckLifecycleRule(ruleID string) bool {
 
 // categoryForRule derives a stable grouping category from the rule ID.
 func categoryForRule(ruleID string) string {
+	if meta, ok := clickhouseCatalogMeta[ruleID]; ok && meta.Category != "" {
+		return meta.Category
+	}
 	if strings.HasPrefix(ruleID, "dml.") {
 		return "dml_safety"
 	}

@@ -73,6 +73,8 @@ func TestDialectScopedDDLRulesReportTheirDialect(t *testing.T) {
 			want = "postgresql"
 		case strings.HasPrefix(entry.RuleID, "ddl.tidb."):
 			want = "tidb"
+		case strings.HasPrefix(entry.RuleID, "ddl.ch."), strings.HasPrefix(entry.RuleID, "dml.ch."):
+			want = "clickhouse"
 		}
 		if want == "" {
 			continue

@@ -108,7 +108,7 @@ func TestEveryEntryHasDialectScope(t *testing.T) {
 		}
 		for _, d := range entry.Dialects {
 			switch d {
-			case "common", "mysql", "tidb", "postgresql":
+			case "common", "mysql", "tidb", "postgresql", "clickhouse":
 				// valid
 			default:
 				t.Fatalf("entry %q has unknown dialect %q", entry.RuleID, d)

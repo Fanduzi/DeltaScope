@@ -173,6 +173,15 @@ var standardDisabledRuleIDs = []string{
 	"ddl.alter.change_column.forbid",
 	"ddl.alter.modify_column.forbid",
 	"ddl.alter.rename_index.forbid",
+
+	// ClickHouse style, comments, naming, and opinionated engine/type governance.
+	"ddl.ch.table.engine.allowlist",
+	"ddl.ch.table.comment.require",
+	"ddl.ch.column.comment.require",
+	"ddl.ch.table.name.pattern.require",
+	"ddl.ch.column.name.pattern.require",
+	"ddl.ch.column.float.warn",
+	"ddl.ch.column.codec.recommend.notice",
 }
 
 // safetyKeptNoticeRuleIDs lists .notice-named rules that emit blockers for proven
@@ -201,4 +210,11 @@ var safetyExtraDisabledRuleIDs = []string{
 	"dml.subquery.forbid",
 	"dml.insert.select.forbid",
 	"dml.insert.on_duplicate.forbid",
+
+	// ClickHouse housekeeping/advisory checks disabled in safety preset.
+	"ddl.ch.table.order_by.columns.max_count",
+	"ddl.ch.table.replicated.cluster.warn",
+	"ddl.ch.column.nullable.warn",
+	"dml.ch.insert.columns.require",
+	"dml.ch.select.star.warn",
 }

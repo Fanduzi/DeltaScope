@@ -81,5 +81,34 @@ func dmlRules() map[string]RulePolicy {
 			Enabled: true,
 			Level:   rule.LevelBlocker,
 		},
+		"dml.ch.delete.where.require": {
+			Enabled: true,
+			Level:   rule.LevelBlocker,
+			Params: map[string]any{
+				"required": true,
+			},
+		},
+		"dml.ch.insert.columns.require": {
+			Enabled: true,
+			Level:   rule.LevelWarning,
+			Params: map[string]any{
+				"required": true,
+			},
+		},
+		"dml.ch.select.star.warn": {
+			Enabled: true,
+			Level:   rule.LevelWarning,
+			Params:  map[string]any{},
+		},
+		"dml.ch.select.final.warn": {
+			Enabled: true,
+			Level:   rule.LevelWarning,
+			Params:  map[string]any{},
+		},
+		"dml.ch.select.external_table_function.warn": {
+			Enabled: true,
+			Level:   rule.LevelWarning,
+			Params:  map[string]any{},
+		},
 	}
 }

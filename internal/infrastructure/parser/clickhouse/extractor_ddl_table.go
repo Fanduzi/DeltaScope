@@ -265,6 +265,21 @@ func extractKeyExprs(expr chparser.Expr) (exprs []string, cols []string) {
 			cols = append(cols, c...)
 		}
 		return exprs, cols
+	case *chparser.ColumnArgList:
+		for _, item := range v.Items {
+			e, c := extractKeyExprs(item)
+			exprs = append(exprs, e...)
+			cols = append(cols, c...)
+		}
+		return exprs, cols
+	case *chparser.ParamExprList:
+		if v.Items != nil {
+			return extractKeyExprs(v.Items)
+		}
+		if v.ColumnArgList != nil {
+			return extractKeyExprs(v.ColumnArgList)
+		}
+		return nil, nil
 	case *chparser.FunctionExpr:
 		if v.Name != nil && strings.EqualFold(v.Name.Name, "tuple") && v.Params != nil {
 			var tupleItems []chparser.Expr

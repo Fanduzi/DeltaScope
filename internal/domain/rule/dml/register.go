@@ -26,6 +26,11 @@ func Register(registry *rule.Registry, cfg policy.Policy) error {
 		{ruleID: ruleIDReplaceForbid, construct: newReplaceForbiddenRule},
 		{ruleID: ruleIDInsertSelectForbid, construct: newInsertSelectForbiddenRule},
 		{ruleID: ruleIDOnDuplicateForbid, construct: newOnDuplicateForbiddenRule},
+		{ruleID: ruleIDCHDeleteWhereRequire, construct: newCHDeleteWhereRequireRule},
+		{ruleID: ruleIDCHInsertColumnsRequire, construct: newCHInsertColumnsRequireRule},
+		{ruleID: ruleIDCHSelectStarWarn, construct: newCHSelectStarWarnRule},
+		{ruleID: ruleIDCHSelectFinalWarn, construct: newCHSelectFinalWarnRule},
+		{ruleID: ruleIDCHSelectExternalTableFunctionWarn, construct: newCHSelectExternalTableFunctionWarnRule},
 	} {
 		ruleCfg, ok := cfg.Rules[factory.ruleID]
 		if !ok || !ruleCfg.Enabled {

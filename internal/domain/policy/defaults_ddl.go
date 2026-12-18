@@ -857,7 +857,8 @@ func ddlCoreRules() map[string]RulePolicy {
 }
 
 func ddlRules() map[string]RulePolicy {
-	rules := make(map[string]RulePolicy, len(ddlCoreRules())+len(ddlPgRules())+len(ddlAlterRules()))
+	ch := ddlClickHouseRules()
+	rules := make(map[string]RulePolicy, len(ddlCoreRules())+len(ddlPgRules())+len(ddlAlterRules())+len(ch))
 	for k, v := range ddlCoreRules() {
 		rules[k] = v
 	}
@@ -865,6 +866,9 @@ func ddlRules() map[string]RulePolicy {
 		rules[k] = v
 	}
 	for k, v := range ddlAlterRules() {
+		rules[k] = v
+	}
+	for k, v := range ch {
 		rules[k] = v
 	}
 	return rules

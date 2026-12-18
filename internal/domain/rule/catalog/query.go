@@ -12,6 +12,7 @@ var validDialects = map[string]bool{
 	"mysql":      true,
 	"tidb":       true,
 	"postgresql": true,
+	"clickhouse": true,
 	"common":     true,
 }
 
@@ -48,7 +49,7 @@ type Result struct {
 // Returns an error describing the first invalid field, or nil if valid.
 func (q Query) Validate() error {
 	if q.Dialect != "" && !validDialects[q.Dialect] {
-		return fmt.Errorf("invalid dialect %q: must be one of mysql, tidb, postgresql, common", q.Dialect)
+		return fmt.Errorf("invalid dialect %q: must be one of mysql, tidb, postgresql, clickhouse, common", q.Dialect)
 	}
 	if q.Level != "" && !validLevels[q.Level] {
 		return fmt.Errorf("invalid level %q: must be one of blocker, warning, notice", q.Level)
