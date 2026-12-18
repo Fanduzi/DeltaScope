@@ -9,15 +9,16 @@ import (
 // ErrCatalogConflict indicates MySQL/TiDB catalog hints disagree.
 var ErrCatalogConflict = errors.New("MySQL/TiDB database, schema, and default schema must match when set; use one catalog value")
 
-// BindMySQLTiDBCatalog canonicalizes MySQL/TiDB database, connection schema, and
-// request default hints into one catalog and one qualifier. Non-MySQL/TiDB
-// dialects return the database and requested schema unchanged.
+// BindMySQLTiDBCatalog canonicalizes single-catalog (MySQL/TiDB/ClickHouse)
+// database, connection schema, and request default hints into one catalog and
+// one qualifier. Multi-schema dialects (such as PostgreSQL) return database
+// and requested schema unchanged.
 func BindMySQLTiDBCatalog(dialect, database, connectionSchema, requestedSchema string) (string, string, error) {
 	dialect = strings.ToLower(strings.TrimSpace(dialect))
 	database = strings.TrimSpace(database)
 	connectionSchema = strings.TrimSpace(connectionSchema)
 	requestedSchema = strings.TrimSpace(requestedSchema)
-	if dialect != "mysql" && dialect != "tidb" {
+	if dialect != "mysql" && dialect != "tidb" && dialect != "clickhouse" {
 		return database, requestedSchema, nil
 	}
 

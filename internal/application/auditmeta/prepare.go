@@ -14,6 +14,7 @@ import (
 	appaudit "github.com/Fanduzi/DeltaScope/internal/application/audit"
 	"github.com/Fanduzi/DeltaScope/internal/application/connresolve"
 	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
+	clickhousemeta "github.com/Fanduzi/DeltaScope/internal/infrastructure/metadata/clickhouse"
 	mysqlmeta "github.com/Fanduzi/DeltaScope/internal/infrastructure/metadata/mysql"
 	postgresqlmeta "github.com/Fanduzi/DeltaScope/internal/infrastructure/metadata/postgresql"
 )
@@ -161,7 +162,7 @@ func normalizeDatabaseSchema(dialect spec.Dialect, database, explicitSchema, sou
 }
 
 func isMySQLCompatible(dialect spec.Dialect) bool {
-	return dialect == spec.DialectMySQL || dialect == spec.DialectTiDB
+	return dialect == spec.DialectMySQL || dialect == spec.DialectTiDB || dialect == spec.DialectClickHouse
 }
 
 func unknownDialectCatalogHint(config ConnectionConfig, explicitSchema string) ConnectionConfig {
@@ -268,6 +269,27 @@ func explicitSchemaSource(value string) string {
 
 // openMySQLClientContext opens a metadata client respecting the caller's context.
 func openMySQLClientContext(ctx context.Context, config ConnectionConfig) (Client, error) {
+	if config.Dialect == spec.DialectClickHouse {
+		db, err := clickhousemeta.OpenDBContext(ctx, clickhousemeta.ConnectionConfig{
+			Host:           config.Host,
+			Port:           config.Port,
+			Socket:         config.Socket,
+			Database:       config.Database,
+			User:           config.User,
+			Password:       config.Password,
+			TLSMode:        config.TLSMode,
+			CACert:         config.CACert,
+			ConnectTimeout: config.ConnectTimeout,
+		})
+		if err != nil {
+			return nil, err
+		}
+		return clickhouseClient{
+			db:       db,
+			provider: clickhousemeta.NewProvider(db),
+		}, nil
+	}
+
 	if config.Dialect == spec.DialectPostgreSQL {
 		sslMode := "disable"
 		if strings.ToLower(strings.TrimSpace(config.TLSMode)) == "enabled" {
@@ -328,6 +350,12 @@ func openPreparedClient(config ConnectionConfig, explicitSchema string, openClie
 	if postgresErr == nil {
 		return postgresClient, nil
 	}
+	fallbackCH := unknownDialectCatalogHint(config, explicitSchema)
+	fallbackCH.Dialect = spec.DialectClickHouse
+	chClient, chErr := openClient(fallbackCH)
+	if chErr == nil {
+		return chClient, nil
+	}
 	return nil, err
 }
 
@@ -370,5 +398,30 @@ func (c postgresqlClient) ResolveObject(ctx context.Context, dialect spec.Dialec
 }
 
 func (c postgresqlClient) Close() error {
+	return c.db.Close()
+}
+
+type clickhouseClient struct {
+	db       *sql.DB
+	provider *clickhousemeta.Provider
+}
+
+func (c clickhouseClient) LoadInstanceFacts(ctx context.Context, dialect spec.Dialect, schema string) (*spec.InstanceFacts, error) {
+	return c.provider.LoadInstanceFacts(ctx, dialect, schema)
+}
+
+func (c clickhouseClient) LoadTableSnapshot(ctx context.Context, dialect spec.Dialect, schema string, table string) (*spec.TableSnapshot, error) {
+	return c.provider.LoadTableSnapshot(ctx, dialect, schema, table)
+}
+
+func (c clickhouseClient) DetectDialect(ctx context.Context) (spec.Dialect, error) {
+	return c.provider.DetectDialect(ctx)
+}
+
+func (c clickhouseClient) FindSchemasForTable(ctx context.Context, table string) ([]string, error) {
+	return c.provider.FindSchemasForTable(ctx, table)
+}
+
+func (c clickhouseClient) Close() error {
 	return c.db.Close()
 }

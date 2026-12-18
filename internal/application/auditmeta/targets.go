@@ -55,7 +55,7 @@ func collectTargetTables(ctx context.Context, sqlText string, dialect spec.Diale
 				continue
 			}
 			key := targetKey{schema: target.Schema, name: target.Name}
-			if dialect != spec.DialectPostgreSQL {
+			if dialect != spec.DialectPostgreSQL && dialect != spec.DialectClickHouse {
 				key.schema, key.name = strings.ToLower(key.schema), strings.ToLower(key.name)
 			}
 			existing, ok := targetsByName[key]
@@ -79,13 +79,16 @@ func collectTargetTables(ctx context.Context, sqlText string, dialect spec.Diale
 func statementTargets(statement spec.Statement) []schemaTarget {
 	if statement.DDL != nil {
 		switch statement.DDL.Operation {
-		case spec.DDLOperationCreateTable, spec.DDLOperationAlterTable, spec.DDLOperationDropTable, spec.DDLOperationTruncateTable:
+		case spec.DDLOperationCreateTable, spec.DDLOperationAlterTable, spec.DDLOperationDropTable, spec.DDLOperationTruncateTable, spec.DDLOperationOptimizeTable:
 			// approved table-backed metadata targets
 		default:
 			return nil
 		}
 		requiresExisting := statement.DDL.Operation != spec.DDLOperationCreateTable
 		if statement.Dialect == spec.DialectPostgreSQL && statement.DDL.PGTableIfExists {
+			requiresExisting = false
+		}
+		if statement.Dialect == spec.DialectClickHouse && statement.DDL.ClickHouse != nil && statement.DDL.ClickHouse.IfExists {
 			requiresExisting = false
 		}
 		tables := statement.DDL.TableTargets()

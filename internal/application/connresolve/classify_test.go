@@ -37,6 +37,8 @@ func TestClassify(t *testing.T) {
 			want: ClassRefused,
 		},
 		{name: "authentication", err: errors.New("Access denied for user"), want: ClassAuthentication},
+		{name: "clickhouse wrong password", err: errors.New("code: 516, message: deltascope: Authentication failed: wrong password"), want: ClassAuthentication},
+		{name: "clickhouse unknown user", err: errors.New("code: 192, message: Unknown user ghost"), want: ClassAuthentication},
 		{
 			name: "hostname",
 			err:  fmt.Errorf("tls: failed to verify certificate: %w", x509.HostnameError{Certificate: certificate, Host: "secret-target.example"}),

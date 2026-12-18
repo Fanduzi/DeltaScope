@@ -78,7 +78,11 @@ func isAuthenticationFailure(err error) bool {
 	return strings.Contains(message, "access denied") ||
 		strings.Contains(message, "authentication failed") ||
 		strings.Contains(message, "password authentication") ||
-		strings.Contains(message, "invalid authorization")
+		strings.Contains(message, "invalid authorization") ||
+		strings.Contains(message, "wrong password") ||
+		strings.Contains(message, "unknown user") ||
+		strings.Contains(message, "code: 516") ||
+		strings.Contains(message, "code: 192")
 }
 
 func connectionErrorText(err error) string {

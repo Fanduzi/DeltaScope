@@ -47,6 +47,28 @@ func TestResolvePostgreSQLOmittedPort(t *testing.T) {
 	}
 }
 
+func TestResolveClickHouseOmittedPortAndCatalog(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := Resolve(Request{
+		Host:            "127.0.0.1",
+		Port:            3306,
+		User:            "deltascope",
+		Database:        "analytics",
+		Dialect:         "clickhouse",
+		DialectExplicit: true,
+	}, Options{})
+	if err != nil {
+		t.Fatalf("Resolve: %v", err)
+	}
+	if cfg.Port != 9000 {
+		t.Fatalf("port=%d, want 9000", cfg.Port)
+	}
+	if cfg.Database != "analytics" || cfg.Schema != "analytics" || cfg.Qualifier != "analytics" {
+		t.Fatalf("catalog: database=%q schema=%q qualifier=%q", cfg.Database, cfg.Schema, cfg.Qualifier)
+	}
+}
+
 func TestResolveRejectsCatalogConflict(t *testing.T) {
 	t.Parallel()
 

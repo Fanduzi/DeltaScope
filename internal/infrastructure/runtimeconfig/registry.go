@@ -117,8 +117,8 @@ func validateConnections(cfg Config) error {
 		seen[id] = true
 
 		dialect := strings.ToLower(strings.TrimSpace(c.Dialect))
-		if dialect != "mysql" && dialect != "tidb" && dialect != "postgresql" {
-			return fmt.Errorf("connection %q: dialect must be mysql, tidb, or postgresql", id)
+		if dialect != "mysql" && dialect != "tidb" && dialect != "postgresql" && dialect != "clickhouse" {
+			return fmt.Errorf("connection %q: dialect must be mysql, tidb, postgresql, or clickhouse", id)
 		}
 
 		hasHost := strings.TrimSpace(c.Host) != ""
@@ -139,6 +139,10 @@ func validateConnections(cfg Config) error {
 
 		if strings.TrimSpace(c.User) == "" {
 			return fmt.Errorf("connection %q: user is required", id)
+		}
+
+		if dialect == "clickhouse" && hasSocket {
+			return fmt.Errorf("connection %q: clickhouse does not support unix sockets", id)
 		}
 
 		if dialect == "postgresql" && strings.TrimSpace(c.Database) == "" {

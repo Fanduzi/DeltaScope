@@ -103,7 +103,7 @@ func Resolve(req Request, opts Options) (Config, error) {
 		Dialect:  strings.TrimSpace(req.Dialect),
 	}
 	if req.DialectExplicit {
-		cfg.Port = ApplyPostgreSQLDefaultPort(cfg.Dialect, req.Port, req.PortExplicit)
+		cfg.Port = ApplyDialectDefaultPort(cfg.Dialect, req.Port, req.PortExplicit)
 	}
 
 	if cfg.Socket != "" && (cfg.Host != "" || req.PortExplicit) {
@@ -133,7 +133,7 @@ func Resolve(req Request, opts Options) (Config, error) {
 	if err != nil {
 		return Config{}, newResolveError(ClassValidation, CodeCatalogConflict, ErrCatalogConflict.Error(), err)
 	}
-	if mysqlCompatibleDialect(cfg.Dialect) {
+	if singleCatalogDialect(cfg.Dialect) {
 		cfg.Database = catalog
 		cfg.Schema = catalog
 		cfg.Qualifier = qualifier
@@ -143,9 +143,9 @@ func Resolve(req Request, opts Options) (Config, error) {
 	return cfg, nil
 }
 
-func mysqlCompatibleDialect(dialect string) bool {
+func singleCatalogDialect(dialect string) bool {
 	d := strings.ToLower(strings.TrimSpace(dialect))
-	return d == "mysql" || d == "tidb"
+	return d == "mysql" || d == "tidb" || d == "clickhouse"
 }
 
 func parseTimeout(raw string) (time.Duration, error) {

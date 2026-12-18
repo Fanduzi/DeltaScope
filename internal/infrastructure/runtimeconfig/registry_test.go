@@ -871,3 +871,53 @@ func TestPortRequiresHost(t *testing.T) {
 		t.Fatalf("expected port requires host error, got: %v", err)
 	}
 }
+
+func TestValidateAndBuildRegistryClickHouse(t *testing.T) {
+	t.Setenv("TEST_CH_PASS", "chpass")
+	cfg := Config{
+		Metadata: MetadataConfig{
+			Connections: []ConnectionConfig{
+				{
+					ID:          "ch_prod",
+					Dialect:     "clickhouse",
+					Host:        "127.0.0.1",
+					Port:        9000,
+					User:        "deltascope",
+					Database:    "analytics",
+					PasswordEnv: "TEST_CH_PASS",
+					Purposes:    []string{"audit"},
+				},
+			},
+		},
+	}
+	reg, err := ValidateAndBuildRegistry(cfg)
+	if err != nil {
+		t.Fatalf("expected valid clickhouse connection, got: %v", err)
+	}
+	conn, ok := reg.LookupConnection("ch_prod")
+	if !ok || conn.Dialect != "clickhouse" || conn.Port != 9000 {
+		t.Fatalf("unexpected clickhouse connection: %+v, ok=%v", conn, ok)
+	}
+}
+
+func TestValidateAndBuildRegistryClickHouseRejectsSocket(t *testing.T) {
+	t.Setenv("TEST_CH_PASS", "chpass")
+	cfg := Config{
+		Metadata: MetadataConfig{
+			Connections: []ConnectionConfig{
+				{
+					ID:          "ch_sock",
+					Dialect:     "clickhouse",
+					Socket:      "/var/run/clickhouse.sock",
+					User:        "deltascope",
+					PasswordEnv: "TEST_CH_PASS",
+					Purposes:    []string{"audit"},
+				},
+			},
+		},
+	}
+	_, err := ValidateAndBuildRegistry(cfg)
+	if err == nil || !strings.Contains(err.Error(), "clickhouse does not support unix sockets") {
+		t.Fatalf("expected clickhouse unix socket error, got: %v", err)
+	}
+}
