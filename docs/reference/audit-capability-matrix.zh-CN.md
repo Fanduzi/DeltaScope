@@ -8,6 +8,10 @@
 
 ## 审计合同与版本事实
 
+### ClickHouse 方言与元数据支持
+
+ClickHouse（`--dialect clickhouse`）为纯 Go 实现，在所有构建中均可用（无需 CGo）。内置 48 条独立于 OLTP 规则的 ClickHouse 治理规则（`ddl.ch.*` 与 `dml.ch.*`），覆盖 MergeTree 引擎与排序/分区键、`Nullable`/`LowCardinality`/`CODEC`/浮点/注释/命名约束、物化视图与 `Distributed` 表（含本地表存在性校验）、变更 mutation/`OPTIMIZE FINAL`/破坏性 DDL、实时 `system.*` 目录校验以及 `SELECT *`/`FINAL`/外部表函数安全检查。元数据感知模式通过原生 TCP（默认端口 `9000`）只读查询 `system.tables`、`system.columns`、`system.clusters`、`system.databases` 与 `system.parts`。支持 ClickHouse 离线基础 Query Access；在线 ClickHouse Query Access 保持显式 fail-closed 暂缓。详见 [ClickHouse 方言设计决策](../decisions/2026-12-18-clickhouse-dialect-foundation.md)。
+
 <a id="ordered-audit-statement-quota"></a>
 ### 有序审计语句配额（MySQL/TiDB）
 

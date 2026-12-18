@@ -13,7 +13,7 @@ These flags apply to all subcommands.
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--config` | string | (none) | Path to YAML policy config file. When omitted, `policy.Default()` is used. |
-| `--dialect` | string | `mysql` | SQL dialect: `mysql`, `tidb`, or `postgresql`. PostgreSQL requires a PG-capable DeltaScope binary. Starting with the `v0.17.0` public release line, the supported macOS and Linux `deltascope` archives are PG-capable, so PostgreSQL offline audit uses the normal main CLI path. In metadata-aware mode, dialect is auto-detected from the live MySQL/TiDB-compatible instance; an explicit `--dialect` that conflicts with the detected dialect causes exit 2. |
+| `--dialect` | string | `mysql` | SQL dialect: `mysql`, `tidb`, `postgresql`, or `clickhouse`. ClickHouse is pure Go and available in all builds. PostgreSQL requires a PG-capable DeltaScope binary. Starting with the `v0.17.0` public release line, the supported macOS and Linux `deltascope` archives are PG-capable, so PostgreSQL offline audit uses the normal main CLI path. In metadata-aware mode, dialect is auto-detected from the live instance; an explicit `--dialect` that conflicts with the detected dialect causes exit 2. |
 | `--quiet` | bool | false | Suppress non-result output. With markdown output, each finding is printed as a single line; JSON output is unchanged. |
 | `--version` | bool | false | Print the build version and compiled dialects, then exit. Release archives print the release tag. Source and `go install @main` builds print Go module or VCS information. |
 
@@ -136,13 +136,13 @@ that connection but do not activate metadata-aware mode on their own.
 | Flag | Short | Default | Description |
 |------|-------|---------|-------------|
 | `--host` | `-H` | (none) | Database host address |
-| `--port` | `-P` | `3306` | Port number. With `--port` omitted, defaults to `5432` only when `--dialect postgresql` is explicit; otherwise defaults to `3306`. An explicit port always wins. |
+| `--port` | `-P` | `3306` | Port number. With `--port` omitted, defaults to `5432` when `--dialect postgresql` is explicit, `9000` when `--dialect clickhouse` is explicit, and `3306` otherwise. An explicit port always wins. |
 | `--user` | `-u` | (none) | Database user |
 | `--password-env` | | (none) | Environment variable that contains the database password |
 | `--password-file` | | (none) | File path that contains the database password |
 | `--ask-password` | | false | Prompt for password interactively. Mutually exclusive with `--password-env` and `--password-file`. |
-| `--database` | | (none) | Database/catalog name. For MySQL/TiDB it aliases `--schema`; for PostgreSQL it selects the database (required when `--schema` is set) |
-| `--schema` | `-D` | (none) | Default schema for unqualified table name resolution. For MySQL/TiDB it selects the catalog and aliases `--database` |
+| `--database` | | (none) | Database/catalog name. For MySQL/TiDB/ClickHouse it aliases `--schema`; for PostgreSQL it selects the database (required when `--schema` is set) |
+| `--schema` | `-D` | (none) | Default schema for unqualified table name resolution. For MySQL/TiDB/ClickHouse it selects the catalog and aliases `--database` |
 | `--socket` | `-S` | (none) | Unix socket path. Mutually exclusive with `--host`/`--port` and `--tls-mode enabled`. |
 | `--tls-mode` | | `disabled` | TLS connection mode: `disabled` or `enabled`. When `enabled`, requires `--host` and `--user`; rejects `--socket`. |
 | `--tls-ca-file` | | (none) | Path to a CA certificate file for TLS verification. Only used when `--tls-mode enabled`. |
@@ -982,6 +982,7 @@ This does not add new rule IDs, parser features, public API contracts, live sche
 |--------|---------|
 | `make pg-unit-test-gates` | Run PostgreSQL-tagged unit packages without Docker |
 | `make pg-e2e-gates` | Run Docker-backed PostgreSQL CLI, HTTP, and MCP end-to-end suites |
+| `make clickhouse-e2e-gates` | Run Docker-backed ClickHouse CLI, HTTP, and MCP end-to-end suites |
 | `make pg-confidence-gates` | Combine the canonical PostgreSQL unit + E2E confidence gates |
 | `make release-surface-gates VERSION=vX.Y.Z` | Verify the package/release contract for the tagged release |
 | `make release-version-surface-gates VERSION=vX.Y.Z` | Verify versioned docs/install surfaces, bilingual release notes, and release semantic consistency (census, corpus, rule counts, no-overclaim, no-leak) |

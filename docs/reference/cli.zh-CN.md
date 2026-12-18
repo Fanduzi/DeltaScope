@@ -11,7 +11,7 @@
 | 标志 | 类型 | 默认值 | 描述 |
 |------|------|--------|------|
 | `--config` | string | （无） | YAML 策略配置文件路径。省略时使用 `policy.Default()`。 |
-| `--dialect` | string | `mysql` | SQL 方言：`mysql`、`tidb` 或 `postgresql`。PostgreSQL 需要使用 PG-capable DeltaScope 二进制。从 `v0.17.0` 公开 release 开始，受支持的 macOS 和 Linux `deltascope` 主 archive 都直接提供该能力，因此 PostgreSQL offline 审计走的就是正常主 CLI 路径。在元数据感知模式下，方言从在线的 MySQL/TiDB 兼容实例自动检测；若显式指定的 `--dialect` 与检测结果冲突，命令将以退出码 2 退出。 |
+| `--dialect` | string | `mysql` | SQL 方言：`mysql`、`tidb`、`postgresql` 或 `clickhouse`。ClickHouse 为纯 Go 实现，在所有构建中均可用。PostgreSQL 需要使用 PG-capable DeltaScope 二进制。从 `v0.17.0` 公开 release 开始，受支持的 macOS 和 Linux `deltascope` 主 archive 都直接提供该能力，因此 PostgreSQL offline 审计走的就是正常主 CLI 路径。在元数据感知模式下，方言从在线实例自动检测；若显式指定的 `--dialect` 与检测结果冲突，命令将以退出码 2 退出。 |
 | `--quiet` | bool | false | 抑制非结果输出。在 `markdown` 输出模式下，每条发现以单行形式打印；与 `--format json` 一起使用时，不会改变 JSON 契约。 |
 | `--version` | bool | false | 打印构建版本和已编译方言后退出。发行包打印发行 tag；源码构建和 `go install @main` 打印 Go 模块版本或 VCS 信息。 |
 
@@ -93,13 +93,13 @@ deltascope audit --config ./deltascope.yaml --format json --file ./migrations/v2
 | 标志 | 简写 | 默认值 | 描述 |
 |------|------|--------|------|
 | `--host` | `-H` | （无） | MySQL/TiDB 主机地址 |
-| `--port` | `-P` | `3306` | 端口号。省略 `--port` 时，仅在显式指定 `--dialect postgresql` 的情况下默认为 `5432`；其他情况默认为 `3306`。显式传入的端口始终优先。 |
+| `--port` | `-P` | `3306` | 端口号。省略 `--port` 时，显式 `--dialect postgresql` 默认 `5432`，显式 `--dialect clickhouse` 默认 `9000`，其他情况默认为 `3306`。显式传入的端口始终优先。 |
 | `--user` | `-u` | （无） | 数据库用户名 |
 | `--password-env` | | （无） | 包含数据库密码的环境变量名 |
 | `--password-file` | | （无） | 包含数据库密码的文件路径 |
 | `--ask-password` | | false | 交互式密码提示。与 `--password-env` 和 `--password-file` 互斥。 |
-| `--database` | | （无） | 数据库/catalog 名称。对于 MySQL/TiDB，它是 `--schema` 的别名；对于 PostgreSQL，它选择数据库（设置 `--schema` 时必填） |
-| `--schema` | `-D` | （无） | 用于解析无限定表名的默认 schema。对于 MySQL/TiDB，它选择 catalog，并与 `--database` 互为别名 |
+| `--database` | | （无） | 数据库/catalog 名称。对于 MySQL/TiDB/ClickHouse，它是 `--schema` 的别名；对于 PostgreSQL，它选择数据库（设置 `--schema` 时必填） |
+| `--schema` | `-D` | （无） | 用于解析无限定表名的默认 schema。对于 MySQL/TiDB/ClickHouse，它选择 catalog，并与 `--database` 互为别名 |
 | `--socket` | `-S` | （无） | Unix socket 路径。与 `--host`/`--port` 和 `--tls-mode enabled` 互斥。 |
 | `--tls-mode` | | `disabled` | TLS 连接模式：`disabled` 或 `enabled`。设为 `enabled` 时要求 `--host` 和 `--user`；与 `--socket` 互斥。 |
 | `--tls-ca-file` | | （无） | TLS 验证用 CA 证书文件路径。仅在 `--tls-mode enabled` 时使用。 |
@@ -886,6 +886,7 @@ deltascope audit \
 |--------|------|
 | `make pg-unit-test-gates` | 运行无需 Docker 的 PostgreSQL tag 单元测试包 |
 | `make pg-e2e-gates` | 运行基于 Docker 的 PostgreSQL CLI、HTTP、MCP 端到端套件 |
+| `make clickhouse-e2e-gates` | 运行基于 Docker 的 ClickHouse CLI、HTTP、MCP 端到端套件 |
 | `make pg-confidence-gates` | 组合 PostgreSQL 单元 + E2E 的规范化 confidence gates |
 | `make release-surface-gates VERSION=vX.Y.Z` | 校验该版本的 package/release 合同 |
 | `make release-version-surface-gates VERSION=vX.Y.Z` | 校验带版本的文档/安装面、双语 release notes、以及 release 语义一致性（census、corpus、规则数、无 overclaim、无泄漏） |

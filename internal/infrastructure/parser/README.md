@@ -18,6 +18,7 @@ Parser adapter namespace for external SQL parser integrations.
 
 ## Notes
 - `tidb` remains the pure-Go parser adapter for MySQL and TiDB.
+- `clickhouse` is the always-compiled pure-Go parser and Query Access adapter for ClickHouse (`AfterShip/clickhouse-sql-parser`).
 - `postgresql` is the Phase 3 build-tagged adapter namespace for PostgreSQL parser wiring.
 
 ## Update Rule

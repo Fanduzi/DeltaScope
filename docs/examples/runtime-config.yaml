@@ -75,6 +75,21 @@ metadata:
         - ci_bot
         - dba_tool
 
+    # ClickHouse connection over native TCP (default port 9000) for metadata-aware audit.
+    - id: local_clickhouse
+      dialect: clickhouse
+      host: 127.0.0.1
+      port: 9000
+      user: deltascope
+      password_env: CLICKHOUSE_PASSWORD
+      database: analytics
+      tls_mode: disabled
+      purposes:
+        - audit
+      allowed_api_key_ids:
+        - ci_bot
+        - dba_tool
+
 # HTTP adapter configuration.
 http:
   auth:

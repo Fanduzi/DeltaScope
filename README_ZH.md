@@ -12,7 +12,7 @@
 [![变更记录](https://img.shields.io/badge/变更记录-informational)](CHANGELOG.md) [![安全策略](https://img.shields.io/badge/安全策略-important)](SECURITY.md) [![许可证](https://img.shields.io/badge/许可证-blue)](LICENSE) [![发行说明](https://img.shields.io/badge/发行说明-success)](docs/releases/README.md)
 </div>
 
-面向 MySQL、TiDB、PostgreSQL 的 SQL 审核。离线就能跑，也能连库拿元数据。
+面向 MySQL、TiDB、PostgreSQL 与 ClickHouse 的 SQL 审核。离线就能跑，也能连库拿元数据。
 
 <div align="center">
 <table>
@@ -285,7 +285,7 @@ deltascope config lint --file ./deltascope.yaml --strict
 
 ## 方言选择 & 发布产物
 
-每个 tag 都会产出 archive `deltascope_<version>_<os>_<arch>.tar.gz`，包含 `deltascope`、`deltascope-server` 和 `deltascope-mcp`。所有 archive 均支持 MySQL、TiDB 和 PostgreSQL 离线审核，通过 `--dialect mysql|tidb|postgresql` 选择方言。installer script、Homebrew Cask 和 npm MCP launcher 都从 GitHub Release 解析对应平台的 archive。详见 [审核能力矩阵](docs/reference/audit-capability-matrix.zh-CN.md) 了解各方言覆盖面，[发行说明](docs/releases/README.md) 了解版本演进。
+每个 tag 都会产出 archive `deltascope_<version>_<os>_<arch>.tar.gz`，包含 `deltascope`、`deltascope-server` 和 `deltascope-mcp`。所有 archive 均支持 MySQL、TiDB、PostgreSQL 和 ClickHouse 离线审核，通过 `--dialect mysql|tidb|postgresql|clickhouse` 选择方言。installer script、Homebrew Cask 和 npm MCP launcher 都从 GitHub Release 解析对应平台的 archive。详见 [审核能力矩阵](docs/reference/audit-capability-matrix.zh-CN.md) 了解各方言覆盖面，[发行说明](docs/releases/README.md) 了解版本演进。
 
 ## DML 影响估算
 
@@ -416,7 +416,7 @@ connections:
     connect_timeout: 5s
 ```
 
-命名连接和直接连接输入都支持 `connect_timeout`。留空或 `0s` 使用 runtime config 默认值。MySQL、TiDB 和 PostgreSQL 都支持 metadata connect timeout。
+命名连接和直接连接输入都支持 `connect_timeout`。留空或 `0s` 使用 runtime config 默认值。MySQL、TiDB、PostgreSQL 和 ClickHouse 都支持 metadata connect timeout。
 
 ## AI Agent Skill
 
@@ -498,6 +498,7 @@ make sql-corpus-gates   # 未加 tag 的 MySQL/TiDB golden corpus 与 rule-and-d
 make test-e2e-cli       # 端到端测试（需要 Docker）
 make pg-unit-test-gates # PostgreSQL tag 单元测试 gate
 make pg-e2e-gates       # PostgreSQL CLI / HTTP / MCP 端到端 gate
+make clickhouse-e2e-gates # ClickHouse CLI / HTTP / MCP 端到端 gate
 make pg-confidence-gates # PostgreSQL confidence 总入口
 ```
 
@@ -531,7 +532,7 @@ deltascope-server -listen 127.0.0.1:8083 -runtime-config /etc/deltascope/runtime
 }
 ```
 
-`connection_id` 引用服务端 runtime config 中的命名连接（见 [docs/examples/runtime-config.yaml](docs/examples/runtime-config.yaml)）。命名连接可定义 `connect_timeout`，使用 Go duration 字符串（`500ms`、`5s`、`1m`）。留空或 `0s` 使用 runtime config 默认值。无效或负值返回 `400` 错误。MySQL、TiDB 和 PostgreSQL 都支持 metadata connect timeout。
+`connection_id` 引用服务端 runtime config 中的命名连接（见 [docs/examples/runtime-config.yaml](docs/examples/runtime-config.yaml)）。命名连接可定义 `connect_timeout`，使用 Go duration 字符串（`500ms`、`5s`、`1m`）。留空或 `0s` 使用 runtime config 默认值。无效或负值返回 `400` 错误。MySQL、TiDB、PostgreSQL 和 ClickHouse 都支持 metadata connect timeout。
 
 ## Library 用法
 
@@ -572,8 +573,10 @@ result, err := deltascope.Audit(ctx, deltascope.Request{
 | `internal/domain/report` | 审核结果与 verdict 聚合 | [README](internal/domain/report/README.md) |
 | `internal/infrastructure` | 基础设施适配层 | [README](internal/infrastructure/README.md) |
 | `internal/infrastructure/parser/tidb` | TiDB parser 适配 | [README](internal/infrastructure/parser/tidb/README.md) |
+| `internal/infrastructure/parser/clickhouse` | 纯 Go ClickHouse parser 与 Query Access 适配 | [README](internal/infrastructure/parser/clickhouse/README.md) |
 | `internal/infrastructure/config/viper` | YAML 配置适配 | [README](internal/infrastructure/config/viper/README.md) |
 | `internal/infrastructure/metadata/mysql` | MySQL/TiDB metadata provider | [README](internal/infrastructure/metadata/mysql/README.md) |
+| `internal/infrastructure/metadata/clickhouse` | ClickHouse metadata provider（基于原生 TCP 查询 `system.*`） | [README](internal/infrastructure/metadata/clickhouse/README.md) |
 | `internal/infrastructure/output/markdown` | Markdown 渲染器 | [README](internal/infrastructure/output/markdown/README.md) |
 | `internal/infrastructure/output/json` | JSON 渲染器 | [README](internal/infrastructure/output/json/README.md) |
 | `configs` | 示例配置 | [README](configs/README.md) |

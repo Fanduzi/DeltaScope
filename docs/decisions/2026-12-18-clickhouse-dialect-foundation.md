@@ -71,12 +71,16 @@ Adding ClickHouse requires explicit architectural boundaries so it strengthens D
 
 ## Verification Evidence
 
-Populated upon milestone completion across:
-- Unit tests (`make test`, `make pg-unit-test-gates`)
-- SQL corpus gates (`make sql-corpus-gates`, including `testdata/sql-corpus/clickhouse/`)
-- Query Access corpus gates (`make query-access-corpus-gates`, including `testdata/query-access/clickhouse/`)
-- Dialect hygiene & release surface gates (`make release-dialect-hygiene-gates`, `make release-surface-gates`, `make docs-example-gates`, `make verification-hygiene-gate`)
-- Real Docker ClickHouse E2E suites (`make clickhouse-e2e-gates`: CLI, HTTP, MCP against live `clickhouse/clickhouse-server`)
+Verified on branch `feat/clickhouse` (base `main` at `83f5f8b76`) across all repository gates:
+- **Unit & tagged tests:** `make test` (all packages PASS), `make pg-unit-test-gates` (`-tags postgresql`, all packages PASS), `npm test --prefix packages/deltascope-mcp` (22/22 PASS).
+- **SQL corpus & rule coverage:** `make sql-corpus-gates` PASS; `make sql-corpus-report` reported `922/922 (100.0%)` supported rule-dialect targets covered (`policy_rule_ids=659`, `missing_rule_dialect_targets=0`, `clickhouse:8` fixture pairs covering all 48 ClickHouse rules).
+- **Query Access corpus:** `make query-access-corpus-gates` PASS (default + `-tags postgresql`, including 10 offline ClickHouse fixture pairs under `testdata/query-access/clickhouse/`).
+- **DDL inventory & coverage catalog:** `make ddl-inventory-gate` PASS; `make ddl-coverage-catalog-test` PASS.
+- **Dialect hygiene, docs & release surface gates:** `make release-dialect-hygiene-gates` PASS (verified zero OLTP rules leak onto ClickHouse and zero `ddl.ch.*`/`dml.ch.*` rules leak onto MySQL, TiDB, or PostgreSQL), `make docs-example-gates` PASS, `make verification-hygiene-gate` PASS, `make release-surface-gates` PASS, `make decision-record-gate` PASS.
+- **Real Docker ClickHouse E2E suites:** `make clickhouse-e2e-gates` PASS against live `clickhouse/clickhouse-server:26.8.34.13`:
+  - `test-e2e-cli-clickhouse` (`scripts/test_cli_metadata_e2e_clickhouse.sh`: 11 cases covering live table/column/cluster/distributed checks, exact case sensitivity, schema inference, bounded auth failure without password leak, OLTP rule hygiene, and offline Query Access);
+  - `test-e2e-http-clickhouse` (`cmd/deltascope-server/main_e2e_clickhouse_test.go`: registry-backed `connection_id` audit, no-leak checks, `/v1/capabilities`, offline ClickHouse Query Access pass + online ClickHouse Query Access fail-closed);
+  - `test-e2e-mcp-clickhouse` (`cmd/deltascope-mcp/main_e2e_clickhouse_test.go`: direct `connection` + `connection_ref` `audit_sql`, case-sensitive column & distributed/cluster checks, `get_capabilities`).
 
 ## Links
 

@@ -14,6 +14,9 @@ Container assets for DeltaScope local end-to-end environments.
 | tidb/ddl-golden-max-index-length.toml | Auxiliary TiDB config for the `tidb85-12288` golden fixture: sets `max-index-length = 12288` so live `SHOW CONFIG` evidence exercises the configurable index-key bound (#83 T04-B-R1) |
 | mysql/init.sql | Seeds MySQL with deterministic schemas/tables for inference, ambiguity, and compatibility scenarios |
 | tidb/init.sql | Seeds TiDB with deterministic schemas/tables for inference, ambiguity, and compatibility scenarios |
+| clickhouse-e2e-compose.yaml | Defines the pinned ClickHouse 26.8 LTS E2E service on loopback ports `127.0.0.1:19000` (native TCP) and `127.0.0.1:18123` (HTTP) |
+| clickhouse/init.sql | Seeds ClickHouse databases (`analytics`, `archive`) and case-sensitive MergeTree tables (`events`, `Events`, `audit_log`) for CLI/HTTP/MCP E2E |
+| clickhouse/clusters.xml | Defines `prod_cluster` in `system.clusters` so E2E verifies both valid and unknown `ON CLUSTER` / `Distributed` checks |
 
 ## Exports
 

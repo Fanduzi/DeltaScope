@@ -4,6 +4,14 @@ This roadmap tracks near-term engineering milestones and explicit follow-up work
 
 It is not a promise of exhaustive SQL grammar support. DeltaScope continues to prioritize tested, auditable, offline-first coverage over broad syntax claims.
 
+## Active Feature Branch: ClickHouse Full-Surface Dialect Support (`feat/clickhouse`)
+
+Adds ClickHouse (`--dialect clickhouse`) as an always-compiled pure-Go dialect across CLI, HTTP, MCP, GitHub Action, and `pkg/deltascope` without altering existing MySQL, TiDB, or PostgreSQL contracts. [Decision record](decisions/2026-12-18-clickhouse-dialect-foundation.md)
+
+- **Parser & Governance Rule Pack:** pure-Go `AfterShip/clickhouse-sql-parser` adapter, ClickHouse lexical splitting/inline suppression, credential redaction for secret-bearing ClickHouse DDL/table functions, and 48 dedicated ClickHouse governance rules (`ddl.ch.*` and `dml.ch.*`) stratified across `safety`, `standard`, and `strict` presets with strict OLTP-dialect isolation.
+- **Online Metadata & Real-Container E2E:** read-only `clickhouse-go/v2` native-TCP metadata provider (default port `9000`, strict TLS) querying `system.tables`, `system.columns`, `system.clusters`, `system.databases`, and `system.parts`, verified by Docker ClickHouse E2E suites across CLI, HTTP, and MCP (`make clickhouse-e2e-gates`).
+- **Offline Basic Query Access:** case-sensitive offline Query Access extraction (`PREWHERE`, CTEs, joins, wildcards, functions, external table functions, and write rejections) wired into SDK, CLI, HTTP, and `make query-access-corpus-gates`; online ClickHouse Query Access stays explicitly fail-closed and deferred.
+
 ## Latest Completed Milestone: v1.0.3 DML Audits and Nested Queries
 
 v1.0.3 corrects DML checks for joined updates and PostgreSQL inserts, flags writes inside CTEs, and tracks Query Access dependencies through nested queries. It also fixes PostgreSQL database name encoding and npm launcher retries. [Release notes](releases/release-notes-v1.0.3.md) · [中文发行说明](releases/release-notes-v1.0.3.zh-CN.md)

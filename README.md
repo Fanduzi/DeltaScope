@@ -12,7 +12,7 @@
 [![Changelog](https://img.shields.io/badge/Changelog-informational)](CHANGELOG.md) [![Security](https://img.shields.io/badge/Security-important)](SECURITY.md) [![License](https://img.shields.io/badge/License-blue)](LICENSE) [![Release Notes](https://img.shields.io/badge/Release_Notes-success)](docs/releases/README.md)
 </div>
 
-SQL audit for MySQL, TiDB, and PostgreSQL — works offline, or connect to the database for metadata-aware review.
+SQL audit for MySQL, TiDB, PostgreSQL, and ClickHouse — works offline, or connect to the database for metadata-aware review.
 
 <div align="center">
 <table>
@@ -285,7 +285,7 @@ Follow up with `deltascope config status` to inspect a single rule's effective O
 
 ## Dialects & Release Archives
 
-Every tag publishes archives named `deltascope_<version>_<os>_<arch>.tar.gz` containing `deltascope`, `deltascope-server`, and `deltascope-mcp`. All archives support MySQL, TiDB, and PostgreSQL offline audit via `--dialect mysql|tidb|postgresql`. The installer script, Homebrew Cask, and npm MCP launcher all resolve platform-specific archives from GitHub Release assets. See the [audit capability matrix](docs/reference/audit-capability-matrix.md) for per-dialect coverage and [release notes](docs/releases/README.md) for version-by-version changes.
+Every tag publishes archives named `deltascope_<version>_<os>_<arch>.tar.gz` containing `deltascope`, `deltascope-server`, and `deltascope-mcp`. All archives support MySQL, TiDB, PostgreSQL, and ClickHouse offline audit via `--dialect mysql|tidb|postgresql|clickhouse`. The installer script, Homebrew Cask, and npm MCP launcher all resolve platform-specific archives from GitHub Release assets. See the [audit capability matrix](docs/reference/audit-capability-matrix.md) for per-dialect coverage and [release notes](docs/releases/README.md) for version-by-version changes.
 
 ## DML Impact Estimation
 
@@ -416,7 +416,7 @@ connections:
     connect_timeout: 5s
 ```
 
-Both named connections and direct connection inputs accept `connect_timeout`. Empty or `0s` falls back to the runtime config default. MySQL, TiDB, and PostgreSQL all support metadata connect timeout.
+Both named connections and direct connection inputs accept `connect_timeout`. Empty or `0s` falls back to the runtime config default. MySQL, TiDB, PostgreSQL, and ClickHouse all support metadata connect timeout.
 
 ## AI Agent Skill
 
@@ -479,6 +479,7 @@ Paste a SQL snippet or point to a file — the agent audits it with DeltaScope a
 - `make test-e2e-cli` runs the Docker-backed metadata CLI smoke suite
 - `make pg-unit-test-gates` runs the PostgreSQL-tagged unit gate set
 - `make pg-e2e-gates` runs the Docker-backed PostgreSQL CLI, HTTP, and MCP suites
+- `make clickhouse-e2e-gates` runs the Docker-backed ClickHouse CLI, HTTP, and MCP suites
 - `make pg-confidence-gates` runs the canonical PostgreSQL confidence closure
 - [docs/dev/testing.md](docs/dev/testing.md) covers the full target set
 
@@ -518,7 +519,7 @@ Endpoints:
 }
 ```
 
-The `connection_id` references a named connection in the server's runtime config (see [docs/examples/runtime-config.yaml](docs/examples/runtime-config.yaml)). The named connection can define `connect_timeout` as a Go duration string (`500ms`, `5s`, `1m`). Empty or `0s` falls back to the runtime config default. Invalid or negative values return a `400` error. MySQL, TiDB, and PostgreSQL all support metadata connect timeout.
+The `connection_id` references a named connection in the server's runtime config (see [docs/examples/runtime-config.yaml](docs/examples/runtime-config.yaml)). The named connection can define `connect_timeout` as a Go duration string (`500ms`, `5s`, `1m`). Empty or `0s` falls back to the runtime config default. Invalid or negative values return a `400` error. MySQL, TiDB, PostgreSQL, and ClickHouse all support metadata connect timeout.
 
 ## Library Usage
 
@@ -564,8 +565,10 @@ DeltaScope keeps one audit path and exposes it through multiple entrypoints. Pro
 | `internal/infrastructure` | Infrastructure adapter layer | [README](internal/infrastructure/README.md) |
 | `internal/infrastructure/parser` | Parser adapter namespace | [README](internal/infrastructure/parser/README.md) |
 | `internal/infrastructure/parser/tidb` | TiDB parser adapter | [README](internal/infrastructure/parser/tidb/README.md) |
+| `internal/infrastructure/parser/clickhouse` | Pure-Go ClickHouse parser and Query Access adapter | [README](internal/infrastructure/parser/clickhouse/README.md) |
 | `internal/infrastructure/config/viper` | YAML config adapter | [README](internal/infrastructure/config/viper/README.md) |
 | `internal/infrastructure/metadata/mysql` | Metadata provider for MySQL/TiDB-compatible engines | [README](internal/infrastructure/metadata/mysql/README.md) |
+| `internal/infrastructure/metadata/clickhouse` | Metadata provider for ClickHouse (`system.*` over native TCP) | [README](internal/infrastructure/metadata/clickhouse/README.md) |
 | `internal/infrastructure/output` | Output renderer namespace | [README](internal/infrastructure/output/README.md) |
 | `internal/infrastructure/output/markdown` | Markdown renderer | [README](internal/infrastructure/output/markdown/README.md) |
 | `internal/infrastructure/output/json` | JSON renderer | [README](internal/infrastructure/output/json/README.md) |

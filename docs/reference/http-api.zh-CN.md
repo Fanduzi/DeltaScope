@@ -147,14 +147,14 @@ curl http://127.0.0.1:8083/v1/capabilities
     "GET /v1/capabilities"
   ],
   "audit_modes": ["offline", "metadata-aware"],
-  "dialects": ["mysql", "tidb", "postgresql"],
+  "dialects": ["mysql", "tidb", "postgresql", "clickhouse"],
   "top_level_inputs": ["sql", "dialect", "schema", "preset", "connection_id"],
   "input_rules": [
     "connection_id references a named connection in the server runtime config",
     "top-level schema overrides the named connection schema when both are set",
     "top-level dialect overrides the named connection dialect for audit validation against the live server",
     "the named connection dialect selects the connection protocol",
-    "connection_id supports mysql, tidb, and postgresql metadata-aware audit"
+    "connection_id supports mysql, tidb, postgresql, and clickhouse metadata-aware audit"
   ],
   "result_fields": ["verdict", "summary", "statements", "global_findings", "explanation", "context"],
   "context_fields": ["mode", "dialect", "dialect_source", "schema", "schema_source", "metadata_source", "note", "unproven"],
