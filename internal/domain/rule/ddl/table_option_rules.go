@@ -173,7 +173,7 @@ type tableAutoIncrementInitValueRule struct {
 }
 
 func newTableAutoIncrementInitValueRule(cfg policy.RulePolicy) (rule.StatementRule, error) {
-	requiredValue, err := boundedIntParam(ruleIDTableAutoIncrementInitValueRequire, cfg, "value", 1, 1)
+	requiredValue, err := positiveIntParam(ruleIDTableAutoIncrementInitValueRequire, cfg, "value", 1)
 	if err != nil {
 		return nil, err
 	}

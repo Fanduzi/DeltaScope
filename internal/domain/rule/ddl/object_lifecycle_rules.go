@@ -218,7 +218,7 @@ type tableRowCountRiskRule struct {
 }
 
 func newTableRowCountRiskRule(ruleID string, operation spec.DDLOperation, label string, fallbackLevel rule.Level, cfg policy.RulePolicy) (rule.StatementRule, error) {
-	limit, err := boundedIntParam(ruleID, cfg, "limit", 100, 1)
+	limit, err := positiveIntParam(ruleID, cfg, "limit", 100)
 	if err != nil {
 		return nil, err
 	}

@@ -352,7 +352,7 @@ type chPartsActiveMaxCountRule struct {
 }
 
 func newCHPartsActiveMaxCountRule(cfg policy.RulePolicy) (rule.StatementRule, error) {
-	limit, err := boundedIntParam(ruleIDCHPartsActiveMaxCount, cfg, "limit", 300, 1)
+	limit, err := positiveIntParam(ruleIDCHPartsActiveMaxCount, cfg, "limit", 300)
 	if err != nil {
 		return nil, err
 	}

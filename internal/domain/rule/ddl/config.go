@@ -67,13 +67,13 @@ func intParam(ruleID string, cfg policy.RulePolicy, key string, fallback int) (i
 	}
 }
 
-func boundedIntParam(ruleID string, cfg policy.RulePolicy, key string, fallback, min int) (int, error) {
+func positiveIntParam(ruleID string, cfg policy.RulePolicy, key string, fallback int) (int, error) {
 	value, err := intParam(ruleID, cfg, key, fallback)
 	if err != nil {
 		return 0, err
 	}
-	if value < min {
-		return 0, fmt.Errorf("rule %s param %q must be >= %d, got %d", ruleID, key, min, value)
+	if value < 1 {
+		return 0, fmt.Errorf("rule %s param %q must be >= 1, got %d", ruleID, key, value)
 	}
 	return value, nil
 }

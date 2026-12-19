@@ -251,7 +251,7 @@ type chTableOrderByColumnsMaxCountRule struct {
 }
 
 func newCHTableOrderByColumnsMaxCountRule(cfg policy.RulePolicy) (rule.StatementRule, error) {
-	limit, err := boundedIntParam(ruleIDCHTableOrderByColumnsMaxCount, cfg, "limit", 4, 1)
+	limit, err := positiveIntParam(ruleIDCHTableOrderByColumnsMaxCount, cfg, "limit", 4)
 	if err != nil {
 		return nil, err
 	}

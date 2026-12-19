@@ -76,7 +76,7 @@ type columnCharMaxLengthRule struct {
 }
 
 func newColumnCharMaxLengthRule(cfg policy.RulePolicy) (rule.StatementRule, error) {
-	limit, err := boundedIntParam(ruleIDColumnCharMaxLength, cfg, "limit", 64, 1)
+	limit, err := positiveIntParam(ruleIDColumnCharMaxLength, cfg, "limit", 64)
 	if err != nil {
 		return nil, err
 	}
