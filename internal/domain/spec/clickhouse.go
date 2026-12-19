@@ -28,10 +28,11 @@ type ClickHouseDDL struct {
 	PrimaryKeyExprs   []string `json:"primary_key_exprs,omitempty"`
 	PrimaryKeyColumns []string `json:"primary_key_columns,omitempty"`
 
-	HasPartitionBy     bool     `json:"has_partition_by,omitempty"`
-	PartitionByExpr    string   `json:"partition_by_expr,omitempty"`
-	PartitionByColumns []string `json:"partition_by_columns,omitempty"`
-	PartitionByHasFunc bool     `json:"partition_by_has_func,omitempty"`
+	HasPartitionBy             bool     `json:"has_partition_by,omitempty"`
+	PartitionByExpr            string   `json:"partition_by_expr,omitempty"`
+	PartitionByColumns         []string `json:"partition_by_columns,omitempty"`
+	PartitionByHasFunc         bool     `json:"partition_by_has_func,omitempty"`
+	UnbucketedPartitionColumns []string `json:"-"`
 
 	HasSampleBy  bool                `json:"has_sample_by,omitempty"`
 	SampleByExpr string              `json:"sample_by_expr,omitempty"`

@@ -3,6 +3,7 @@ package ddl
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Fanduzi/DeltaScope/internal/domain/policy"
@@ -322,19 +323,7 @@ func (r chTablePrimaryKeyPrefixRequireRule) Evaluate(_ context.Context, statemen
 }
 
 func isKeyExprPrefix(pk, orderBy []string) bool {
-	if len(pk) > len(orderBy) {
-		return false
-	}
-	for i := range pk {
-		if normalizeKeyExpr(pk[i]) != normalizeKeyExpr(orderBy[i]) {
-			return false
-		}
-	}
-	return true
-}
-
-func normalizeKeyExpr(expr string) string {
-	return strings.ReplaceAll(strings.TrimSpace(expr), " ", "")
+	return len(pk) <= len(orderBy) && slices.Equal(pk, orderBy[:len(pk)])
 }
 
 // 7. ddl.ch.table.partition_by.nullable.forbid
@@ -409,12 +398,8 @@ func (r chTablePartitionByHighCardinalityWarnRule) Evaluate(_ context.Context, s
 		return nil, nil
 	}
 	ch := statement.DDL.ClickHouse
-	// If PARTITION BY uses a time-bucketing function (toYYYYMM, toDate, toStartOf*, etc.), it is intentionally bucketed.
-	if ch.PartitionByHasFunc {
-		return nil, nil
-	}
 	cols := chColumnMap(ch)
-	for _, name := range ch.PartitionByColumns {
+	for _, name := range ch.UnbucketedPartitionColumns {
 		lowerName := strings.ToLower(name)
 		col, hasCol := cols[name]
 		baseLower := strings.ToLower(col.BaseType)

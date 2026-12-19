@@ -5,5 +5,5 @@ CREATE TABLE analytics.events (
 ) ENGINE = MergeTree()
 PARTITION BY toYYYYMM(created_at)
 PRIMARY KEY (tenant, created_at)
-ORDER BY (tenant, created_at, event_id)
+ORDER BY (`tenant`, created_at, event_id)
 COMMENT 'application analytics events';

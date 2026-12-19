@@ -9,6 +9,8 @@ expect:
     count: 0
   findings:
     exclude:
+      - ddl.ch.table.primary_key.order_by_prefix.valid
+      - ddl.ch.table.partition_by.high_cardinality.warn
       - ddl.ch.table.engine.require
       - ddl.ch.table.engine.allowlist
       - ddl.ch.table.order_by.require

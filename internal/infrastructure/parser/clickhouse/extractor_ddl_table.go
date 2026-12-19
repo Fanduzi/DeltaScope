@@ -102,7 +102,13 @@ func extractEngine(ch *spec.ClickHouseDDL, eng *chparser.EngineExpr) {
 		ch.HasPartitionBy = true
 		ch.PartitionByExpr = strings.TrimSpace(chparser.Format(eng.PartitionBy.Expr))
 		ch.PartitionByColumns = collectIdentifiersFromExpr(eng.PartitionBy.Expr)
-		ch.PartitionByHasFunc = exprHasFunctionCall(eng.PartitionBy.Expr)
+		for _, element := range keyElements(eng.PartitionBy.Expr) {
+			if exprHasFunctionCall(element) {
+				ch.PartitionByHasFunc = true
+			} else {
+				ch.UnbucketedPartitionColumns = append(ch.UnbucketedPartitionColumns, collectIdentifiersFromExpr(element)...)
+			}
+		}
 	}
 	if eng.SampleBy != nil && eng.SampleBy.Expr != nil {
 		ch.HasSampleBy = true
@@ -255,114 +261,71 @@ func isEmptyTupleExpr(expr chparser.Expr) bool {
 }
 
 func extractKeyExprs(expr chparser.Expr) (exprs []string, cols []string) {
-	if expr == nil {
-		return nil, nil
+	for _, element := range keyElements(expr) {
+		if id, ok := element.(*chparser.Ident); ok {
+			exprs = append(exprs, id.Name)
+		} else {
+			exprs = append(exprs, chparser.Format(element))
+		}
+		cols = append(cols, collectIdentifiersFromExpr(element)...)
 	}
-	switch v := expr.(type) {
-	case *chparser.ColumnExprList:
-		for _, item := range v.Items {
-			e, c := extractKeyExprs(item)
-			exprs = append(exprs, e...)
-			cols = append(cols, c...)
-		}
-		return exprs, cols
-	case *chparser.ColumnArgList:
-		for _, item := range v.Items {
-			e, c := extractKeyExprs(item)
-			exprs = append(exprs, e...)
-			cols = append(cols, c...)
-		}
-		return exprs, cols
-	case *chparser.ParamExprList:
-		if v.Items != nil {
-			return extractKeyExprs(v.Items)
-		}
-		if v.ColumnArgList != nil {
-			return extractKeyExprs(v.ColumnArgList)
-		}
-		return nil, nil
-	case *chparser.FunctionExpr:
-		if v.Name != nil && strings.EqualFold(v.Name.Name, "tuple") && v.Params != nil {
-			var tupleItems []chparser.Expr
-			if v.Params.Items != nil {
-				tupleItems = v.Params.Items.Items
-			} else if v.Params.ColumnArgList != nil {
-				tupleItems = v.Params.ColumnArgList.Items
-			}
-			for _, item := range tupleItems {
-				e, c := extractKeyExprs(item)
-				exprs = append(exprs, e...)
-				cols = append(cols, c...)
-			}
-			return exprs, cols
-		}
-	case *chparser.ColumnExpr:
-		if v.Expr != nil {
-			return extractKeyExprs(v.Expr)
-		}
-	}
-	formatted := strings.TrimSpace(chparser.Format(expr))
-	if formatted != "" {
-		exprs = append(exprs, formatted)
-	}
-	cols = append(cols, collectIdentifiersFromExpr(expr)...)
 	return exprs, cols
 }
 
-func collectIdentifiersFromExpr(expr chparser.Expr) []string {
-	if expr == nil {
+// keyElements unwraps tuple syntax while keeping each function call as one key.
+func keyElements(expr chparser.Expr) []chparser.Expr {
+	var items []chparser.Expr
+	switch v := expr.(type) {
+	case *chparser.ColumnExprList:
+		items = v.Items
+	case *chparser.ColumnArgList:
+		items = v.Items
+	case *chparser.ParamExprList:
+		if v.Items != nil {
+			return keyElements(v.Items)
+		}
+		if v.ColumnArgList != nil {
+			return keyElements(v.ColumnArgList)
+		}
+	case *chparser.FunctionExpr:
+		if v.Name != nil && strings.EqualFold(v.Name.Name, "tuple") && v.Params != nil {
+			return keyElements(v.Params)
+		}
+		return []chparser.Expr{expr}
+	case *chparser.ColumnExpr:
+		return keyElements(v.Expr)
+	case nil:
 		return nil
+	default:
+		return []chparser.Expr{expr}
 	}
-	seen := make(map[string]struct{})
+	var elements []chparser.Expr
+	for _, item := range items {
+		elements = append(elements, keyElements(item)...)
+	}
+	return elements
+}
+
+func collectIdentifiersFromExpr(expr chparser.Expr) []string {
+	seen := make(map[string]bool)
+	skip := make(map[*chparser.Ident]bool)
 	var out []string
 	chparser.Walk(expr, func(node chparser.Expr) bool {
+		var name string
 		switch n := node.(type) {
 		case *chparser.FunctionExpr:
-			// Skip function name itself, walk arguments only.
-			if n.Params != nil {
-				chparser.Walk(n.Params, func(inner chparser.Expr) bool {
-					switch in := inner.(type) {
-					case *chparser.FunctionExpr:
-						return true
-					case *chparser.Ident:
-						name := unquoteIdent(in.Name)
-						if name != "" && name != "*" {
-							if _, ok := seen[name]; !ok {
-								seen[name] = struct{}{}
-								out = append(out, name)
-							}
-						}
-					case *chparser.NestedIdentifier:
-						name := nestedIdentName(in)
-						if name != "" {
-							if _, ok := seen[name]; !ok {
-								seen[name] = struct{}{}
-								out = append(out, name)
-							}
-						}
-						return false
-					}
-					return true
-				})
-			}
-			return false
+			skip[n.Name] = true
 		case *chparser.NestedIdentifier:
-			name := nestedIdentName(n)
-			if name != "" {
-				if _, ok := seen[name]; !ok {
-					seen[name] = struct{}{}
-					out = append(out, name)
-				}
-			}
-			return false
+			skip[n.Ident], skip[n.DotIdent] = true, true
+			name = nestedIdentName(n)
 		case *chparser.Ident:
-			name := unquoteIdent(n.Name)
-			if name != "" && name != "*" {
-				if _, ok := seen[name]; !ok {
-					seen[name] = struct{}{}
-					out = append(out, name)
-				}
+			if !skip[n] {
+				name = n.Name
 			}
+		}
+		if name != "" && name != "*" && !seen[name] {
+			seen[name] = true
+			out = append(out, name)
 		}
 		return true
 	})

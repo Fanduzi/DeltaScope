@@ -91,3 +91,45 @@ func TestAuditClickHouseCrossDialectHygiene(t *testing.T) {
 		}
 	}
 }
+
+func TestAuditClickHouseCompositePartitionKeys(t *testing.T) {
+	for _, partition := range []string{"(toYYYYMM(ts), user_id)", "(user_id, toYYYYMM(ts))", "tuple(toYYYYMM(ts), user_id)"} {
+		result, err := AuditSQL(context.Background(), Request{
+			Dialect: spec.DialectClickHouse,
+			SQL:     "CREATE TABLE t (ts DateTime, user_id Nullable(UInt64)) ENGINE=MergeTree PARTITION BY " + partition + " ORDER BY ts",
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, id := range []string{"ddl.ch.table.partition_by.nullable.forbid", "ddl.ch.table.partition_by.high_cardinality.warn"} {
+			got := t05FindingsByRule(result, 0, id)
+			if len(got) != 1 || got[0].Metadata["column"] != "user_id" {
+				t.Errorf("%s: %s findings = %+v", partition, id, got)
+			}
+		}
+	}
+}
+
+func TestAuditClickHousePrimaryKeyPrefix(t *testing.T) {
+	for _, tc := range []struct {
+		pk, order string
+		mismatch  bool
+	}{
+		{"id", "(`id`)", false},
+		{"id", "(`ID`)", true},
+		{"`a b`", "`ab`", true},
+		{"concat(id, 'a b')", "concat(id, 'ab')", true},
+	} {
+		result, err := AuditSQL(context.Background(), Request{
+			Dialect: spec.DialectClickHouse,
+			SQL:     "CREATE TABLE t (id UInt64) ENGINE=MergeTree PRIMARY KEY " + tc.pk + " ORDER BY " + tc.order,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := t05FindingsByRule(result, 0, "ddl.ch.table.primary_key.order_by_prefix.valid")
+		if (len(got) > 0) != tc.mismatch {
+			t.Errorf("primary key %s, order by %s: findings = %+v", tc.pk, tc.order, got)
+		}
+	}
+}
