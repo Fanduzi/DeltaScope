@@ -1,5 +1,5 @@
 ALTER TABLE events DELETE WHERE tenant = 'acme';
-ALTER TABLE events UPDATE status = 'archived' WHERE 1 = 1;
+ALTER TABLE events UPDATE status = 'archived' WHERE (1 = 1);
 ALTER TABLE events DROP COLUMN payload;
 ALTER TABLE events MODIFY COLUMN amount Decimal(18, 4);
 ALTER TABLE events DROP PARTITION '202501';

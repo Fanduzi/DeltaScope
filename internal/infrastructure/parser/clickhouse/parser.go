@@ -49,11 +49,19 @@ func (Parser) Parse(ctx context.Context, sql string) (ParseResult, error) {
 	result := ParseResult{
 		Statements: make([]ExtractedStatement, 0, len(stmts)),
 	}
-	for _, stmt := range stmts {
+	for i, stmt := range stmts {
 		if err := ctx.Err(); err != nil {
 			return ParseResult{}, fmt.Errorf("parse clickhouse sql cancelled: %w", err)
 		}
-		raw := sliceStatementSQL(sql, stmt)
+		// End() can omit FINAL or a closing parenthesis. The next start bounds the full statement.
+		raw := strings.TrimSpace(sql)
+		if len(stmts) > 1 {
+			end := len(sql)
+			if i+1 < len(stmts) {
+				end = int(stmts[i+1].Pos())
+			}
+			raw = strings.TrimRight(sql[stmt.Pos():end], "; \t\r\n")
+		}
 		kind := classifyStatementKind(stmt)
 		result.Statements = append(result.Statements, ExtractedStatement{
 			Kind:   kind,
@@ -65,20 +73,6 @@ func (Parser) Parse(ctx context.Context, sql string) (ParseResult, error) {
 		})
 	}
 	return result, nil
-}
-
-func sliceStatementSQL(fullSQL string, stmt chparser.Expr) string {
-	if stmt == nil {
-		return strings.TrimSpace(fullSQL)
-	}
-	start := int(stmt.Pos())
-	end := int(stmt.End())
-	if start >= 0 && end >= start && end <= len(fullSQL) {
-		if s := strings.TrimSpace(fullSQL[start:end]); s != "" {
-			return s
-		}
-	}
-	return strings.TrimSpace(chparser.Format(stmt))
 }
 
 func classifyStatementKind(stmt chparser.Expr) spec.Kind {

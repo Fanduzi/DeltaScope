@@ -56,7 +56,8 @@ func extractCreateTable(stmt *spec.Statement, n *chparser.CreateTable) {
 
 	// External table functions or credential-bearing external table engines
 	// (MySQL, PostgreSQL, S3, URL, MongoDB, ODBC, JDBC, HDFS) can embed secrets.
-	if ch.EngineFamily == "external" || ch.HasTableFunc {
+	if ch.EngineFamily == "external" || ch.HasTableFunc ||
+		(n.SubQuery != nil && len(inspectSelectQuery(n.SubQuery.Select).ExternalTableFunctions) > 0) {
 		ch.Sensitive = true
 		ch.RedactedAction = "CREATE TABLE <redacted>"
 		ch.EngineArgs = nil
@@ -171,7 +172,7 @@ func classifyClickHouseEngineFamily(name string) string {
 	case lower == "set", lower == "join", lower == "dictionary", lower == "keepermap", lower == "embeddedrocksdb", lower == "file", lower == "generate_random":
 		return "special"
 	case lower == "mysql", lower == "postgresql", lower == "s3", lower == "s3queue",
-		lower == "url", lower == "mongodb", lower == "odbc", lower == "jdbc",
+		lower == "redis", lower == "url", lower == "mongodb", lower == "odbc", lower == "jdbc",
 		lower == "hdfs", lower == "kafka", lower == "rabbitmq", lower == "nats",
 		lower == "azureblobstorage", lower == "iceberg", lower == "deltalake", lower == "hudi":
 		return "external"

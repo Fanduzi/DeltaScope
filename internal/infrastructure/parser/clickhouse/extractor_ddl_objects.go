@@ -22,6 +22,12 @@ func extractCreateMaterializedView(stmt *spec.Statement, n *chparser.CreateMater
 			mv.ToTable = dest.Name
 		}
 	}
+	ch := &spec.ClickHouseDDL{
+		OnCluster:        extractClusterName(n.OnCluster),
+		OrReplace:        n.OrReplace,
+		IfNotExists:      n.IfNotExists,
+		MaterializedView: mv,
+	}
 	if n.SubQuery != nil && n.SubQuery.Select != nil {
 		mv.HasSelectQuery = true
 		sel := inspectSelectQuery(n.SubQuery.Select)
@@ -29,13 +35,10 @@ func extractCreateMaterializedView(stmt *spec.Statement, n *chparser.CreateMater
 		mv.SelectHasFinal = sel.HasFinal
 		mv.SelectHasJoin = sel.HasJoin
 		mv.SelectHasGlobal = sel.HasGlobalJoin
-	}
-
-	ch := &spec.ClickHouseDDL{
-		OnCluster:        extractClusterName(n.OnCluster),
-		OrReplace:        n.OrReplace,
-		IfNotExists:      n.IfNotExists,
-		MaterializedView: mv,
+		if len(sel.ExternalTableFunctions) > 0 {
+			ch.Sensitive = true
+			ch.RedactedAction = "CREATE MATERIALIZED VIEW <redacted>"
+		}
 	}
 	if n.Comment != nil {
 		ch.TableComment = n.Comment.Literal
@@ -60,17 +63,20 @@ func extractCreateView(stmt *spec.Statement, n *chparser.CreateView) {
 	vw := &spec.ClickHouseView{
 		OrReplace: n.OrReplace,
 	}
-	if n.SubQuery != nil && n.SubQuery.Select != nil {
-		sel := inspectSelectQuery(n.SubQuery.Select)
-		vw.SelectHasStar = sel.HasSelectStar
-		vw.SelectHasFinal = sel.HasFinal
-	}
-
 	ch := &spec.ClickHouseDDL{
 		OnCluster:   extractClusterName(n.OnCluster),
 		OrReplace:   n.OrReplace,
 		IfNotExists: n.IfNotExists,
 		View:        vw,
+	}
+	if n.SubQuery != nil && n.SubQuery.Select != nil {
+		sel := inspectSelectQuery(n.SubQuery.Select)
+		vw.SelectHasStar = sel.HasSelectStar
+		vw.SelectHasFinal = sel.HasFinal
+		if len(sel.ExternalTableFunctions) > 0 {
+			ch.Sensitive = true
+			ch.RedactedAction = "CREATE VIEW <redacted>"
+		}
 	}
 	if n.Comment != nil {
 		ch.TableComment = n.Comment.Literal

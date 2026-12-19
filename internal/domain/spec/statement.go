@@ -116,6 +116,14 @@ func (s Statement) redactedSQL() string {
 		}
 	}
 	if s.Dialect == DialectClickHouse {
+		if dml := s.DML; dml != nil {
+			if dml.ClickHouseSelect != nil && len(dml.ClickHouseSelect.ExternalTableFunctions) > 0 {
+				return "SELECT <redacted>"
+			}
+			if dml.ClickHouse != nil && dml.ClickHouse.Sensitive {
+				return "INSERT <redacted>"
+			}
+		}
 		if s.DDL != nil && s.DDL.ClickHouse != nil && s.DDL.ClickHouse.Sensitive {
 			if s.DDL.ClickHouse.RedactedAction != "" {
 				return s.DDL.ClickHouse.RedactedAction

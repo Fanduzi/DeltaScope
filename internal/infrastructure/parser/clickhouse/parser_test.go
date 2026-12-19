@@ -178,3 +178,54 @@ func TestParseDeleteInsertSelect(t *testing.T) {
 		t.Fatalf("unexpected select external table function facts: %+v", selExt)
 	}
 }
+
+func TestCompleteStatementText(t *testing.T) {
+	queries := []string{"OPTIMIZE TABLE analytics.events FINAL", "INSERT INTO t(id) VALUES (1)"}
+	for _, sql := range queries {
+		stmt := parseAndExtractOne(t, "  "+sql+"  ")
+		if stmt.RawSQL != sql || stmt.NormalizedSQL != sql {
+			t.Errorf("raw=%q normalized=%q, want %q", stmt.RawSQL, stmt.NormalizedSQL, sql)
+		}
+	}
+	result, err := New().Parse(context.Background(), strings.Join(queries, ";\n")+";")
+	if err != nil || len(result.Statements) != 2 {
+		t.Fatalf("multi-statement parse: %v, %v", result, err)
+	}
+	for i, stmt := range result.Statements {
+		if stmt.RawSQL != queries[i] {
+			t.Errorf("raw=%q, want %q", stmt.RawSQL, queries[i])
+		}
+	}
+}
+
+func TestExternalCredentialsAreRedacted(t *testing.T) {
+	const query = "SELECT id FROM mysql('h:3306','d','t','u','PASS')"
+	for _, tc := range []struct{ sql, action string }{
+		{query, "SELECT"},
+		{"SELECT mysql('h:3306','d','t','u','PASS')", "SELECT"},
+		{"INSERT INTO dst " + query, "INSERT"},
+		{"INSERT INTO FUNCTION s3('url','user','PASS') SELECT 1", "INSERT"},
+		{"CREATE TABLE dst ENGINE=MergeTree ORDER BY id AS " + query, "CREATE TABLE"},
+		{"CREATE TABLE dst (id UInt64) ENGINE=Redis('h:6379', 0, 'PASS')", "CREATE TABLE"},
+		{"CREATE VIEW v AS " + query, "CREATE VIEW"},
+		{"CREATE MATERIALIZED VIEW mv TO dst AS " + query, "CREATE MATERIALIZED VIEW"},
+		{"SELECT a.id FROM (SELECT id FROM t) AS a JOIN url('PASS') AS b ON a.id=b.id", "SELECT"},
+		{"WITH src AS (" + query + ") SELECT id FROM src", "SELECT"},
+	} {
+		stmt := parseAndExtractOne(t, tc.sql)
+		want := tc.action + " <redacted>"
+		if stmt.RawSQL != tc.sql || stmt.PublicSQL() != want || stmt.PublicNormalizedSQL() != want ||
+			(stmt.Unsupported != nil && stmt.Unsupported.SQL != want) {
+			t.Errorf("incorrect redaction for %q: %q / %q", tc.sql, stmt.PublicSQL(), stmt.PublicNormalizedSQL())
+		}
+	}
+}
+
+func TestNestedSelectFacts(t *testing.T) {
+	for _, with := range []string{"src AS (SELECT * FROM events FINAL)", "(SELECT * FROM events FINAL) AS src"} {
+		sel := parseAndExtractOne(t, "WITH "+with+" SELECT id FROM src").DML.ClickHouseSelect
+		if !sel.HasSelectStar || !sel.HasFinal {
+			t.Errorf("%s: missing nested SELECT facts: %+v", with, sel)
+		}
+	}
+}

@@ -193,6 +193,7 @@ type ClickHouseSelect struct {
 
 // ClickHouseDML captures ClickHouse-specific DML attributes attached to spec.DML.
 type ClickHouseDML struct {
+	Sensitive       bool   `json:"-"`
 	OnCluster       string `json:"on_cluster,omitempty"`
 	WhereAlwaysTrue bool   `json:"where_always_true,omitempty"`
 	HasColumnList   bool   `json:"has_column_list,omitempty"`

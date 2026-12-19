@@ -54,29 +54,25 @@ func extractDelete(stmt *spec.Statement, n *chparser.DeleteClause) {
 
 func extractInsert(stmt *spec.Statement, n *chparser.InsertStmt) {
 	var tables []spec.Table
+	var function string
 	switch tblNode := n.Table.(type) {
 	case *chparser.TableIdentifier:
 		if tbl := extractTableIdentifier(tblNode); tbl != nil {
 			tables = []spec.Table{*tbl}
 		}
 	case *chparser.TableFunctionExpr:
-		// INSERT INTO FUNCTION s3(...) / url(...) — may embed credentials.
-		fnName := tableFunctionName(tblNode)
-		if isExternalTableFunction(fnName) {
-			stmt.DDL = &spec.DDL{
-				ClickHouse: &spec.ClickHouseDDL{
-					Sensitive:      true,
-					RedactedAction: "INSERT INTO FUNCTION <redacted>",
-				},
-			}
-		}
+		function = tableFunctionName(tblNode)
+	case *chparser.FunctionExpr:
+		function = tblNode.Name.Name
 	}
 
 	chDML := &spec.ClickHouseDML{
+		Sensitive:     isExternalTableFunction(function),
 		HasColumnList: n.ColumnNames != nil && len(n.ColumnNames.ColumnNames) > 0,
 	}
 	if n.SelectExpr != nil {
 		sel := inspectSelectQuery(n.SelectExpr)
+		chDML.Sensitive = chDML.Sensitive || len(sel.ExternalTableFunctions) > 0
 		chDML.SelectHasStar = sel.HasSelectStar
 		chDML.SelectHasFinal = sel.HasFinal
 	}
@@ -113,111 +109,46 @@ func inspectSelectQuery(q *chparser.SelectQuery) *spec.ClickHouseSelect {
 	extFnSet := make(map[string]struct{})
 	tableSet := make(map[spec.Table]struct{})
 
-	var walkSelect func(sq *chparser.SelectQuery)
-	walkSelect = func(sq *chparser.SelectQuery) {
-		if sq == nil {
-			return
-		}
-		if sq.InnerQuery != nil {
-			walkSelect(sq.InnerQuery)
-		}
-		if sq.With != nil {
-			for _, cte := range sq.With.CTEs {
-				if cte != nil {
-					chparser.Walk(cte.Expr, func(node chparser.Expr) bool {
-						if sub, ok := node.(*chparser.SelectQuery); ok {
-							walkSelect(sub)
-							return false
-						}
-						return true
-					})
-				}
-			}
-		}
-		for _, item := range sq.SelectItems {
-			if item == nil {
-				continue
-			}
-			if selectItemIsStar(item.Expr) {
-				out.HasSelectStar = true
-			}
-			chparser.Walk(item.Expr, func(node chparser.Expr) bool {
-				if sub, ok := node.(*chparser.SelectQuery); ok {
-					walkSelect(sub)
-					return false
-				}
-				return true
-			})
-		}
-		if sq.From != nil && sq.From.Expr != nil {
-			chparser.Walk(sq.From.Expr, func(node chparser.Expr) bool {
-				switch v := node.(type) {
-				case *chparser.SelectQuery:
-					walkSelect(v)
-					return false
-				case *chparser.JoinTableExpr:
-					if v.HasFinal {
-						out.HasFinal = true
-					}
-				case *chparser.TableExpr:
-					if v.HasFinal {
-						out.HasFinal = true
-					}
-				case *chparser.JoinExpr:
-					out.HasJoin = true
-					for _, mod := range v.Modifiers {
-						if strings.EqualFold(mod, "GLOBAL") {
-							out.HasGlobalJoin = true
-						}
-					}
-				case *chparser.TableIdentifier:
-					if tbl := extractTableIdentifier(v); tbl != nil {
-						if _, ok := tableSet[*tbl]; !ok {
-							tableSet[*tbl] = struct{}{}
-							out.Tables = append(out.Tables, *tbl)
-						}
-					}
-				case *chparser.TableFunctionExpr:
-					fn := tableFunctionName(v)
-					if isExternalTableFunction(fn) {
-						extFnSet[strings.ToLower(fn)] = struct{}{}
-					}
-				}
-				return true
-			})
-		}
-		if sq.Prewhere != nil {
-			out.HasPrewhere = true
-		}
-		if sq.Limit != nil {
-			out.HasLimit = true
-		}
-		if sq.OrderBy != nil {
-			out.HasOrderBy = true
-		}
-		// Walk WHERE/PREWHERE/HAVING for subqueries or GLOBAL IN.
-		for _, clause := range []chparser.Expr{sq.Where, sq.Prewhere, sq.Having} {
-			if clause == nil {
-				continue
-			}
-			chparser.Walk(clause, func(node chparser.Expr) bool {
-				switch v := node.(type) {
-				case *chparser.SelectQuery:
-					walkSelect(v)
-					return false
-				case *chparser.GlobalInOperation:
+	// Walk visits both sides of each CTE and all nested queries. Returning false would skip siblings.
+	chparser.Walk(q, func(node chparser.Expr) bool {
+		var fn string
+		switch v := node.(type) {
+		case *chparser.SelectQuery:
+			out.HasPrewhere = out.HasPrewhere || v.Prewhere != nil
+			out.HasLimit = out.HasLimit || v.Limit != nil
+			out.HasOrderBy = out.HasOrderBy || v.OrderBy != nil
+		case *chparser.SelectItem:
+			out.HasSelectStar = out.HasSelectStar || selectItemIsStar(v.Expr)
+		case *chparser.JoinTableExpr:
+			out.HasFinal = out.HasFinal || v.HasFinal
+		case *chparser.TableExpr:
+			out.HasFinal = out.HasFinal || v.HasFinal
+		case *chparser.JoinExpr:
+			out.HasJoin = true
+			for _, mod := range v.Modifiers {
+				if strings.EqualFold(mod, "GLOBAL") {
 					out.HasGlobalJoin = true
 				}
-				return true
-			})
+			}
+		case *chparser.GlobalInOperation:
+			out.HasGlobalJoin = true
+		case *chparser.TableIdentifier:
+			if tbl := extractTableIdentifier(v); tbl != nil {
+				if _, ok := tableSet[*tbl]; !ok {
+					tableSet[*tbl] = struct{}{}
+					out.Tables = append(out.Tables, *tbl)
+				}
+			}
+		case *chparser.TableFunctionExpr:
+			fn = tableFunctionName(v)
+		case *chparser.FunctionExpr:
+			fn = v.Name.Name
 		}
-		walkSelect(sq.UnionAll)
-		walkSelect(sq.UnionDistinct)
-		walkSelect(sq.Except)
-		walkSelect(sq.Intersect)
-	}
-
-	walkSelect(q)
+		if fn != "" && isExternalTableFunction(fn) {
+			extFnSet[strings.ToLower(fn)] = struct{}{}
+		}
+		return true
+	})
 
 	if len(extFnSet) > 0 {
 		out.ExternalTableFunctions = make([]string, 0, len(extFnSet))
@@ -264,12 +195,7 @@ func isExternalTableFunction(name string) bool {
 // isTautologicalWhereExpr detects obvious always-true ClickHouse mutation/delete
 // predicates such as WHERE 1, WHERE true, WHERE 1 = 1, or WHERE 'a' = 'a'.
 func isTautologicalWhereExpr(expr chparser.Expr) bool {
-	if expr == nil {
-		return false
-	}
-	switch v := expr.(type) {
-	case *chparser.ColumnExpr:
-		return isTautologicalWhereExpr(v.Expr)
+	switch v := unwrapPredicate(expr).(type) {
 	case *chparser.WhereClause:
 		return isTautologicalWhereExpr(v.Expr)
 	case *chparser.BoolLiteral:
@@ -280,20 +206,27 @@ func isTautologicalWhereExpr(expr chparser.Expr) bool {
 		return strings.EqualFold(v.Name, "true")
 	case *chparser.BinaryOperation:
 		if v.Operation == chparser.TokenKindSingleEQ || v.Operation == chparser.TokenKindDoubleEQ {
-			left := strings.TrimSpace(chparser.Format(v.LeftExpr))
-			right := strings.TrimSpace(chparser.Format(v.RightExpr))
-			if left != "" && left == right && isConstantLiteralExpr(v.LeftExpr) && isConstantLiteralExpr(v.RightExpr) {
-				return true
-			}
+			left, right := unwrapPredicate(v.LeftExpr), unwrapPredicate(v.RightExpr)
+			return isConstantLiteralExpr(left) && isConstantLiteralExpr(right) && chparser.Format(left) == chparser.Format(right)
 		}
 	}
 	return false
 }
 
-func isConstantLiteralExpr(expr chparser.Expr) bool {
+func unwrapPredicate(expr chparser.Expr) chparser.Expr {
 	switch v := expr.(type) {
 	case *chparser.ColumnExpr:
-		return isConstantLiteralExpr(v.Expr)
+		return unwrapPredicate(v.Expr)
+	case *chparser.ParamExprList:
+		if v.Items != nil && len(v.Items.Items) == 1 {
+			return unwrapPredicate(v.Items.Items[0])
+		}
+	}
+	return expr
+}
+
+func isConstantLiteralExpr(expr chparser.Expr) bool {
+	switch expr.(type) {
 	case *chparser.NumberLiteral, *chparser.StringLiteral, *chparser.BoolLiteral:
 		return true
 	default:
