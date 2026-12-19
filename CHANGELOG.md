@@ -6,6 +6,15 @@ The format follows Keep a Changelog and the project uses semantic versioning for
 
 ## [Unreleased]
 
+## [v1.1.0] - 2026-12-19
+
+### Added
+
+- ClickHouse audits in the CLI, HTTP API, MCP server, Go SDK, and GitHub Action use a pure-Go parser and 48 dedicated rules. Reports redact recognized credential-bearing SQL.
+- Explicit ClickHouse connections enable read-only metadata checks against `system.*` tables via `clickhouse-go/v2`. The CLI, HTTP API, and SDK also support basic offline Query Access. Online ClickHouse Query Access remains unsupported and fails closed.
+
+[Release notes](docs/releases/release-notes-v1.1.0.md) · [中文发行说明](docs/releases/release-notes-v1.1.0.zh-CN.md)
+
 ## [v1.0.3] - 2026-12-12
 
 ### Fixed

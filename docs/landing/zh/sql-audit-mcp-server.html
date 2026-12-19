@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SQL 审核 MCP Server，面向 AI Agent — DeltaScope</title>
-  <meta name="description" content="DeltaScope 是离线优先的 SQL 审核 MCP Server，支持 AI Agent 在 Claude、Codex、Cursor 等 MCP 工具中内联审核 MySQL、TiDB、PostgreSQL 的 DDL 和 DML。" />
+  <meta name="description" content="DeltaScope 是离线优先的 SQL 审核 MCP Server，支持 AI Agent 在 Claude、Codex、Cursor 等 MCP 工具中内联审核 MySQL、TiDB、PostgreSQL 和 ClickHouse 的 DDL 和 DML。" />
   <link rel="canonical" href="https://deltascope.pages.dev/zh/sql-audit-mcp-server" />
   <meta property="og:title" content="SQL 审核 MCP Server，面向 AI Agent — DeltaScope" />
-  <meta property="og:description" content="离线优先 SQL 审核 MCP Server，支持 MySQL、TiDB、PostgreSQL。让 AI Agent 在执行前审核 DDL 和 DML。" />
+  <meta property="og:description" content="离线优先 SQL 审核 MCP Server，支持 MySQL、TiDB、PostgreSQL 和 ClickHouse。让 AI Agent 在执行前审核 DDL 和 DML。" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://deltascope.pages.dev/zh/sql-audit-mcp-server" />
   <meta name="twitter:card" content="summary" />
@@ -20,9 +20,9 @@
     "name": "DeltaScope",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "macOS, Linux",
-    "description": "SQL 审核 MCP Server，面向 AI Agent。审核 MySQL、TiDB、PostgreSQL 的 DDL 和 DML。",
+    "description": "SQL 审核 MCP Server，面向 AI Agent。审核 MySQL、TiDB、PostgreSQL 和 ClickHouse 的 DDL 和 DML。",
     "url": "https://github.com/Fanduzi/DeltaScope",
-    "softwareVersion": "v1.0.3",
+    "softwareVersion": "v1.1.0",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "license": "https://opensource.org/licenses/Apache-2.0"
   }
@@ -72,7 +72,7 @@
 
   <div class="container">
     <h1>SQL 审核 MCP Server，面向 AI Agent</h1>
-    <p>DeltaScope 是一个<strong>离线优先的 SQL 审核 MCP Server</strong>，支持 AI Agent 在执行前审核 MySQL、TiDB、PostgreSQL 的 DDL 和 DML 语句。它作为 stdio MCP Server 运行，暴露 <code>audit_sql</code> 工具供 AI 编码 Agent 在开发会话中内联调用。</p>
+    <p>DeltaScope 是一个<strong>离线优先的 SQL 审核 MCP Server</strong>，支持 AI Agent 在执行前审核 MySQL、TiDB、PostgreSQL 和 ClickHouse 的 DDL 和 DML 语句。它作为 stdio MCP Server 运行，暴露 <code>audit_sql</code> 工具供 AI 编码 Agent 在开发会话中内联调用。</p>
 
     <h2>工作原理</h2>
     <p>当 AI Agent 生成或遇到 SQL 语句时，调用 DeltaScope 的 <code>audit_sql</code> MCP 工具。DeltaScope 解析 SQL、评估所有适用规则，并返回包含 blocker、warning、notice 的结构化结果。离线审核不需要数据库连接。可选的元数据感知模式使用只读表统计信息丰富结果。</p>
@@ -127,7 +127,7 @@ connections:
     dialect: mysql
     connect_timeout: 5s</code></pre>
 
-    <p>MySQL、TiDB 和 PostgreSQL 都支持带 connect_timeout 控制的元数据感知审核。</p>
+    <p>MySQL、TiDB、PostgreSQL 和 ClickHouse 都支持带 connect_timeout 控制的元数据感知审核。</p>
 
     <h2>MCP Server 的 runtime config</h2>
     <pre><code>deltascope-mcp -runtime-config /etc/deltascope/runtime.yaml</code></pre>
@@ -138,11 +138,13 @@ connections:
       <li><strong>MySQL</strong> &mdash; DDL 和 DML 审核，支持方言特定规则</li>
       <li><strong>TiDB</strong> &mdash; 使用 <code>dialect: "tidb"</code> 启用 TiDB 兼容解析</li>
       <li><strong>PostgreSQL</strong> &mdash; DDL 和 DML 审核，包括约束和 DCL 模式</li>
+      <li><strong>ClickHouse</strong> &mdash; 审核 MergeTree 排序键和数据变更。连接数据库时需显式设置 <code>dialect: clickhouse</code></li>
     </ul>
 
     <div class="links-grid">
       <a href="https://deltascope.pages.dev/zh/mysql-ddl-audit-tool">MySQL DDL 审核工具 &rarr;</a>
       <a href="https://deltascope.pages.dev/zh/postgresql-ddl-audit-tool">PostgreSQL DDL 审核工具 &rarr;</a>
+      <a href="https://deltascope.pages.dev/zh/clickhouse-ddl-audit-tool">ClickHouse DDL 审核工具 &rarr;</a>
       <a href="https://deltascope.pages.dev/zh/sql-release-audit-tool">SQL 上线审核工具 &rarr;</a>
       <a href="https://deltascope.pages.dev/zh/tidb-schema-change-audit">TiDB Schema Change 审核 &rarr;</a>
     </div>

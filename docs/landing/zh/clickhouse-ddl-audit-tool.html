@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ClickHouse DDL 审核工具 — DeltaScope</title>
+  <meta name="description" content="用 DeltaScope 离线审核 ClickHouse 迁移，检查 MergeTree 排序键、分区键、物化视图和高开销的 OPTIMIZE TABLE FINAL 操作。" />
+  <link rel="canonical" href="https://deltascope.pages.dev/zh/clickhouse-ddl-audit-tool" />
+  <meta property="og:title" content="ClickHouse DDL 审核工具 — DeltaScope" />
+  <meta property="og:description" content="用 DeltaScope 离线审核 ClickHouse 迁移，检查 MergeTree 排序键、分区键、物化视图和高开销的 OPTIMIZE TABLE FINAL 操作。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://deltascope.pages.dev/zh/clickhouse-ddl-audit-tool" />
+  <meta name="twitter:card" content="summary" />
+  <meta name="twitter:title" content="ClickHouse DDL 审核工具 — DeltaScope" />
+  <meta name="twitter:description" content="用 DeltaScope 离线审核 ClickHouse 迁移，检查 MergeTree 排序键、分区键、物化视图和高开销的 OPTIMIZE TABLE FINAL 操作。" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "DeltaScope",
+    "applicationCategory": "DeveloperApplication",
+    "operatingSystem": "macOS, Linux",
+    "description": "用 DeltaScope 离线审核 ClickHouse 迁移，检查 MergeTree 排序键、分区键、物化视图和高开销的 OPTIMIZE TABLE FINAL 操作。",
+    "url": "https://github.com/Fanduzi/DeltaScope",
+    "softwareVersion": "v1.1.0",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "license": "https://opensource.org/licenses/Apache-2.0"
+  }
+  </script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root { --bg: #0d1117; --surface: #161b22; --border: #30363d; --text: #e6edf3; --muted: #8b949e; --accent: #58a6ff; --accent2: #3fb950; --warn: #d29922; --danger: #f85149; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; background: var(--bg); color: var(--text); line-height: 1.7; }
+    .container { max-width: 820px; margin: 0 auto; padding: 0 24px; }
+    a { color: var(--accent); text-decoration: none; } a:hover { text-decoration: underline; }
+    h1 { font-size: 2rem; margin: 2.5rem 0 1rem; line-height: 1.3; }
+    h2 { font-size: 1.35rem; margin: 2rem 0 0.75rem; color: var(--accent); }
+    h3 { font-size: 1.1rem; margin: 1.5rem 0 0.5rem; }
+    p { margin: 0.75rem 0; color: var(--text); }
+    code, pre { font-family: 'IBM Plex Mono', monospace, monospace; }
+    pre { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 16px; overflow-x: auto; margin: 1rem 0; font-size: 0.875rem; line-height: 1.5; }
+    code { background: rgba(88,166,255,0.1); padding: 2px 6px; border-radius: 4px; font-size: 0.9em; }
+    pre code { background: none; padding: 0; }
+    .badge { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; }
+    .badge-blocker { background: rgba(248,81,73,0.15); color: var(--danger); border: 1px solid rgba(248,81,73,0.3); }
+    .badge-warn { background: rgba(210,153,34,0.15); color: var(--warn); border: 1px solid rgba(210,153,34,0.3); }
+    .badge-notice { background: rgba(88,166,255,0.15); color: var(--accent); border: 1px solid rgba(88,166,255,0.3); }
+    .faq details { margin: 0.75rem 0; }
+    .faq summary { cursor: pointer; color: var(--accent); font-weight: 600; padding: 0.5rem 0; }
+    .faq details div { padding: 0.5rem 0 0.5rem 1rem; color: var(--muted); }
+    .not-box { background: rgba(210,153,34,0.08); border: 1px solid rgba(210,153,34,0.2); border-radius: 8px; padding: 16px; margin: 1.5rem 0; }
+    .not-box h3 { color: var(--warn); margin-top: 0; }
+    nav { border-bottom: 1px solid var(--border); padding: 12px 0; }
+    nav .container { display: flex; align-items: center; justify-content: space-between; }
+    nav a { color: var(--muted); font-size: 0.875rem; }
+    footer { border-top: 1px solid var(--border); padding: 2rem 0; margin-top: 3rem; color: var(--muted); font-size: 0.85rem; }
+    .links-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin: 1.5rem 0; }
+    .links-grid a { display: block; padding: 12px; background: var(--surface); border: 1px solid var(--border); border-radius: 8px; }
+  </style>
+</head>
+<body>
+  <nav>
+    <div class="container">
+      <a href="https://deltascope.pages.dev/" style="font-weight:700;color:var(--text);">DeltaScope</a>
+      <span>
+        <a href="https://github.com/Fanduzi/DeltaScope">GitHub</a>
+        <span style="color:var(--border);margin:0 8px;">|</span>
+        <a href="https://deltascope.pages.dev/en/clickhouse-ddl-audit-tool">English</a>
+      </span>
+    </div>
+  </nav>
+
+  <div class="container">
+    <h1>ClickHouse DDL 审核工具</h1>
+    <p>在提交迁移前，用 <code>--dialect clickhouse</code> 离线检查 SQL。DeltaScope 内置纯 Go 解析器，无需连接集群，也不会执行待审核的语句。</p>
+
+    <h2>为什么要拦下这条语句？</h2>
+    <p><code>OPTIMIZE TABLE ... FINAL</code> 会强制合并数据，可能占满集群的 CPU 和磁盘 I/O。下面是默认策略的审核结果节选。</p>
+
+    <pre><code>$ deltascope audit --dialect clickhouse --sql "OPTIMIZE TABLE events FINAL;"
+
+Verdict: reject
+Blockers: 1  Warnings: 0  Notices: 0
+<span class="badge badge-blocker">blocker</span> ddl.ch.optimize.final.forbid</code></pre>
+
+    <p>通常可以等待后台自动合并。如果只需处理一个分区，可考虑指定 <code>PARTITION</code> 并去掉 <code>FINAL</code>。</p>
+
+    <h2>ClickHouse 审核范围</h2>
+    <p>三档预设 <code>safety</code>、<code>standard</code> 和 <code>strict</code> 采用不同的规则组合。48 条 ClickHouse 规则包括以下检查。</p>
+    <ul>
+      <li>检查 MergeTree 表的排序键、主键前缀和高基数分区键。</li>
+      <li>检查物化视图中的 <code>POPULATE</code> 和缺少分片键的 Distributed 表。</li>
+      <li>识别可能重写数据的 <code>ALTER TABLE ... DELETE</code> 和 <code>UPDATE</code> 操作。</li>
+    </ul>
+
+    <h2>在 CI 中审核迁移文件</h2>
+    <pre><code>deltascope audit --dialect clickhouse \
+  --file ./migrations/events.sql \
+  --format github-actions --fail-on warning</code></pre>
+
+    <div class="links-grid">
+      <a href="https://deltascope.pages.dev/zh/sql-release-audit-tool">SQL上线审核工具 &rarr;</a>
+      <a href="https://deltascope.pages.dev/zh/mysql-ddl-audit-tool">MySQL DDL审核工具 &rarr;</a>
+      <a href="https://deltascope.pages.dev/zh/postgresql-ddl-audit-tool">PostgreSQL DDL 审核工具 &rarr;</a>
+      <a href="https://deltascope.pages.dev/zh/tidb-schema-change-audit">TiDB 表结构变更审核 &rarr;</a>
+      <a href="https://github.com/Fanduzi/DeltaScope/releases">Releases &rarr;</a>
+      <a href="https://github.com/Fanduzi/DeltaScope#quick-start">Quick Start &rarr;</a>
+    </div>
+
+    <div class="not-box">
+      <h3>在线审核与 Query Access</h3>
+      <p>审核时可以读取在线元数据。ClickHouse Query Access 仅支持基础离线分析，在线请求不会放行。</p>
+    </div>
+
+    <h2>常见问题</h2>
+    <div class="faq">
+      <details>
+        <summary>如何核对集群中的表和列？</summary>
+        <div>提供连接参数，并显式指定 <code>--dialect clickhouse</code> 或在连接配置中设置 <code>dialect: clickhouse</code>。DeltaScope 通过原生 TCP 只读查询 <code>system.*</code> 系统表，按大小写匹配表名和列名。</div>
+      </details>
+      <details>
+        <summary>如何查看这条规则的说明？</summary>
+        <div>运行 <code>deltascope rules explain ddl.ch.optimize.final.forbid</code> 查看规则说明和修改建议。</div>
+      </details>
+    </div>
+
+    <footer>
+      <div class="container">
+        <p>DeltaScope 使用 Apache 2.0 许可证。&copy; 2026 Fanduzi。</p>
+        <p style="margin-top:0.5rem;">
+          <a href="https://github.com/Fanduzi/DeltaScope">GitHub</a> &middot;
+          <a href="https://github.com/Fanduzi/DeltaScope/releases">Releases</a> &middot;
+          <a href="https://deltascope.pages.dev/">首页</a> &middot;
+          <a href="https://deltascope.pages.dev/en/clickhouse-ddl-audit-tool">English</a>
+        </p>
+      </div>
+    </footer>
+  </div>
+</body>
+</html>

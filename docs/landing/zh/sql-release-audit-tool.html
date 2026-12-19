@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SQL上线审核工具：在 CI 中检查数据库变更风险 — DeltaScope</title>
-  <meta name="description" content="DeltaScope 是一个离线优先的 SQL 审核工具，支持 MySQL、TiDB、PostgreSQL 的 DDL/DML 上线审核。在 CI 流水线中自动检查数据库变更风险，也支持 AI agent 集成。" />
+  <meta name="description" content="DeltaScope 是一个离线优先的 SQL 审核工具，支持 MySQL、TiDB、PostgreSQL 和 ClickHouse 的 DDL/DML 上线审核。在 CI 流水线中自动检查数据库变更风险，也支持 AI agent 集成。" />
   <link rel="canonical" href="https://deltascope.pages.dev/zh/sql-release-audit-tool" />
   <meta property="og:title" content="SQL上线审核工具：在 CI 中检查数据库变更风险 — DeltaScope" />
-  <meta property="og:description" content="离线优先的 SQL 上线审核工具。支持 MySQL、TiDB、PostgreSQL，在 CI 中自动检查数据库变更风险。" />
+  <meta property="og:description" content="离线优先的 SQL 上线审核工具。支持 MySQL、TiDB、PostgreSQL 和 ClickHouse，在 CI 中自动检查数据库变更风险。" />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://deltascope.pages.dev/zh/sql-release-audit-tool" />
   <meta name="twitter:card" content="summary" />
@@ -20,9 +20,9 @@
     "name": "DeltaScope",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "macOS, Linux",
-    "description": "离线优先的 SQL 上线审核工具，支持 MySQL、TiDB、PostgreSQL。在 CI 流水线中自动检查 DDL/DML 变更风险。",
+    "description": "离线优先的 SQL 上线审核工具，支持 MySQL、TiDB、PostgreSQL 和 ClickHouse。在 CI 流水线中自动检查 DDL/DML 变更风险。",
     "url": "https://github.com/Fanduzi/DeltaScope",
-    "softwareVersion": "v1.0.3",
+    "softwareVersion": "v1.1.0",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "license": "https://opensource.org/licenses/Apache-2.0"
   }
@@ -72,7 +72,7 @@
 
   <div class="container">
     <h1>SQL上线审核工具：在 CI 中检查数据库变更风险</h1>
-    <p>DeltaScope 是一个<strong>离线优先的 SQL审核工具</strong>，支持 MySQL、TiDB、PostgreSQL 的 DDL/DML 上线审核。它返回 <span class="badge badge-blocker">blocker</span>、<span class="badge badge-warn">warning</span>、<span class="badge badge-notice">notice</span> 三级结构化结论。支持 CLI、CI 集成、HTTP 服务、Go SDK、MCP 服务五种入口。</p>
+    <p>DeltaScope 是一个<strong>离线优先的 SQL审核工具</strong>，支持 MySQL、TiDB、PostgreSQL 和 ClickHouse 的 DDL/DML 上线审核。它返回 <span class="badge badge-blocker">blocker</span>、<span class="badge badge-warn">warning</span>、<span class="badge badge-notice">notice</span> 三级结构化结论。支持 CLI、CI 集成、HTTP 服务、Go SDK、MCP 服务五种入口。</p>
 
     <h2>在上线前发现风险 SQL</h2>
 
@@ -129,6 +129,7 @@ Statement 1: DELETE
     <div class="links-grid">
       <a href="https://deltascope.pages.dev/zh/mysql-ddl-audit-tool">MySQL DDL审核工具 &rarr;</a>
       <a href="https://deltascope.pages.dev/zh/postgresql-ddl-audit-tool">PostgreSQL DDL审核工具 &rarr;</a>
+      <a href="https://deltascope.pages.dev/zh/clickhouse-ddl-audit-tool">ClickHouse DDL 审核工具 &rarr;</a>
       <a href="https://github.com/Fanduzi/DeltaScope/releases">Releases &rarr;</a>
       <a href="https://github.com/Fanduzi/DeltaScope#quick-start">Quick Start &rarr;</a>
     </div>
@@ -146,7 +147,7 @@ Statement 1: DELETE
     <div class="faq">
       <details>
         <summary>支持哪些数据库？</summary>
-        <div>MySQL、TiDB 和 PostgreSQL。通过 <code>--dialect mysql|tidb|postgresql</code> 选择方言。</div>
+        <div>MySQL、TiDB、PostgreSQL 和 ClickHouse。通过 <code>--dialect mysql|tidb|postgresql|clickhouse</code> 选择方言。</div>
       </details>
       <details>
         <summary>严重级别怎么划分？</summary>

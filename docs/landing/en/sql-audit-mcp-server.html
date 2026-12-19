@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SQL Audit MCP Server for AI Agents — DeltaScope</title>
-  <meta name="description" content="DeltaScope is an offline-first SQL audit MCP server that lets AI agents review MySQL, TiDB, and PostgreSQL DDL and DML before execution. Audit SQL inline in Claude, Codex, Cursor, and other MCP-compatible tools." />
+  <meta name="description" content="DeltaScope is an offline-first SQL audit MCP server that lets AI agents review MySQL, TiDB, PostgreSQL, and ClickHouse DDL and DML before execution. Audit SQL inline in Claude, Codex, Cursor, and other MCP-compatible tools." />
   <link rel="canonical" href="https://deltascope.pages.dev/en/sql-audit-mcp-server" />
   <meta property="og:title" content="SQL Audit MCP Server for AI Agents — DeltaScope" />
-  <meta property="og:description" content="Offline-first SQL audit MCP server for MySQL, TiDB, and PostgreSQL. Let AI agents review DDL and DML before execution." />
+  <meta property="og:description" content="Offline-first SQL audit MCP server for MySQL, TiDB, PostgreSQL, and ClickHouse. Let AI agents review DDL and DML before execution." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://deltascope.pages.dev/en/sql-audit-mcp-server" />
   <meta name="twitter:card" content="summary" />
@@ -20,9 +20,9 @@
     "name": "DeltaScope",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "macOS, Linux",
-    "description": "SQL audit MCP server for AI agents. Reviews MySQL, TiDB, and PostgreSQL DDL and DML before execution.",
+    "description": "SQL audit MCP server for AI agents. Reviews MySQL, TiDB, PostgreSQL, and ClickHouse DDL and DML before execution.",
     "url": "https://github.com/Fanduzi/DeltaScope",
-    "softwareVersion": "v1.0.3",
+    "softwareVersion": "v1.1.0",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "license": "https://opensource.org/licenses/Apache-2.0"
   }
@@ -72,7 +72,7 @@
 
   <div class="container">
     <h1>SQL Audit MCP Server for AI Agents</h1>
-    <p>DeltaScope is an <strong>offline-first SQL audit MCP server</strong> that lets AI agents review MySQL, TiDB, and PostgreSQL DDL and DML statements before they reach a database. It runs as a stdio MCP server, exposing an <code>audit_sql</code> tool that AI coding agents call inline during development sessions.</p>
+    <p>DeltaScope is an <strong>offline-first SQL audit MCP server</strong> that lets AI agents review MySQL, TiDB, PostgreSQL, and ClickHouse DDL and DML statements before they reach a database. It runs as a stdio MCP server, exposing an <code>audit_sql</code> tool that AI coding agents call inline during development sessions.</p>
 
     <h2>How it works</h2>
     <p>When an AI agent generates or encounters a SQL statement, it calls DeltaScope's <code>audit_sql</code> MCP tool. DeltaScope parses the SQL, evaluates every applicable rule, and returns structured findings with blockers, warnings, and notices. No database connection is required for offline audit. An optional metadata-aware mode uses read-only table statistics to enrich findings.</p>
@@ -127,7 +127,7 @@ connections:
     dialect: mysql
     connect_timeout: 5s</code></pre>
 
-    <p>MySQL, TiDB, and PostgreSQL all support metadata-aware audit with connect timeout control.</p>
+    <p>MySQL, TiDB, PostgreSQL, and ClickHouse all support metadata-aware audit with connect timeout control.</p>
 
     <h2>Runtime config for the MCP server</h2>
     <pre><code>deltascope-mcp -runtime-config /etc/deltascope/runtime.yaml</code></pre>
@@ -138,11 +138,13 @@ connections:
       <li><strong>MySQL</strong> &mdash; DDL and DML audit with dialect-specific rules</li>
       <li><strong>TiDB</strong> &mdash; use <code>dialect: "tidb"</code> for TiDB-specific parsing</li>
       <li><strong>PostgreSQL</strong> &mdash; DDL and DML audit including constraints and DCL patterns</li>
+      <li><strong>ClickHouse</strong> &mdash; review MergeTree sorting keys and mutations. Set <code>dialect: clickhouse</code> explicitly for live metadata checks.</li>
     </ul>
 
     <div class="links-grid">
       <a href="https://deltascope.pages.dev/en/mysql-ddl-audit-tool">MySQL DDL Audit Tool &rarr;</a>
       <a href="https://deltascope.pages.dev/en/postgresql-ddl-audit-tool">PostgreSQL DDL Audit Tool &rarr;</a>
+      <a href="https://deltascope.pages.dev/en/clickhouse-ddl-audit-tool">ClickHouse DDL Audit Tool &rarr;</a>
       <a href="https://deltascope.pages.dev/en/sql-migration-risk-checker">SQL Migration Risk Checker &rarr;</a>
       <a href="https://deltascope.pages.dev/en/tidb-schema-change-audit">TiDB Schema Change Audit &rarr;</a>
     </div>

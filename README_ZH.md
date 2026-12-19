@@ -55,11 +55,11 @@ brew install --cask deltascope
 固定版本安装：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v1.0.3/install.sh | \
-  DELTASCOPE_VERSION=v1.0.3 sh
+curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v1.1.0/install.sh | \
+  DELTASCOPE_VERSION=v1.1.0 sh
 ```
 
-在 Linux amd64 上手动下载时，请使用 [v1.0.3 安装包](https://github.com/Fanduzi/DeltaScope/releases/download/v1.0.3/deltascope_1.0.3_linux_amd64.tar.gz)及其校验清单 [`deltascope_1.0.3_linux_amd64_checksums.txt`](https://github.com/Fanduzi/DeltaScope/releases/download/v1.0.3/deltascope_1.0.3_linux_amd64_checksums.txt)。其他平台的安装包见 [v1.0.3 发布页面](https://github.com/Fanduzi/DeltaScope/releases/tag/v1.0.3)。
+在 Linux amd64 上手动下载时，请使用 [v1.1.0 安装包](https://github.com/Fanduzi/DeltaScope/releases/download/v1.1.0/deltascope_1.1.0_linux_amd64.tar.gz)及其校验清单 [`deltascope_1.1.0_linux_amd64_checksums.txt`](https://github.com/Fanduzi/DeltaScope/releases/download/v1.1.0/deltascope_1.1.0_linux_amd64_checksums.txt)。其他平台的安装包见 [v1.1.0 发布页面](https://github.com/Fanduzi/DeltaScope/releases/tag/v1.1.0)。
 
 ### 稳定性与维护策略
 
@@ -256,7 +256,7 @@ deltascope audit --file ./migrations.sql --format github-summary --fail-on none 
 单步完成审核、内联注解和任务摘要。从 v1.0.1 起，安装步骤会在解压前验证发布包的 SHA-256 校验值。
 
 ```yaml
-- uses: Fanduzi/deltascope@v1.0.3
+- uses: Fanduzi/deltascope@v1.1.0
   with:
     dialect: postgresql
     preset: safety

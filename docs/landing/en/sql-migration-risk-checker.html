@@ -4,10 +4,10 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>SQL Migration Risk Checker for CI and AI Workflows — DeltaScope</title>
-  <meta name="description" content="DeltaScope is an offline-first SQL migration risk checker for MySQL, TiDB, and PostgreSQL. Audit DDL and DML in CI pipelines, via MCP for AI agents, or through the Go SDK." />
+  <meta name="description" content="DeltaScope is an offline-first SQL migration risk checker for MySQL, TiDB, PostgreSQL, and ClickHouse. Audit DDL and DML in CI pipelines, via MCP for AI agents, or through the Go SDK." />
   <link rel="canonical" href="https://deltascope.pages.dev/en/sql-migration-risk-checker" />
   <meta property="og:title" content="SQL Migration Risk Checker for CI and AI Workflows — DeltaScope" />
-  <meta property="og:description" content="Offline-first SQL migration risk checker for MySQL, TiDB, and PostgreSQL. Audit DDL and DML in CI, via MCP for AI agents, or through the Go SDK." />
+  <meta property="og:description" content="Offline-first SQL migration risk checker for MySQL, TiDB, PostgreSQL, and ClickHouse. Audit DDL and DML in CI, via MCP for AI agents, or through the Go SDK." />
   <meta property="og:type" content="website" />
   <meta property="og:url" content="https://deltascope.pages.dev/en/sql-migration-risk-checker" />
   <meta name="twitter:card" content="summary" />
@@ -20,9 +20,9 @@
     "name": "DeltaScope",
     "applicationCategory": "DeveloperApplication",
     "operatingSystem": "macOS, Linux",
-    "description": "Offline-first SQL migration risk checker for MySQL, TiDB, and PostgreSQL. Audits DDL and DML in CI, via MCP for AI agents, or through the Go SDK.",
+    "description": "Offline-first SQL migration risk checker for MySQL, TiDB, PostgreSQL, and ClickHouse. Audits DDL and DML in CI, via MCP for AI agents, or through the Go SDK.",
     "url": "https://github.com/Fanduzi/DeltaScope",
-    "softwareVersion": "v1.0.3",
+    "softwareVersion": "v1.1.0",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "license": "https://opensource.org/licenses/Apache-2.0"
   }
@@ -72,7 +72,7 @@
 
   <div class="container">
     <h1>SQL Migration Risk Checker for CI and AI Workflows</h1>
-    <p>DeltaScope is an <strong>offline-first SQL migration risk checker</strong> for MySQL, TiDB, and PostgreSQL. It reviews both DDL and DML statements, returning structured findings with <span class="badge badge-blocker">blocker</span>, <span class="badge badge-warn">warning</span>, and <span class="badge badge-notice">notice</span> severities. Use it from the CLI, in CI pipelines, via HTTP service, through the MCP server for AI agents, or embed it via the Go SDK.</p>
+    <p>DeltaScope is an <strong>offline-first SQL migration risk checker</strong> for MySQL, TiDB, PostgreSQL, and ClickHouse. It reviews both DDL and DML statements, returning structured findings with <span class="badge badge-blocker">blocker</span>, <span class="badge badge-warn">warning</span>, and <span class="badge badge-notice">notice</span> severities. Use it from the CLI, in CI pipelines, via HTTP service, through the MCP server for AI agents, or embed it via the Go SDK.</p>
 
     <h2>Catch risky SQL before it ships</h2>
 
@@ -134,6 +134,7 @@ Statement 1: DELETE
     <div class="links-grid">
       <a href="https://deltascope.pages.dev/en/mysql-ddl-audit-tool">MySQL DDL Audit Tool &rarr;</a>
       <a href="https://deltascope.pages.dev/en/postgresql-ddl-audit-tool">PostgreSQL DDL Audit Tool &rarr;</a>
+      <a href="https://deltascope.pages.dev/en/clickhouse-ddl-audit-tool">ClickHouse DDL Audit Tool &rarr;</a>
       <a href="https://github.com/Fanduzi/DeltaScope/releases">Releases &rarr;</a>
       <a href="https://github.com/Fanduzi/DeltaScope#quick-start">Quick Start &rarr;</a>
     </div>
@@ -151,7 +152,7 @@ Statement 1: DELETE
     <div class="faq">
       <details>
         <summary>Which databases does it support?</summary>
-        <div>MySQL, TiDB, and PostgreSQL. Select the dialect with <code>--dialect mysql|tidb|postgresql</code>.</div>
+        <div>MySQL, TiDB, PostgreSQL, and ClickHouse. Select the dialect with <code>--dialect mysql|tidb|postgresql|clickhouse</code>.</div>
       </details>
       <details>
         <summary>How do severity levels work?</summary>
