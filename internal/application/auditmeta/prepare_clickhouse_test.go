@@ -177,3 +177,10 @@ func TestPrepareClickHouseDropIfExistsDoesNotRequireSchemaInference(t *testing.T
 		t.Fatalf("expected empty schema with none source for DROP IF EXISTS, got schema=%q source=%q", prepared.Schema, prepared.SchemaSource)
 	}
 }
+
+func TestClickHouseRenameInfersOnlySourceTables(t *testing.T) {
+	targets, err := collectTargetTables(context.Background(), "RENAME TABLE a TO b, c TO d", spec.DialectClickHouse)
+	if err != nil || len(targets) != 2 || targets[0].Name != "a" || targets[1].Name != "c" || !targets[0].RequiresExisting || !targets[1].RequiresExisting {
+		t.Fatalf("targets=%+v err=%v", targets, err)
+	}
+}

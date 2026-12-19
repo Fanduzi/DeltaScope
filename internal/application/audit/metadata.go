@@ -217,16 +217,31 @@ func enrichStatementsWithMetadataLimits(ctx context.Context, dialect spec.Dialec
 			return nil, fmt.Errorf("resolve index owner: %w", err)
 		}
 		if tableName != "" && (metadataSchema != "" || statement.DDL == nil || !statement.DDL.PGTableIfExists) {
-			key := [2]string{metadataSchema, tableName}
-			snapshot, ok := snapshots[key]
-			if !ok {
-				snapshot, err = request.Provider.LoadTableSnapshot(ctx, dialect, metadataSchema, tableName)
-				if err != nil {
-					return nil, fmt.Errorf("load table snapshot for %s: %w", tableName, err)
-				}
-				snapshots[key] = snapshot
+			targets := []spec.Table{{Schema: metadataSchema, Name: tableName}}
+			rename := dialect == spec.DialectClickHouse && statement.DDL != nil && statement.DDL.Operation == spec.DDLOperationRenameTable
+			if rename {
+				targets = statement.DDL.RenameSourceTables()
 			}
-			metadata.TargetTable = snapshot
+			for j, target := range targets {
+				if rename && target.Schema == "" {
+					target.Schema = strings.TrimSpace(request.Schema)
+				}
+				key := [2]string{target.Schema, target.Name}
+				snapshot, ok := snapshots[key]
+				if !ok {
+					snapshot, err = request.Provider.LoadTableSnapshot(ctx, dialect, target.Schema, target.Name)
+					if err != nil {
+						return nil, fmt.Errorf("load table snapshot for %s: %w", target.Name, err)
+					}
+					snapshots[key] = snapshot
+				}
+				if j == 0 {
+					metadata.TargetTable = snapshot
+				}
+				if rename {
+					metadata.TargetTables = append(metadata.TargetTables, spec.TargetBinding{Table: target, Snapshot: snapshot})
+				}
+			}
 		}
 
 		if dialect == spec.DialectClickHouse && statement.DDL != nil && statement.DDL.ClickHouse != nil &&
@@ -275,7 +290,7 @@ func enrichStatementsWithMetadataLimits(ctx context.Context, dialect spec.Dialec
 			metadata.TargetTable.ClickHouse = &chSnap
 		}
 
-		if metadata.Schema != "" || metadata.Instance != nil || metadata.TargetTable != nil || metadata.Version != nil {
+		if metadata.Schema != "" || metadata.Instance != nil || metadata.TargetTable != nil || len(metadata.TargetTables) != 0 || metadata.Version != nil {
 			enriched[i].Metadata = metadata
 		}
 

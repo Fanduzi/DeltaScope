@@ -3,6 +3,7 @@ package ddl
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/Fanduzi/DeltaScope/internal/domain/policy"
@@ -50,23 +51,30 @@ func (r chTableExistsRequireRule) AppliesTo(statement spec.Statement) bool {
 }
 
 func (r chTableExistsRequireRule) Evaluate(_ context.Context, statement spec.Statement) ([]rule.Finding, error) {
-	if !r.AppliesTo(statement) {
+	if !r.AppliesTo(statement) || statement.Metadata == nil {
 		return nil, nil
 	}
-	snapshot, ok := targetTableSnapshot(statement)
-	if !ok || snapshot == nil || snapshot.Exists {
-		return nil, nil
+	targets := statement.Metadata.TargetTables
+	if len(targets) == 0 {
+		name := chTableName(statement)
+		if statement.DML != nil {
+			name = statement.DML.MutationTargetTables()[0].Name
+		}
+		targets = []spec.TargetBinding{{Table: spec.Table{Name: name}, Snapshot: statement.Metadata.TargetTable}}
 	}
-	name := chTableName(statement)
-	if name == "" && statement.DML != nil && len(statement.DML.MutationTargetTables()) > 0 {
-		name = statement.DML.MutationTargetTables()[0].Name
+	var findings []rule.Finding
+	for _, target := range targets {
+		if target.Snapshot == nil || target.Snapshot.Exists {
+			continue
+		}
+		findings = append(findings, rule.Finding{
+			Level:      r.level,
+			Message:    fmt.Sprintf("target ClickHouse table %q does not exist in live metadata", target.Table.Name),
+			Suggestion: "create the table first or check the database/table name spelling (ClickHouse identifiers are case-sensitive)",
+			Metadata:   map[string]any{"table": target.Table.Name, "schema": target.Snapshot.Schema},
+		})
 	}
-	return []rule.Finding{{
-		Level:      r.level,
-		Message:    fmt.Sprintf("target ClickHouse table %q does not exist in live metadata", name),
-		Suggestion: "create the table first or check the database/table name spelling (ClickHouse identifiers are case-sensitive)",
-		Metadata:   map[string]any{"table": name, "schema": snapshot.Schema},
-	}}, nil
+	return findings, nil
 }
 
 // 38. ddl.ch.table.create.exists.forbid (metadata-aware: system.tables)
@@ -233,7 +241,7 @@ func (r chClusterExistsRequireRule) AppliesTo(statement spec.Statement) bool {
 	if statement.Dialect != spec.DialectClickHouse {
 		return false
 	}
-	return chReferencedClusterName(statement) != ""
+	return len(chReferencedClusterNames(statement)) > 0
 }
 
 func (r chClusterExistsRequireRule) Evaluate(_ context.Context, statement spec.Statement) ([]rule.Finding, error) {
@@ -247,35 +255,50 @@ func (r chClusterExistsRequireRule) Evaluate(_ context.Context, statement spec.S
 	if !inst.ClustersKnown {
 		return nil, nil
 	}
-	cluster := chReferencedClusterName(statement)
-	if cluster == "" || inst.Clusters[cluster] {
-		return nil, nil
+	var findings []rule.Finding
+	for _, cluster := range chReferencedClusterNames(statement) {
+		if !inst.Clusters[cluster] {
+			findings = append(findings, rule.Finding{
+				Level:      r.level,
+				Message:    fmt.Sprintf("ClickHouse cluster %q was not found in live system.clusters", cluster),
+				Suggestion: "check the exact case-sensitive cluster name configured in system.clusters",
+				Metadata:   map[string]any{"cluster": cluster},
+			})
+		}
 	}
-	return []rule.Finding{{
-		Level:      r.level,
-		Message:    fmt.Sprintf("ClickHouse cluster %q was not found in live system.clusters", cluster),
-		Suggestion: "check the exact case-sensitive cluster name configured in system.clusters",
-		Metadata:   map[string]any{"cluster": cluster},
-	}}, nil
+	return findings, nil
 }
 
-func chReferencedClusterName(statement spec.Statement) string {
-	if statement.DDL != nil && statement.DDL.ClickHouse != nil {
-		if c := strings.TrimSpace(statement.DDL.ClickHouse.OnCluster); c != "" {
-			return c
+func (r chClusterExistsRequireRule) EvidenceGaps(statement spec.Statement) []rule.EvidenceGap {
+	if statement.Metadata == nil || statement.Metadata.Instance == nil {
+		return nil
+	}
+	inst := statement.Metadata.Instance.ClickHouse
+	if inst == nil || inst.ClustersKnown || !r.AppliesTo(statement) {
+		return nil
+	}
+	return []rule.EvidenceGap{{ReasonCode: "metadata_unavailable", RequiredFacts: []string{"instance.clickhouse_clusters"}}}
+}
+
+func chReferencedClusterNames(statement spec.Statement) []string {
+	var names []string
+	add := func(name string) {
+		name = strings.TrimSpace(name)
+		if name != "" && !slices.Contains(names, name) {
+			names = append(names, name)
 		}
-		if statement.DDL.ClickHouse.Distributed != nil {
-			if c := strings.TrimSpace(statement.DDL.ClickHouse.Distributed.Cluster); c != "" {
-				return c
-			}
+	}
+	if statement.DDL != nil && statement.DDL.ClickHouse != nil {
+		ch := statement.DDL.ClickHouse
+		add(ch.OnCluster)
+		if ch.Distributed != nil {
+			add(ch.Distributed.Cluster)
 		}
 	}
 	if statement.DML != nil && statement.DML.ClickHouse != nil {
-		if c := strings.TrimSpace(statement.DML.ClickHouse.OnCluster); c != "" {
-			return c
-		}
+		add(statement.DML.ClickHouse.OnCluster)
 	}
-	return ""
+	return names
 }
 
 // 42. ddl.ch.distributed.local_table.exists.require (metadata-aware: system.tables)

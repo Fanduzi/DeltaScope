@@ -2,6 +2,8 @@ package audit
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -131,5 +133,66 @@ func TestAuditClickHousePrimaryKeyPrefix(t *testing.T) {
 		if (len(got) > 0) != tc.mismatch {
 			t.Errorf("primary key %s, order by %s: findings = %+v", tc.pk, tc.order, got)
 		}
+	}
+}
+
+func TestAuditClickHouseClusterEvidence(t *testing.T) {
+	req := Request{
+		SQL:     "CREATE TABLE t ON CLUSTER prod (id UInt64) ENGINE=MergeTree ORDER BY id",
+		Dialect: spec.DialectClickHouse, Preset: "safety",
+	}
+	for _, provider := range []MetadataProvider{nil, &fakeMetadataProvider{}, &fakeMetadataProvider{instance: &spec.InstanceFacts{}}} {
+		req.MetadataProvider = provider
+		result, err := AuditSQL(context.Background(), req)
+		if err != nil || result.Verdict != report.VerdictPass || result.Coverage.Status != report.CoverageComplete || len(result.Statements[0].EvidenceGaps) != 0 {
+			t.Fatalf("without live ClickHouse facts: %+v, %v", result, err)
+		}
+	}
+
+	inst := &spec.ClickHouseInstanceFacts{}
+	req.MetadataProvider = &fakeMetadataProvider{instance: &spec.InstanceFacts{ClickHouse: inst}}
+	req.SQL = "CREATE TABLE dist ON CLUSTER prod AS t ENGINE=Distributed('typo', 'db', 't', rand())"
+	result, err := AuditSQL(context.Background(), req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "ddl.ch.cluster.exists.require"
+	gaps := result.Statements[0].EvidenceGaps
+	if len(gaps) != 1 || gaps[0].RuleID != id || gaps[0].ReasonCode != "metadata_unavailable" ||
+		!slices.Equal(gaps[0].RequiredFacts, []string{"instance.clickhouse_clusters"}) || result.Coverage.Status != report.CoverageUnverified {
+		t.Fatalf("unavailable clusters: %+v", result.Statements[0])
+	}
+
+	inst.ClustersKnown = true
+	inst.Clusters = map[string]bool{"prod": true}
+	for _, cluster := range []string{"prod", "typo"} {
+		req.SQL = "CREATE TABLE dist ON CLUSTER " + cluster + " AS t ENGINE=Distributed('typo', 'db', 't', rand())"
+		result, err = AuditSQL(context.Background(), req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := t05FindingsByRule(result, 0, id); len(got) != 1 || got[0].Metadata["cluster"] != "typo" || len(result.Statements[0].EvidenceGaps) != 0 {
+			t.Errorf("expected one missing cluster, got %+v", result.Statements[0])
+		}
+	}
+}
+
+func TestAuditClickHouseRenameSources(t *testing.T) {
+	provider := &fakeMetadataProvider{snapshot: &spec.TableSnapshot{Exists: false}}
+	result, err := AuditSQL(context.Background(), Request{
+		Dialect: spec.DialectClickHouse, Schema: "db", MetadataProvider: provider,
+		SQL: "RENAME TABLE other.a TO b, c TO d; RENAME DATABASE old_db TO new_db; RENAME DICTIONARY old_dict TO new_dict",
+	})
+	if !errors.Is(err, ErrUnsupportedStatement) {
+		t.Fatalf("expected unsupported non-table renames, got %v", err)
+	}
+	if !slices.Equal(provider.tableCalls, []string{"a", "c"}) || !slices.Equal(provider.tableSchemas, []string{"other", "db"}) {
+		t.Fatalf("lookups: %v %v", provider.tableSchemas, provider.tableCalls)
+	}
+	if got := t05FindingsByRule(result, 0, "ddl.ch.table.exists.require"); len(got) != 2 || got[0].Metadata["table"] != "a" || got[1].Metadata["table"] != "c" {
+		t.Errorf("missing sources: %+v", got)
+	}
+	if len(result.Unsupported) != 2 || result.Unsupported[0].Feature != "rename_database" || result.Unsupported[1].Feature != "rename_dictionary" {
+		t.Errorf("unsupported: %+v", result.Unsupported)
 	}
 }

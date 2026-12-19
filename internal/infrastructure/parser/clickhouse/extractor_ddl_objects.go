@@ -194,6 +194,14 @@ func extractTruncateTable(stmt *spec.Statement, n *chparser.TruncateTable) {
 }
 
 func extractRenameStmt(stmt *spec.Statement, n *chparser.RenameStmt) {
+	if n.RenameTarget != chparser.KeywordTable {
+		stmt.Unsupported = &spec.UnsupportedDetail{
+			Feature: "rename_" + strings.ToLower(n.RenameTarget),
+			Reason:  "clickhouse RENAME " + n.RenameTarget + " is recognized but not yet audited",
+			SQL:     stmt.RawSQL,
+		}
+		return
+	}
 	ch := &spec.ClickHouseDDL{
 		OnCluster: extractClusterName(n.OnCluster),
 	}

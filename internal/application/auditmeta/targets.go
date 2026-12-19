@@ -78,9 +78,15 @@ func collectTargetTables(ctx context.Context, sqlText string, dialect spec.Diale
 
 func statementTargets(statement spec.Statement) []schemaTarget {
 	if statement.DDL != nil {
+		tables := statement.DDL.TableTargets()
 		switch statement.DDL.Operation {
 		case spec.DDLOperationCreateTable, spec.DDLOperationAlterTable, spec.DDLOperationDropTable, spec.DDLOperationTruncateTable, spec.DDLOperationOptimizeTable:
 			// approved table-backed metadata targets
+		case spec.DDLOperationRenameTable:
+			if statement.Dialect != spec.DialectClickHouse {
+				return nil
+			}
+			tables = statement.DDL.RenameSourceTables()
 		default:
 			return nil
 		}
@@ -91,7 +97,6 @@ func statementTargets(statement spec.Statement) []schemaTarget {
 		if statement.Dialect == spec.DialectClickHouse && statement.DDL.ClickHouse != nil && statement.DDL.ClickHouse.IfExists {
 			requiresExisting = false
 		}
-		tables := statement.DDL.TableTargets()
 		if statement.DDL.Operation == spec.DDLOperationAlterTable && len(tables) > 1 &&
 			!ddlContainsExchangePartition(statement.DDL) {
 			// ALTER targets after the first are rename destinations. They are

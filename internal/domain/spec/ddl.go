@@ -278,6 +278,16 @@ func (d *DDL) TableTargets() []Table {
 	return nil
 }
 
+// RenameSourceTables returns the existing tables from the ordered source/destination pairs.
+func (d *DDL) RenameSourceTables() []Table {
+	targets := d.TableTargets()
+	sources := make([]Table, 0, (len(targets)+1)/2)
+	for i := 0; i < len(targets); i += 2 {
+		sources = append(sources, targets[i])
+	}
+	return sources
+}
+
 // RenameStatementForm reports whether the statement carries rename
 // semantics in the flattened endpoint layout: a standalone RENAME TABLE
 // or an ALTER TABLE whose first action renames the table. Consumers that

@@ -599,18 +599,18 @@ type corpusInstanceFacts struct {
 	// The T24/#103 MySQL resource-group premise facts — every one is a
 	// separate known/answer pair so a fixture can prove a refusal, prove
 	// a proceeding world, or leave the premise unproven to pin the gap.
-	MySQLResourceGroupFeatureSupported bool            `yaml:"mysql_resource_group_feature_supported,omitempty"`
-	MySQLResourceGroupFeatureKnown     bool            `yaml:"mysql_resource_group_feature_known,omitempty"`
-	MySQLResourceGroupPriorityCapable  bool            `yaml:"mysql_resource_group_priority_capable,omitempty"`
-	MySQLResourceGroupPriorityCapKnown bool            `yaml:"mysql_resource_group_priority_cap_known,omitempty"`
-	MySQLHostVCPUs                     uint64          `yaml:"mysql_host_vcpus,omitempty"`
-	MySQLHostVCPUsKnown                bool            `yaml:"mysql_host_vcpus_known,omitempty"`
-	MySQLResourceGroupAdmin            bool            `yaml:"mysql_resource_group_admin,omitempty"`
+	MySQLResourceGroupFeatureSupported bool              `yaml:"mysql_resource_group_feature_supported,omitempty"`
+	MySQLResourceGroupFeatureKnown     bool              `yaml:"mysql_resource_group_feature_known,omitempty"`
+	MySQLResourceGroupPriorityCapable  bool              `yaml:"mysql_resource_group_priority_capable,omitempty"`
+	MySQLResourceGroupPriorityCapKnown bool              `yaml:"mysql_resource_group_priority_cap_known,omitempty"`
+	MySQLHostVCPUs                     uint64            `yaml:"mysql_host_vcpus,omitempty"`
+	MySQLHostVCPUsKnown                bool              `yaml:"mysql_host_vcpus_known,omitempty"`
+	MySQLResourceGroupAdmin            bool              `yaml:"mysql_resource_group_admin,omitempty"`
 	ClickHouseClusters                 []string          `yaml:"clickhouse_clusters,omitempty"`
 	ClickHouseDatabases                map[string]string `yaml:"clickhouse_databases,omitempty"`
-	MySQLResourceGroupAdminKnown       bool            `yaml:"mysql_resource_group_admin_known,omitempty"`
-	MySQLResourceGroupBound            map[string]bool `yaml:"mysql_resource_group_bound,omitempty"`
-	MySQLResourceGroupBoundComplete    bool            `yaml:"mysql_resource_group_bound_complete,omitempty"`
+	MySQLResourceGroupAdminKnown       bool              `yaml:"mysql_resource_group_admin_known,omitempty"`
+	MySQLResourceGroupBound            map[string]bool   `yaml:"mysql_resource_group_bound,omitempty"`
+	MySQLResourceGroupBoundComplete    bool              `yaml:"mysql_resource_group_bound_complete,omitempty"`
 	// The ordinary-client read-only gate premises (T24-R4): the global
 	// variables and the subject's SUPER/CONNECTION_ADMIN exemption —
 	// RESOURCE_GROUP_ADMIN alone never answers it.
