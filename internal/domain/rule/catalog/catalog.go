@@ -439,6 +439,8 @@ func descriptionForRule(ruleID string, policy domainpolicy.RulePolicy, metadataA
 
 func statementKindsForRule(ruleID string) []string {
 	switch {
+	case ruleID == "ddl.ch.table.exists.require", ruleID == "ddl.ch.cluster.exists.require", ruleID == "ddl.ch.parts.active.max_count":
+		return []string{"ddl", "dml"}
 	case strings.HasPrefix(ruleID, "ddl."):
 		return []string{"ddl"}
 	case strings.HasPrefix(ruleID, "dml."):

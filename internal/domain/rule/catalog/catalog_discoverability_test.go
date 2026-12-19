@@ -3,6 +3,7 @@ package catalog
 
 import (
 	"encoding/json"
+	"slices"
 	"sort"
 	"testing"
 
@@ -506,4 +507,13 @@ func equalFold(a, b string) bool {
 		}
 	}
 	return true
+}
+
+func TestClickHouseMetadataRuleKinds(t *testing.T) {
+	for _, id := range []string{"ddl.ch.table.exists.require", "ddl.ch.cluster.exists.require", "ddl.ch.parts.active.max_count"} {
+		entry, ok := Lookup(id)
+		if !ok || !slices.Equal(entry.StatementKinds, []string{"ddl", "dml"}) {
+			t.Errorf("%s: statement kinds = %v", id, entry.StatementKinds)
+		}
+	}
 }
