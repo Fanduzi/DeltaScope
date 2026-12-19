@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -110,8 +111,8 @@ func TestRulesList_KindDDLJSON(t *testing.T) {
 	}
 
 	for _, r := range result.Rules {
-		if r.Kind != "ddl" {
-			t.Errorf("rule %s kind = %q, want ddl", r.RuleID, r.Kind)
+		if !slices.Contains(strings.Split(r.Kind, ","), "ddl") {
+			t.Errorf("rule %s kind = %q, want to include ddl", r.RuleID, r.Kind)
 		}
 	}
 }

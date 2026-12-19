@@ -64,7 +64,7 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 		Use:   "audit",
 		Short: "Audit SQL from flags, files, or stdin",
 		Long: "Audit SQL in offline mode or enrich the same audit engine with live metadata.\n" +
-			"When connection flags are present, DeltaScope uses metadata-aware mode, auto-detects the dialect, and infers schema when possible for mysql, tidb, postgresql, and clickhouse connections.\n" +
+			"With connection flags, DeltaScope infers the schema when possible and auto-detects the dialect for MySQL and TiDB. For PostgreSQL use --dialect postgresql. ClickHouse requires --dialect clickhouse.\n" +
 			"SQL input comes from --sql, --file, --dir, --glob, or stdin. Explicit empty or whitespace-only --sql fails with \"audit: SQL input must not be empty\" and exit 2 without reading stdin.\n" +
 			"Fail Threshold (--fail-on) controls process exit only; it does not change Verdict.\n" +
 			"Exit codes:\n" +
