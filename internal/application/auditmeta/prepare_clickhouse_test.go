@@ -116,35 +116,34 @@ func TestPrepareClickHouseDatabaseSchemaConflictRejected(t *testing.T) {
 	}
 }
 
-func TestPrepareFallsBackToClickHouseWhenMySQLAndPostgresOpenFail(t *testing.T) {
+func TestPrepareWithoutDialectNeverOpensClickHouse(t *testing.T) {
 	t.Parallel()
 
-	chClient := &fakeClient{
-		detectDialect:  spec.DialectClickHouse,
-		schemasByTable: map[string][]string{"events": {"analytics"}},
-	}
 	calls := 0
-	prepared, err := Prepare(context.Background(), Request{
+	_, err := Prepare(context.Background(), Request{
 		SQL:        "ALTER TABLE events ADD COLUMN payload String",
 		Connection: ConnectionConfig{Host: "127.0.0.1", Port: 9000, User: "deltascope"},
 		OpenClient: func(config ConnectionConfig) (Client, error) {
 			calls++
 			if config.Dialect == spec.DialectClickHouse {
-				return chClient, nil
+				t.Fatal("ClickHouse requires explicit dialect selection")
 			}
 			return nil, errors.New("protocol mismatch")
 		},
 	})
-	if err != nil {
-		t.Fatalf("Prepare() error: %v", err)
+	if err == nil || calls != 2 {
+		t.Fatalf("expected failed MySQL and PostgreSQL attempts, got calls=%d err=%v", calls, err)
 	}
-	t.Cleanup(func() { _ = prepared.Client.Close() })
+}
 
-	if calls != 3 {
-		t.Fatalf("expected 3 open calls (mysql, pg, clickhouse), got %d", calls)
-	}
-	if prepared.Dialect != spec.DialectClickHouse || prepared.Schema != "analytics" {
-		t.Fatalf("unexpected prepared audit: %+v", prepared)
+func TestClickHouseSelectCTEHasNoMutationTarget(t *testing.T) {
+	t.Parallel()
+
+	client := &caseSensitiveFakeClient{fakeClient: &fakeClient{}}
+	schema, source, err := resolveSchema(context.Background(), client,
+		"WITH src AS (SELECT id FROM analytics.events) SELECT id FROM src", spec.DialectClickHouse, "", "", "", nil)
+	if err != nil || schema != "" || source != "none" || len(client.seenTables) != 0 {
+		t.Fatalf("schema=%q source=%q lookups=%v err=%v", schema, source, client.seenTables, err)
 	}
 }
 

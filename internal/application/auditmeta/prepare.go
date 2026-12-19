@@ -350,12 +350,6 @@ func openPreparedClient(config ConnectionConfig, explicitSchema string, openClie
 	if postgresErr == nil {
 		return postgresClient, nil
 	}
-	fallbackCH := unknownDialectCatalogHint(config, explicitSchema)
-	fallbackCH.Dialect = spec.DialectClickHouse
-	chClient, chErr := openClient(fallbackCH)
-	if chErr == nil {
-		return chClient, nil
-	}
 	return nil, err
 }
 

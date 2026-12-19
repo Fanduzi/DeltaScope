@@ -13,7 +13,7 @@ These flags apply to all subcommands.
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--config` | string | (none) | Path to YAML policy config file. When omitted, `policy.Default()` is used. |
-| `--dialect` | string | `mysql` | SQL dialect: `mysql`, `tidb`, `postgresql`, or `clickhouse`. ClickHouse is pure Go and available in all builds. PostgreSQL requires a PG-capable DeltaScope binary. Starting with the `v0.17.0` public release line, the supported macOS and Linux `deltascope` archives are PG-capable, so PostgreSQL offline audit uses the normal main CLI path. In metadata-aware mode, dialect is auto-detected from the live instance; an explicit `--dialect` that conflicts with the detected dialect causes exit 2. |
+| `--dialect` | string | `mysql` | SQL dialect: `mysql`, `tidb`, `postgresql`, or `clickhouse`. ClickHouse is pure Go and available in all builds. PostgreSQL requires a PG-capable DeltaScope binary. Starting with the `v0.17.0` public release line, the supported macOS and Linux `deltascope` archives are PG-capable, so PostgreSQL offline audit uses the normal main CLI path. ClickHouse metadata connections require explicit `--dialect clickhouse`. For MySQL/TiDB, the live instance determines the dialect. An explicit `--dialect` that conflicts with the detected dialect causes exit 2. |
 | `--quiet` | bool | false | Suppress non-result output. With markdown output, each finding is printed as a single line; JSON output is unchanged. |
 | `--version` | bool | false | Print the build version and compiled dialects, then exit. Release archives print the release tag. Source and `go install @main` builds print Go module or VCS information. |
 
