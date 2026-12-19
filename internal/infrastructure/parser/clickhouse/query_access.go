@@ -57,6 +57,9 @@ type chSourceRef struct {
 }
 
 func (r chSourceRef) key() string {
+	if r.Table == "" {
+		return r.Column
+	}
 	if r.Schema != "" {
 		return r.Schema + "." + r.Table + "." + r.Column
 	}
@@ -95,6 +98,7 @@ type chScope struct {
 	defaultSchema string
 	parent        *chScope
 	ctes          map[string]map[string][]chSourceRef
+	scalarAliases map[string][]chSourceRef
 	entries       []chScopeEntry
 	byAlias       map[string]chScopeEntry
 	byName        map[string][]chScopeEntry
@@ -303,6 +307,7 @@ func analyzeCHSelectQuery(sq *chparser.SelectQuery, parent *chScope) chStmtFacts
 
 	// 1. CTEs: support both standard `WITH name AS (SELECT ...)` (Expr=name, Alias=SelectQuery)
 	// and ClickHouse-native `WITH (SELECT ...) AS name` (Expr=SubQuery, Alias=name).
+	var scalars []*chparser.CTEStmt
 	if sq.With != nil {
 		for _, cte := range sq.With.CTEs {
 			if cte == nil {
@@ -331,8 +336,7 @@ func analyzeCHSelectQuery(sq *chparser.SelectQuery, parent *chScope) chStmtFacts
 					})
 				}
 			} else {
-				// ClickHouse scalar WITH expr AS alias (e.g. WITH 1 AS x)
-				analyzeCHExpr(cte.Expr, scope, "projection", &facts)
+				scalars = append(scalars, cte)
 			}
 		}
 	}
@@ -340,6 +344,15 @@ func analyzeCHSelectQuery(sq *chparser.SelectQuery, parent *chScope) chStmtFacts
 	// 2. FROM / JOIN sources
 	if sq.From != nil && sq.From.Expr != nil {
 		analyzeCHFromExpr(sq.From.Expr, scope, &facts)
+	}
+
+	// Scalar WITH expressions can reference columns from this query's FROM clause.
+	if len(scalars) > 0 {
+		scope.scalarAliases = make(map[string][]chSourceRef, len(scalars))
+		for _, cte := range scalars {
+			sources := analyzeCHExpr(cte.Expr, scope, "projection", &facts)
+			scope.scalarAliases[extractCTEAlias(cte)] = sources
+		}
 	}
 
 	// 3. SELECT projection items (preserve declaration order!)
@@ -397,11 +410,11 @@ func analyzeCHSelectQuery(sq *chparser.SelectQuery, parent *chScope) chStmtFacts
 		}
 	}
 	if sq.LimitBy != nil {
+		analyzeCHExpr(sq.LimitBy.Limit, scope, "limit", &facts)
 		analyzeCHExpr(sq.LimitBy.ByExpr, scope, "limit", &facts)
 	}
 	if sq.Limit != nil {
-		analyzeCHExpr(sq.Limit.Limit, scope, "limit", &facts)
-		analyzeCHExpr(sq.Limit.Offset, scope, "limit", &facts)
+		analyzeCHExpr(sq.Limit, scope, "limit", &facts)
 	}
 
 	// 5. Set operations (UNION ALL / UNION DISTINCT / EXCEPT / INTERSECT)
@@ -613,12 +626,24 @@ func analyzeCHExpr(expr chparser.Expr, scope *chScope, usage string, facts *chSt
 		return nil
 	}
 	switch v := expr.(type) {
-	case *chparser.NumberLiteral, *chparser.StringLiteral, *chparser.BoolLiteral, *chparser.NullLiteral, *chparser.NotNullLiteral, *chparser.IntervalExpr:
+	case *chparser.NumberLiteral, *chparser.StringLiteral, *chparser.BoolLiteral, *chparser.NullLiteral, *chparser.NotNullLiteral:
+		return nil
+	case *chparser.IntervalExpr:
+		return analyzeCHExpr(v.Expr, scope, usage, facts)
+	case *chparser.LimitClause:
+		analyzeCHExpr(v.Limit, scope, usage, facts)
+		analyzeCHExpr(v.Offset, scope, usage, facts)
 		return nil
 	case *chparser.ColumnExpr:
 		return analyzeCHExpr(v.Expr, scope, usage, facts)
 	case *chparser.OrderExpr:
-		return analyzeCHExpr(v.Expr, scope, usage, facts)
+		sources := analyzeCHExpr(v.Expr, scope, usage, facts)
+		if fill := v.Fill; fill != nil {
+			for _, bound := range []chparser.Expr{fill.From, fill.To, fill.Step, fill.Staleness} {
+				analyzeCHExpr(bound, scope, usage, facts)
+			}
+		}
+		return sources
 	case *chparser.AliasExpr:
 		return analyzeCHExpr(v.Expr, scope, usage, facts)
 	case *chparser.Ident:
@@ -642,7 +667,10 @@ func analyzeCHExpr(expr chparser.Expr, scope *chScope, usage string, facts *chSt
 					return resolveColumnFromEntry(e, colName, usage, facts)
 				}
 			}
-			return resolveQualifiedColumn(tblName, colName, scope, usage, facts)
+			facts.unresolved = append(facts.unresolved, UnresolvedFact{
+				Reference: "qualified_column", Reason: "ambiguous_reference",
+			})
+			return nil
 		default:
 			facts.reasons = append(facts.reasons, "unsupported_traversal")
 			return nil
@@ -657,6 +685,14 @@ func analyzeCHExpr(expr chparser.Expr, scope *chScope, usage string, facts *chSt
 		return resolveUnqualifiedColumn(unquoteIdent(v.Ident.Name), scope, usage, facts)
 	case *chparser.BinaryOperation:
 		left := analyzeCHExpr(v.LeftExpr, scope, usage, facts)
+		// GLOBAL variants also use the IN operator. A bare RHS can name a physical table.
+		if v.Operation == "IN" || v.Operation == "NOT IN" {
+			switch v.RightExpr.(type) {
+			case *chparser.Ident, *chparser.Path, *chparser.NestedIdentifier, *chparser.TableIdentifier:
+				facts.reasons = append(facts.reasons, "unsupported_traversal")
+				return left
+			}
+		}
 		right := analyzeCHExpr(v.RightExpr, scope, usage, facts)
 		return append(left, right...)
 	case *chparser.TernaryOperation:
@@ -778,11 +814,22 @@ func resolveQualifiedColumn(relRef, colName string, scope *chScope, usage string
 }
 
 func resolveUnqualifiedColumn(colName string, scope *chScope, usage string, facts *chStmtFacts) []chSourceRef {
+	for cur := scope; cur != nil; cur = cur.parent {
+		if sources, ok := cur.scalarAliases[colName]; ok {
+			for _, src := range sources {
+				facts.columns = append(facts.columns, ColumnFact{Schema: src.Schema, Table: src.Table, Column: src.Column, Usages: []string{usage}})
+			}
+			return slices.Clone(sources)
+		}
+	}
 	entries := scope.visibleEntries()
 	if len(entries) == 1 {
 		return resolveColumnFromEntry(entries[0], colName, usage, facts)
 	}
 	if len(entries) == 0 {
+		if scope.scalarAliases != nil {
+			facts.unresolved = append(facts.unresolved, UnresolvedFact{Reference: "unqualified_column", Reason: "ambiguous_reference"})
+		}
 		return nil
 	}
 	// Multiple visible tables/CTEs without qualifier -> keep table empty so metadata
@@ -791,7 +838,7 @@ func resolveUnqualifiedColumn(colName string, scope *chScope, usage string, fact
 		Column: colName,
 		Usages: []string{usage},
 	})
-	return nil
+	return []chSourceRef{{Column: colName}}
 }
 
 func resolveColumnFromEntry(entry chScopeEntry, colName, usage string, facts *chStmtFacts) []chSourceRef {

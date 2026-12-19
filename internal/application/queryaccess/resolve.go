@@ -438,6 +438,15 @@ func resolveSourceKeys(state *resolutionState, sources []string, unresolved *[]d
 	out := make([]string, 0, len(sources))
 	for _, src := range sources {
 		parts := strings.SplitN(src, ".", 3)
+		if state.dialect == "clickhouse" && len(parts) == 1 {
+			// resolveColumns already reports missing or ambiguous owners.
+			cols, gaps := resolveUnqualifiedColumn(state, domain.ColumnReference{Column: src})
+			if len(gaps) == 0 {
+				col := cols[0]
+				out = append(out, domain.FormatColumnKey(col.Schema, col.Table, col.Column))
+			}
+			continue
+		}
 		if len(parts) != 2 { // A schema-qualified physical source is already bound.
 			out = append(out, src)
 			continue
