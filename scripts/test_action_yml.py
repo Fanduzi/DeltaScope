@@ -239,7 +239,7 @@ class ActionContractTest(unittest.TestCase):
             self.assertIn(name, self.inputs)
             self.assertEqual(self.inputs[name]["default"], default, name)
             self.assertTrue(self.inputs[name]["description"], name)
-        self.assertEqual(self.inputs["dialect"]["description"], "SQL dialect: mysql | tidb | postgresql")
+        self.assertEqual(self.inputs["dialect"]["description"], "SQL dialect: mysql | tidb | postgresql | clickhouse")
         self.assertEqual(self.inputs["fail-on"]["description"],
                          "Fail Threshold for non-zero exit: blocker | warning | notice | none")
         self.assertIn("safety | standard | strict", self.inputs["preset"]["description"])
@@ -248,7 +248,7 @@ class ActionContractTest(unittest.TestCase):
             self.assertEqual(self.outputs[name]["value"],
                              "${{ steps.audit.outputs.%s }}" % name)
         description = self.text.split("description:", 1)[1].splitlines()[0]
-        for token in ("MySQL", "TiDB", "PostgreSQL", "inline annotations", "job summary", "PR comment"):
+        for token in ("MySQL", "TiDB", "PostgreSQL", "ClickHouse", "inline annotations", "job summary", "PR comment"):
             self.assertIn(token, description)
         self.assertIn("using: 'composite'", self.text)
         version_source = (ROOT / "pkg/deltascope/version.go").read_text(encoding="utf-8")
