@@ -45,6 +45,28 @@ func (p *Provider) LoadTableSnapshot(ctx context.Context, _ spec.Dialect, schema
 		&totalBytes,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
+		var caseMatches []string
+		matchRows, matchErr := p.db.QueryContext(ctx, `
+			SELECT name
+			FROM system.tables
+			WHERE database = ? AND lower(name) = lower(?)
+			ORDER BY name
+		`, db, table)
+		if matchErr == nil {
+			for matchRows.Next() {
+				var matched string
+				if scanErr := matchRows.Scan(&matched); scanErr == nil && matched != "" && matched != table {
+					caseMatches = append(caseMatches, matched)
+				}
+			}
+			_ = matchRows.Close()
+		}
+		var chSnap *spec.ClickHouseTableSnapshot
+		if len(caseMatches) > 0 {
+			chSnap = &spec.ClickHouseTableSnapshot{
+				CaseMismatchTables: caseMatches,
+			}
+		}
 		return &spec.TableSnapshot{
 			Schema: db,
 			Exists: false,
@@ -52,6 +74,7 @@ func (p *Provider) LoadTableSnapshot(ctx context.Context, _ spec.Dialect, schema
 				Schema: db,
 				Name:   table,
 			},
+			ClickHouse: chSnap,
 		}, nil
 	}
 	if err != nil {

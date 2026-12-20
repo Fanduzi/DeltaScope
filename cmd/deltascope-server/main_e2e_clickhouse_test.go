@@ -9,6 +9,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -19,13 +22,78 @@ const (
 	chHTTPPassword          = "deltascope_pw"
 )
 
+func readClickHouseE2EFixture(t *testing.T, name string) string {
+	t.Helper()
+	path := filepath.Join("..", "..", "testdata", "e2e", "clickhouse", name)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read fixture %s: %v", path, err)
+	}
+	return string(data)
+}
+
+func assertHTTPStmtCaseMismatch(t *testing.T, body map[string]any, stmtIdx int, ruleID string, wantScope string, wantCandidates []string) {
+	t.Helper()
+	statements, ok := body["statements"].([]any)
+	if !ok || stmtIdx >= len(statements) {
+		t.Fatalf("missing statement[%d] in body: %#v", stmtIdx, body)
+	}
+	stmt, _ := statements[stmtIdx].(map[string]any)
+	findings, _ := stmt["findings"].([]any)
+	for _, raw := range findings {
+		f, _ := raw.(map[string]any)
+		if f["rule_id"] != ruleID {
+			continue
+		}
+		meta, _ := f["metadata"].(map[string]any)
+		if meta["case_mismatch"] != true || meta["case_mismatch_scope"] != wantScope {
+			t.Fatalf("statement[%d] %s: unexpected case_mismatch metadata: %#v", stmtIdx, ruleID, meta)
+		}
+		rawCandidates, _ := meta["case_mismatch_candidates"].([]any)
+		got := make([]string, 0, len(rawCandidates))
+		for _, c := range rawCandidates {
+			if s, ok := c.(string); ok {
+				got = append(got, s)
+			}
+		}
+		if !slices.Equal(got, wantCandidates) {
+			t.Fatalf("statement[%d] %s: candidates = %#v, want %#v", stmtIdx, ruleID, got, wantCandidates)
+		}
+		msg, _ := f["message"].(string)
+		for _, c := range wantCandidates {
+			if !strings.Contains(msg, fmt.Sprintf("%q", c)) {
+				t.Fatalf("statement[%d] %s: expected quoted candidate %q in message %q", stmtIdx, ruleID, c, msg)
+			}
+		}
+		return
+	}
+	t.Fatalf("statement[%d] missing rule %s in findings: %#v", stmtIdx, ruleID, findings)
+}
+
 func TestRunServesMetadataAwareAuditOverRealClickHouse(t *testing.T) {
 	ctx := context.Background()
 	baseURL, harness := startHTTPServerClickHouse(t)
 
-	t.Run("duplicate_create_table", func(t *testing.T) {
+	t.Run("offline_clean_migration_fixture", func(t *testing.T) {
 		body := postAuditRequest(t, ctx, baseURL, map[string]any{
-			"sql":           "CREATE TABLE analytics.events (event_id UInt64 COMMENT 'id') ENGINE = MergeTree() ORDER BY event_id COMMENT 'dup';",
+			"sql":     readClickHouseE2EFixture(t, "01_offline_clean_migration.sql"),
+			"dialect": "clickhouse",
+		})
+		contextValue := mustContext(t, body)
+		if got := contextValue["mode"]; got != "offline" {
+			t.Fatalf("unexpected audit mode: %#v", got)
+		}
+		if got := contextValue["dialect"]; got != "clickhouse" {
+			t.Fatalf("unexpected dialect: %#v", got)
+		}
+		if got := body["verdict"]; got != "pass" {
+			t.Fatalf("expected pass verdict for clean offline migration, got %#v", got)
+		}
+	})
+
+	t.Run("table_lifecycle_fixture", func(t *testing.T) {
+		body := postAuditRequest(t, ctx, baseURL, map[string]any{
+			"sql":           readClickHouseE2EFixture(t, "04_metadata_table_lifecycle.sql"),
 			"connection_id": chHTTPAuditConnectionID,
 		})
 		assertHTTPAuditNoCredentialLeak(t, harness, body, "127.0.0.1:19000", chHTTPPassword)
@@ -44,11 +112,25 @@ func TestRunServesMetadataAwareAuditOverRealClickHouse(t *testing.T) {
 			t.Fatalf("unexpected metadata source: %#v", got)
 		}
 		assertFindingPresent(t, body, "ddl.ch.table.create.exists.forbid")
+		assertFindingPresent(t, body, "ddl.ch.table.exists.require")
 	})
 
-	t.Run("case_sensitive_duplicate_column", func(t *testing.T) {
+	t.Run("casing_errors_fixture", func(t *testing.T) {
 		body := postAuditRequest(t, ctx, baseURL, map[string]any{
-			"sql":           "ALTER TABLE analytics.Events ADD COLUMN EventID UInt64 COMMENT 'dup';",
+			"sql":           readClickHouseE2EFixture(t, "05_metadata_casing_errors.sql"),
+			"connection_id": chHTTPAuditConnectionID,
+		})
+		assertHTTPStmtCaseMismatch(t, body, 0, "ddl.ch.alter.column.exists.require", "column", []string{"EventID"})
+		assertHTTPStmtCaseMismatch(t, body, 1, "ddl.ch.alter.column.exists.require", "column", []string{"TenantName"})
+		assertHTTPStmtCaseMismatch(t, body, 2, "ddl.ch.table.exists.require", "table", []string{"Events", "events"})
+		assertHTTPStmtCaseMismatch(t, body, 3, "ddl.ch.table.exists.require", "database", []string{"analytics"})
+		assertHTTPStmtCaseMismatch(t, body, 4, "ddl.ch.cluster.exists.require", "cluster", []string{"prod_cluster"})
+		assertHTTPStmtCaseMismatch(t, body, 5, "ddl.ch.distributed.local_table.exists.require", "local_table", []string{"Events", "events"})
+	})
+
+	t.Run("exact_case_duplicate_control_fixture", func(t *testing.T) {
+		body := postAuditRequest(t, ctx, baseURL, map[string]any{
+			"sql":           readClickHouseE2EFixture(t, "06_metadata_exact_case_controls.sql"),
 			"connection_id": chHTTPAuditConnectionID,
 		})
 		assertFindingPresent(t, body, "ddl.ch.alter.add_column.exists.forbid")
@@ -56,7 +138,7 @@ func TestRunServesMetadataAwareAuditOverRealClickHouse(t *testing.T) {
 
 	t.Run("unknown_cluster_and_missing_distributed_local_table", func(t *testing.T) {
 		body := postAuditRequest(t, ctx, baseURL, map[string]any{
-			"sql":           "CREATE TABLE analytics.events_dist_bad (event_id UInt64 COMMENT 'id') ENGINE = Distributed(ghost_cluster, analytics, missing_local, rand()) COMMENT 'bad';",
+			"sql":           readClickHouseE2EFixture(t, "07_metadata_cluster_and_distributed_bad.sql"),
 			"connection_id": chHTTPAuditConnectionID,
 		})
 		assertFindingPresent(t, body, "ddl.ch.cluster.exists.require")
@@ -86,11 +168,15 @@ func TestRunServesMetadataAwareAuditOverRealClickHouse(t *testing.T) {
 		}
 
 		// Offline ClickHouse Query Access succeeds.
+		qaPayload, _ := json.Marshal(map[string]any{
+			"sql":     readClickHouseE2EFixture(t, "11_query_access_read.sql"),
+			"dialect": "clickhouse",
+		})
 		qaReq, err := http.NewRequestWithContext(
 			ctx,
 			http.MethodPost,
 			baseURL+"/v1/query-access/analyze",
-			bytes.NewBufferString(`{"sql":"SELECT EventID, TenantName FROM analytics.Events WHERE TenantName = 'acme'","dialect":"clickhouse"}`),
+			bytes.NewReader(qaPayload),
 		)
 		if err != nil {
 			t.Fatalf("new QA request: %v", err)

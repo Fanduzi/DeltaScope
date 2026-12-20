@@ -67,11 +67,33 @@ func (r chTableExistsRequireRule) Evaluate(_ context.Context, statement spec.Sta
 		if target.Snapshot == nil || target.Snapshot.Exists {
 			continue
 		}
+		meta := map[string]any{"table": target.Table.Name, "schema": target.Snapshot.Schema}
+		msg := fmt.Sprintf("target ClickHouse table %q does not exist in live metadata", target.Table.Name)
+		suggestion := "create the table first or check the database/table name spelling (ClickHouse identifiers are case-sensitive)"
+
+		var tableCandidates []string
+		if target.Snapshot.ClickHouse != nil && len(target.Snapshot.ClickHouse.CaseMismatchTables) > 0 {
+			tableCandidates = chSortedUniqueExcluding(target.Snapshot.ClickHouse.CaseMismatchTables, target.Table.Name)
+		}
+		if len(tableCandidates) > 0 {
+			msg = fmt.Sprintf("target ClickHouse table %q does not exist in live metadata (case-sensitive mismatch: found %s)", target.Table.Name, chFormatQuotedList(tableCandidates))
+			suggestion = fmt.Sprintf("use the exact case-sensitive table name from system.tables (%s) or create the table first", chFormatQuotedList(tableCandidates))
+			meta["case_mismatch"] = true
+			meta["case_mismatch_scope"] = "table"
+			meta["case_mismatch_candidates"] = tableCandidates
+		} else if dbCandidates := chDatabaseCaseMismatchCandidates(statement, target.Snapshot.Schema); len(dbCandidates) > 0 {
+			msg = fmt.Sprintf("target ClickHouse database %q for table %q does not exist in live metadata (case-sensitive mismatch: found %s)", target.Snapshot.Schema, target.Table.Name, chFormatQuotedList(dbCandidates))
+			suggestion = fmt.Sprintf("use the exact case-sensitive database name from system.databases (%s)", chFormatQuotedList(dbCandidates))
+			meta["case_mismatch"] = true
+			meta["case_mismatch_scope"] = "database"
+			meta["case_mismatch_candidates"] = dbCandidates
+		}
+
 		findings = append(findings, rule.Finding{
 			Level:      r.level,
-			Message:    fmt.Sprintf("target ClickHouse table %q does not exist in live metadata", target.Table.Name),
-			Suggestion: "create the table first or check the database/table name spelling (ClickHouse identifiers are case-sensitive)",
-			Metadata:   map[string]any{"table": target.Table.Name, "schema": target.Snapshot.Schema},
+			Message:    msg,
+			Suggestion: suggestion,
+			Metadata:   meta,
 		})
 	}
 	return findings, nil
@@ -148,11 +170,21 @@ func (r chAlterColumnExistsRequireRule) Evaluate(_ context.Context, statement sp
 				continue
 			}
 			if !cols[act.ColumnName] {
+				meta := map[string]any{"table": chTableName(statement), "column": act.ColumnName, "action": string(act.Kind)}
+				msg := fmt.Sprintf("column %q does not exist on ClickHouse table %q", act.ColumnName, chTableName(statement))
+				suggestion := "verify exact case-sensitive column spelling in system.columns or guard with IF EXISTS"
+				if candidates := chCaseMismatchKeys(act.ColumnName, cols); len(candidates) > 0 {
+					msg = fmt.Sprintf("column %q does not exist on ClickHouse table %q (case-sensitive mismatch: found %s)", act.ColumnName, chTableName(statement), chFormatQuotedList(candidates))
+					suggestion = fmt.Sprintf("use the exact case-sensitive column name from system.columns (%s) or guard with IF EXISTS", chFormatQuotedList(candidates))
+					meta["case_mismatch"] = true
+					meta["case_mismatch_scope"] = "column"
+					meta["case_mismatch_candidates"] = candidates
+				}
 				findings = append(findings, rule.Finding{
 					Level:      r.level,
-					Message:    fmt.Sprintf("column %q does not exist on ClickHouse table %q", act.ColumnName, chTableName(statement)),
-					Suggestion: "verify exact case-sensitive column spelling in system.columns or guard with IF EXISTS",
-					Metadata:   map[string]any{"table": chTableName(statement), "column": act.ColumnName, "action": string(act.Kind)},
+					Message:    msg,
+					Suggestion: suggestion,
+					Metadata:   meta,
 				})
 			}
 		}
@@ -258,11 +290,21 @@ func (r chClusterExistsRequireRule) Evaluate(_ context.Context, statement spec.S
 	var findings []rule.Finding
 	for _, cluster := range chReferencedClusterNames(statement) {
 		if !inst.Clusters[cluster] {
+			meta := map[string]any{"cluster": cluster}
+			msg := fmt.Sprintf("ClickHouse cluster %q was not found in live system.clusters", cluster)
+			suggestion := "check the exact case-sensitive cluster name configured in system.clusters"
+			if candidates := chCaseMismatchKeys(cluster, inst.Clusters); len(candidates) > 0 {
+				msg = fmt.Sprintf("ClickHouse cluster %q was not found in live system.clusters (case-sensitive mismatch: found %s)", cluster, chFormatQuotedList(candidates))
+				suggestion = fmt.Sprintf("use the exact case-sensitive cluster name from system.clusters (%s)", chFormatQuotedList(candidates))
+				meta["case_mismatch"] = true
+				meta["case_mismatch_scope"] = "cluster"
+				meta["case_mismatch_candidates"] = candidates
+			}
 			findings = append(findings, rule.Finding{
 				Level:      r.level,
-				Message:    fmt.Sprintf("ClickHouse cluster %q was not found in live system.clusters", cluster),
-				Suggestion: "check the exact case-sensitive cluster name configured in system.clusters",
-				Metadata:   map[string]any{"cluster": cluster},
+				Message:    msg,
+				Suggestion: suggestion,
+				Metadata:   meta,
 			})
 		}
 	}
@@ -333,15 +375,31 @@ func (r chDistributedLocalTableExistsRule) Evaluate(_ context.Context, statement
 	if local.Exists {
 		return nil, nil
 	}
+	meta := map[string]any{
+		"table":           chTableName(statement),
+		"remote_database": local.Database,
+		"remote_table":    local.Table,
+	}
+	msg := fmt.Sprintf("Distributed table %q references local table %q.%q which does not exist in live metadata", chTableName(statement), local.Database, local.Table)
+	suggestion := "create the underlying local MergeTree table before creating the Distributed table"
+	if candidates := chSortedUniqueExcluding(local.CaseMismatchTables, local.Table); len(candidates) > 0 {
+		msg = fmt.Sprintf("Distributed table %q references local table %q.%q which does not exist in live metadata (case-sensitive mismatch: found %s)", chTableName(statement), local.Database, local.Table, chFormatQuotedList(candidates))
+		suggestion = fmt.Sprintf("use the exact case-sensitive local table name from system.tables (%s) or create the underlying local MergeTree table first", chFormatQuotedList(candidates))
+		meta["case_mismatch"] = true
+		meta["case_mismatch_scope"] = "local_table"
+		meta["case_mismatch_candidates"] = candidates
+	} else if dbCandidates := chDatabaseCaseMismatchCandidates(statement, local.Database); len(dbCandidates) > 0 {
+		msg = fmt.Sprintf("Distributed table %q references local database %q (table %q) which does not exist in live metadata (case-sensitive mismatch: found %s)", chTableName(statement), local.Database, local.Table, chFormatQuotedList(dbCandidates))
+		suggestion = fmt.Sprintf("use the exact case-sensitive database name from system.databases (%s)", chFormatQuotedList(dbCandidates))
+		meta["case_mismatch"] = true
+		meta["case_mismatch_scope"] = "database"
+		meta["case_mismatch_candidates"] = dbCandidates
+	}
 	return []rule.Finding{{
 		Level:      r.level,
-		Message:    fmt.Sprintf("Distributed table %q references local table %q.%q which does not exist in live metadata", chTableName(statement), local.Database, local.Table),
-		Suggestion: "create the underlying local MergeTree table before creating the Distributed table",
-		Metadata: map[string]any{
-			"table":           chTableName(statement),
-			"remote_database": local.Database,
-			"remote_table":    local.Table,
-		},
+		Message:    msg,
+		Suggestion: suggestion,
+		Metadata:   meta,
 	}}, nil
 }
 
@@ -402,4 +460,57 @@ func (r chPartsActiveMaxCountRule) Evaluate(_ context.Context, statement spec.St
 			"limit":        r.limit,
 		},
 	}}, nil
+}
+
+func chCaseMismatchKeys[V any](target string, known map[string]V) []string {
+	if target == "" || len(known) == 0 {
+		return nil
+	}
+	var matches []string
+	for name := range known {
+		if name != target && strings.EqualFold(name, target) {
+			matches = append(matches, name)
+		}
+	}
+	slices.Sort(matches)
+	return matches
+}
+
+func chDatabaseCaseMismatchCandidates(statement spec.Statement, schema string) []string {
+	if schema == "" || statement.Metadata == nil || statement.Metadata.Instance == nil || statement.Metadata.Instance.ClickHouse == nil {
+		return nil
+	}
+	inst := statement.Metadata.Instance.ClickHouse
+	if !inst.DatabasesKnown {
+		return nil
+	}
+	if _, exact := inst.Databases[schema]; exact {
+		return nil
+	}
+	return chCaseMismatchKeys(schema, inst.Databases)
+}
+
+func chSortedUniqueExcluding(names []string, exact string) []string {
+	if len(names) == 0 {
+		return nil
+	}
+	var out []string
+	for _, name := range names {
+		if name == "" || name == exact || !strings.EqualFold(name, exact) {
+			continue
+		}
+		if !slices.Contains(out, name) {
+			out = append(out, name)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+func chFormatQuotedList(names []string) string {
+	quoted := make([]string, len(names))
+	for i, name := range names {
+		quoted[i] = fmt.Sprintf("%q", name)
+	}
+	return strings.Join(quoted, ", ")
 }

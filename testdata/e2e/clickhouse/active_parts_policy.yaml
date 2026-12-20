@@ -1,0 +1,6 @@
+rules:
+  ddl.ch.parts.active.max_count:
+    enabled: true
+    level: warning
+    params:
+      limit: 1

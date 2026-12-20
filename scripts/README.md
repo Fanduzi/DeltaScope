@@ -38,7 +38,7 @@ is unchanged.
 | test_verify_release_workflow_hygiene.py | Unit tests for the Homebrew trust workflow contract checker |
 | verify_release_consistency.py | Validates release consistency: every version needs EN/ZH release notes that name it, a `CHANGELOG.md` heading, and a release-index link, before per-version `RELEASE_FACTS` checks cover landing cards, residual census, SQL corpus metrics, PG ALTER TABLE rule count, required rule IDs, no-overclaim wording, and no-leak wording |
 | test_verify_release_consistency.py | Unit tests for the release consistency checker, including landing-card field pairing and the current SQL corpus metric label |
-| test_pr_workflow_contract.py | Regression test for the pull-request / `main` workflow: unguarded `go test ./...`, `make pg-unit-test-gates`, SQL corpus, and the nine fast non-Docker contract steps; rejects step/job `if:` guards and Docker metadata e2e in the unit jobs |
+| test_pr_workflow_contract.py | Regression test for the pull-request / `main` workflows: unguarded `go test ./...`, `make pg-unit-test-gates`, SQL corpus, and the nine fast non-Docker contract steps in `lint.yml` plus all four unguarded dialect E2E jobs (`mysql-e2e`, `tidb-e2e`, `postgresql-e2e`, `clickhouse-e2e`) in `e2e.yml`; rejects step/job `if:` guards and Docker metadata e2e in the unit jobs |
 | verify_docs_examples.py | Static, release-oriented drift check for current public docs/examples: catches stale DeltaScope commands, frozen CLI `"loaded": 371` examples that treated Loaded as Catalog size, incomplete audit output-format inventories, each PostgreSQL metadata-aware audit command without `--database` or `--schema`, GitHub Actions/GitLab CI workflow-shape drift, release-version pins (including the `action.yml` `uses: Fanduzi/deltascope@vX.Y.Z` example pin; never a floating `@v0`), CLI audit metadata/connection flag inventory (including `--metadata-connect-timeout` and PostgreSQL `--database`), SDK `Result` shape tokens (`Unsupported`, `Diagnostics`, `ErrUnsupportedStatement`), MCP source-build version drift (rejects a literal `defaults to vX.Y.Z` in favor of `pkg/deltascope.DefaultVersion`), and unpinned active MCP launcher surfaces (requires `npx -y --prefer-online @fanduzi/deltascope-mcp@latest` in the curated root README, MCP recipe, npm package README, landing, and `.mcp.json` surfaces). GitHub/GitLab checks are YAML-structure-aware via stdlib only (no PyYAML): they require `permissions.contents: read` in a real permissions block and `artifacts.reports.codequality` in a real artifacts block, not merely in prose/comments, and every finding carries a 1-based line number anchored to the relevant section. Does not execute docs snippets or call external services |
 | test_verify_docs_examples.py | Unit tests for the docs/examples drift checker |
 | verify_verification_hygiene.py | Enforces lightweight verification evidence hygiene under `docs/verification/`: regular `.md`/`.sha256` files only, case-insensitive raw-filename and nested-`.git` rejection, 256 KiB per-file cap, 1,000-file cap, and 10 MiB total cap |
@@ -50,6 +50,9 @@ is unchanged.
 | test_cli_metadata_e2e_postgresql.sh | Builds the PG-capable CLI, starts PostgreSQL fixtures, and runs metadata-aware PostgreSQL CLI end-to-end coverage with explicit database/schema selection. Includes the ALTER INDEX ... RENAME contract: rule `ddl.pg.alter_index.rename.notice` with process exit 0 |
 | test_http_metadata_e2e_postgresql.sh | Starts PostgreSQL fixtures and runs tagged HTTP metadata-aware PostgreSQL end-to-end tests against the live JSON API |
 | test_mcp_metadata_e2e_postgresql.sh | Starts PostgreSQL fixtures and runs tagged MCP metadata-aware PostgreSQL end-to-end tests |
+| test_cli_metadata_e2e_clickhouse.sh | Starts ClickHouse fixtures and runs constructed SQL fixtures (`testdata/e2e/clickhouse/`) covering offline zero-connect/zero-execution proof, live `system.*` metadata & case-mismatch diagnostics, schema inference, active parts, ordered `--dir`, auth failure no-leak, Query Access, and post-suite zero-DB-mutation verification |
+| test_http_metadata_e2e_clickhouse.sh | Starts ClickHouse fixtures and runs tagged HTTP metadata-aware ClickHouse end-to-end tests using constructed SQL fixtures |
+| test_mcp_metadata_e2e_clickhouse.sh | Starts ClickHouse fixtures and runs tagged MCP metadata-aware ClickHouse end-to-end tests using constructed SQL fixtures |
 | test_cli_tls_e2e.sh | Starts Docker TLS fixtures with dynamic ports, builds CLI, runs 12 CLI TLS E2E cases (MySQL 8.4 + PostgreSQL 17 x audit + query-access x trusted/untrusted/hostname-mismatch); the trusted MySQL Query Access case also proves an unqualified relation binds through `--schema`. Fail-closed cleanup: force-removes and re-verifies absence of containers/networks/volumes/workspace; success path fails on residuals; original nonzero exit preserved. Runs in PR/push CI via `.github/workflows/cli-tls-e2e.yml` and in release gate via `make release-test-gates` |
 | test_cli_tls_e2e_regression.sh | Verifies CLI TLS fixture lifecycle: tolerates externally pre-occupied legacy ports ([external], owner untouched), occupies free legacy ports with harness-owned Python holders ([owned]), re-asserts full legacy-port coverage before each run, kills only owned holders and requires only owned ports released on every exit path while requiring pre-existing ports to remain listening during cleanup, and asserts no residual Docker resources or workspace files after normal and intentional-failure runs, plus Docker availability policy |
 | release_from_candidate.sh | Local release orchestrator. Accepts VERSION and --dry-run. Mutating sequence: preflight → release gates → pretag-candidate-gate → annotated tag → posttag-candidate-gate → push main → push tag. Stops on any failure; no automatic deletion, retry, or force push. Dry-run is read-only. |
@@ -74,6 +77,9 @@ is unchanged.
 - `test_cli_metadata_e2e_postgresql.sh`
 - `test_http_metadata_e2e_postgresql.sh`
 - `test_mcp_metadata_e2e_postgresql.sh`
+- `test_cli_metadata_e2e_clickhouse.sh`
+- `test_http_metadata_e2e_clickhouse.sh`
+- `test_mcp_metadata_e2e_clickhouse.sh`
 - `make smoke-pg-cli-manylinux-baseline`
 - `make verify-pg-linux-release-archive-cn VERSION=<tag-or-version>`
 - `make test-e2e-cli`
@@ -83,9 +89,17 @@ is unchanged.
 - `make test-e2e-mcp-tidb`
 - `make test-e2e-http-mysql`
 - `make test-e2e-http-tidb`
+- `make mysql-e2e-gates`
+- `make tidb-e2e-gates`
 - `make test-e2e-cli-postgresql`
+- `make test-e2e-cli-postgresql-metadata-objects`
 - `make test-e2e-http-postgresql`
 - `make test-e2e-mcp-postgresql`
+- `make test-e2e-cli-clickhouse`
+- `make test-e2e-http-clickhouse`
+- `make test-e2e-mcp-clickhouse`
+- `make clickhouse-e2e-gates`
+- `make test-e2e-all`
 - `make test-e2e-cli-tls`
 - `make test-e2e-http-tls`
 - `make test-e2e-cli-tls-regression`

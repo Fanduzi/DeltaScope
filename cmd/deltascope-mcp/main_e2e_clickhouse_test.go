@@ -6,18 +6,30 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
+func readClickHouseMCPE2EFixture(t *testing.T, name string) string {
+	t.Helper()
+	path := filepath.Join("..", "..", "testdata", "e2e", "clickhouse", name)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read fixture %s: %v", path, err)
+	}
+	return string(data)
+}
+
 func TestRunServesMetadataAwareAuditOverRealClickHouse(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("direct_connection_metadata_rules", func(t *testing.T) {
+	t.Run("offline_and_direct_connection_metadata_rules", func(t *testing.T) {
 		cmd := createMCPServerCommand(t)
 		client := sdkmcp.NewClient(&sdkmcp.Implementation{Name: "test-client", Version: "v0.0.1"}, nil)
 		session, err := client.Connect(ctx, &sdkmcp.CommandTransport{Command: cmd}, nil)
@@ -26,11 +38,31 @@ func TestRunServesMetadataAwareAuditOverRealClickHouse(t *testing.T) {
 		}
 		t.Cleanup(func() { _ = session.Close() })
 
-		// Duplicate CREATE TABLE on analytics.events
+		// Offline clean migration fixture — mode=offline, pass verdict, zero DB connection
+		offlineRes, err := session.CallTool(ctx, &sdkmcp.CallToolParams{
+			Name: "audit_sql",
+			Arguments: map[string]any{
+				"sql":     readClickHouseMCPE2EFixture(t, "01_offline_clean_migration.sql"),
+				"dialect": "clickhouse",
+			},
+		})
+		if err != nil || offlineRes == nil || offlineRes.IsError {
+			t.Fatalf("call offline audit_sql: err=%v res=%#v", err, offlineRes)
+		}
+		offlineBody, ok := offlineRes.StructuredContent.(map[string]any)
+		if !ok {
+			t.Fatalf("expected structured body, got %T", offlineRes.StructuredContent)
+		}
+		offlineCtx, _ := offlineBody["context"].(map[string]any)
+		if offlineCtx["mode"] != "offline" || offlineCtx["dialect"] != "clickhouse" || offlineBody["verdict"] != "pass" {
+			t.Fatalf("unexpected offline MCP audit result: verdict=%v ctx=%#v", offlineBody["verdict"], offlineCtx)
+		}
+
+		// Live table lifecycle fixture (duplicate create + missing alter)
 		res, err := session.CallTool(ctx, &sdkmcp.CallToolParams{
 			Name: "audit_sql",
 			Arguments: map[string]any{
-				"sql":     "CREATE TABLE analytics.events (event_id UInt64 COMMENT 'id') ENGINE = MergeTree() ORDER BY event_id COMMENT 'dup';",
+				"sql":     readClickHouseMCPE2EFixture(t, "04_metadata_table_lifecycle.sql"),
 				"dialect": "clickhouse",
 				"connection": map[string]any{
 					"host":     "127.0.0.1",
@@ -42,11 +74,8 @@ func TestRunServesMetadataAwareAuditOverRealClickHouse(t *testing.T) {
 				},
 			},
 		})
-		if err != nil {
-			t.Fatalf("call audit_sql over stdio: %v", err)
-		}
-		if res == nil || res.IsError {
-			t.Fatalf("expected successful tool result, got %#v", res)
+		if err != nil || res == nil || res.IsError {
+			t.Fatalf("call audit_sql over stdio: err=%v res=%#v", err, res)
 		}
 		body, ok := res.StructuredContent.(map[string]any)
 		if !ok {
@@ -60,12 +89,13 @@ func TestRunServesMetadataAwareAuditOverRealClickHouse(t *testing.T) {
 			t.Fatalf("unexpected audit context: %#v", ctxVal)
 		}
 		assertClickHouseMCPFinding(t, body, "ddl.ch.table.create.exists.forbid")
+		assertClickHouseMCPFinding(t, body, "ddl.ch.table.exists.require")
 
-		// Case-sensitive missing column on analytics.Events
-		colRes, err := session.CallTool(ctx, &sdkmcp.CallToolParams{
+		// Intentional casing errors fixture across column/table/database/cluster/distributed
+		caseRes, err := session.CallTool(ctx, &sdkmcp.CallToolParams{
 			Name: "audit_sql",
 			Arguments: map[string]any{
-				"sql":     "ALTER TABLE analytics.Events DROP COLUMN eventid;",
+				"sql":     readClickHouseMCPE2EFixture(t, "05_metadata_casing_errors.sql"),
 				"dialect": "clickhouse",
 				"connection": map[string]any{
 					"host":     "127.0.0.1",
@@ -77,16 +107,22 @@ func TestRunServesMetadataAwareAuditOverRealClickHouse(t *testing.T) {
 				},
 			},
 		})
-		if err != nil || colRes == nil || colRes.IsError {
-			t.Fatalf("call audit_sql drop wrong-case col: err=%v res=%#v", err, colRes)
+		if err != nil || caseRes == nil || caseRes.IsError {
+			t.Fatalf("call audit_sql casing errors: err=%v res=%#v", err, caseRes)
 		}
-		assertClickHouseMCPFinding(t, colRes.StructuredContent.(map[string]any), "ddl.ch.alter.column.exists.require")
+		caseBody := caseRes.StructuredContent.(map[string]any)
+		assertClickHouseMCPStmtCaseMismatch(t, caseBody, 0, "ddl.ch.alter.column.exists.require", "column", []string{"EventID"})
+		assertClickHouseMCPStmtCaseMismatch(t, caseBody, 1, "ddl.ch.alter.column.exists.require", "column", []string{"TenantName"})
+		assertClickHouseMCPStmtCaseMismatch(t, caseBody, 2, "ddl.ch.table.exists.require", "table", []string{"Events", "events"})
+		assertClickHouseMCPStmtCaseMismatch(t, caseBody, 3, "ddl.ch.table.exists.require", "database", []string{"analytics"})
+		assertClickHouseMCPStmtCaseMismatch(t, caseBody, 4, "ddl.ch.cluster.exists.require", "cluster", []string{"prod_cluster"})
+		assertClickHouseMCPStmtCaseMismatch(t, caseBody, 5, "ddl.ch.distributed.local_table.exists.require", "local_table", []string{"Events", "events"})
 
 		// Unknown cluster + missing distributed local table
 		distRes, err := session.CallTool(ctx, &sdkmcp.CallToolParams{
 			Name: "audit_sql",
 			Arguments: map[string]any{
-				"sql":     "CREATE TABLE analytics.dist_bad (event_id UInt64 COMMENT 'id') ENGINE = Distributed(ghost_cluster, analytics, missing_local, rand()) COMMENT 'bad';",
+				"sql":     readClickHouseMCPE2EFixture(t, "07_metadata_cluster_and_distributed_bad.sql"),
 				"dialect": "clickhouse",
 				"connection": map[string]any{
 					"host":     "127.0.0.1",
@@ -152,7 +188,7 @@ connections:
 		res, err := session.CallTool(ctx, &sdkmcp.CallToolParams{
 			Name: "audit_sql",
 			Arguments: map[string]any{
-				"sql":            "ALTER TABLE analytics.Events ADD COLUMN EventID UInt64 COMMENT 'dup';",
+				"sql":            readClickHouseMCPE2EFixture(t, "06_metadata_exact_case_controls.sql"),
 				"connection_ref": "ch_analytics",
 			},
 		})
@@ -191,4 +227,42 @@ func assertClickHouseMCPFinding(t *testing.T, body map[string]any, ruleID string
 		}
 	}
 	t.Fatalf("expected MCP finding %q, got %#v", ruleID, body)
+}
+
+func assertClickHouseMCPStmtCaseMismatch(t *testing.T, body map[string]any, stmtIdx int, ruleID string, wantScope string, wantCandidates []string) {
+	t.Helper()
+	statements, ok := body["statements"].([]any)
+	if !ok || stmtIdx >= len(statements) {
+		t.Fatalf("missing statement[%d] in MCP body: %#v", stmtIdx, body)
+	}
+	stmt, _ := statements[stmtIdx].(map[string]any)
+	findings, _ := stmt["findings"].([]any)
+	for _, raw := range findings {
+		f, _ := raw.(map[string]any)
+		if f["rule_id"] != ruleID {
+			continue
+		}
+		meta, _ := f["metadata"].(map[string]any)
+		if meta["case_mismatch"] != true || meta["case_mismatch_scope"] != wantScope {
+			t.Fatalf("statement[%d] %s: unexpected MCP case_mismatch metadata: %#v", stmtIdx, ruleID, meta)
+		}
+		rawCandidates, _ := meta["case_mismatch_candidates"].([]any)
+		got := make([]string, 0, len(rawCandidates))
+		for _, c := range rawCandidates {
+			if s, ok := c.(string); ok {
+				got = append(got, s)
+			}
+		}
+		if !slices.Equal(got, wantCandidates) {
+			t.Fatalf("statement[%d] %s: MCP candidates = %#v, want %#v", stmtIdx, ruleID, got, wantCandidates)
+		}
+		msg, _ := f["message"].(string)
+		for _, c := range wantCandidates {
+			if !strings.Contains(msg, fmt.Sprintf("%q", c)) {
+				t.Fatalf("statement[%d] %s: expected quoted candidate %q in MCP message %q", stmtIdx, ruleID, c, msg)
+			}
+		}
+		return
+	}
+	t.Fatalf("statement[%d] missing MCP finding %q in %#v", stmtIdx, ruleID, findings)
 }

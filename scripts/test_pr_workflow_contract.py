@@ -9,7 +9,15 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 WORKFLOWS_DIR = ROOT / ".github" / "workflows"
 PR_WORKFLOW = WORKFLOWS_DIR / "lint.yml"
+E2E_WORKFLOW = WORKFLOWS_DIR / "e2e.yml"
 RELEASE_WORKFLOW = WORKFLOWS_DIR / "release.yml"
+
+ALL_DIALECT_E2E_JOBS = (
+    ("mysql-e2e", "Run MySQL E2E gates", "make mysql-e2e-gates"),
+    ("tidb-e2e", "Run TiDB E2E gates", "make tidb-e2e-gates"),
+    ("postgresql-e2e", "Run PostgreSQL E2E gates", "make pg-e2e-gates"),
+    ("clickhouse-e2e", "Run ClickHouse E2E gates", "make clickhouse-e2e-gates"),
+)
 
 JOB_HEADER = re.compile(r"^  [A-Za-z0-9_.-]+:\s*$")
 STEP_IF = re.compile(r"^        if:\s*")
@@ -181,6 +189,43 @@ class PullRequestWorkflowContractTest(unittest.TestCase):
         jobs_index = next(i for i, line in enumerate(lines) if line == "jobs:")
         on_block = "\n".join(lines[on_index:jobs_index])
         self.assertNotIn("paths:", on_block)
+
+    def test_all_dialect_e2e_workflow_runs_every_dialect_unguarded(self):
+        workflow = _read(E2E_WORKFLOW)
+        lines = workflow.splitlines()
+        on_index = next(i for i, line in enumerate(lines) if line == "on:")
+        jobs_index = next(i for i, line in enumerate(lines) if line == "jobs:")
+        self.assertNotIn("paths:", "\n".join(lines[on_index:jobs_index]))
+
+        seen_jobs = set()
+        for job_id, step_name, run in ALL_DIALECT_E2E_JOBS:
+            with self.subTest(job=job_id):
+                self._assert_unguarded_named_run(
+                    workflow,
+                    step_name,
+                    run,
+                    require_pr_and_main=True,
+                )
+                step_index = next(
+                    i for i, line in enumerate(lines) if line == f"      - name: {step_name}"
+                )
+                job_index, _ = _job_span_for_step(lines, step_index)
+                self.assertEqual(lines[job_index], f"  {job_id}:")
+                seen_jobs.add(job_index)
+        self.assertEqual(len(seen_jobs), len(ALL_DIALECT_E2E_JOBS))
+
+    def test_all_dialect_e2e_contract_fails_when_clickhouse_job_removed(self):
+        workflow = _read(E2E_WORKFLOW)
+        stripped = workflow.replace(
+            _named_step_block("Run ClickHouse E2E gates", "make clickhouse-e2e-gates"),
+            "",
+        )
+        with self.assertRaises(AssertionError):
+            self._assert_unguarded_named_run(
+                stripped,
+                "Run ClickHouse E2E gates",
+                "make clickhouse-e2e-gates",
+            )
 
     def test_pr_unit_jobs_do_not_run_metadata_e2e(self):
         workflow = _read(PR_WORKFLOW)

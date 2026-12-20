@@ -214,27 +214,29 @@ type ClickHouseInstanceFacts struct {
 // ClickHouseTableSnapshot holds live ClickHouse table metadata read from system.tables/columns/parts.
 // Internal-only (`json:"-"` on TableSnapshot).
 type ClickHouseTableSnapshot struct {
-	Engine           string                        `json:"-"`
-	EngineFull       string                        `json:"-"`
-	SortingKey       string                        `json:"-"`
-	PrimaryKey       string                        `json:"-"`
-	PartitionKey     string                        `json:"-"`
-	TotalRows        int64                         `json:"-"`
-	TotalRowsKnown   bool                          `json:"-"`
-	TotalBytes       int64                         `json:"-"`
-	TotalBytesKnown  bool                          `json:"-"`
-	ActiveParts      int                           `json:"-"`
-	ActivePartsKnown bool                          `json:"-"`
-	ColumnsKnown     bool                          `json:"-"`
-	Columns          map[string]ClickHouseColumn   `json:"-"` // exact case-sensitive column name -> metadata
-	LocalTargetTable *ClickHouseLocalTableSnapshot `json:"-"` // resolved local table for ENGINE = Distributed(...)
+	Engine             string                        `json:"-"`
+	EngineFull         string                        `json:"-"`
+	SortingKey         string                        `json:"-"`
+	PrimaryKey         string                        `json:"-"`
+	PartitionKey       string                        `json:"-"`
+	TotalRows          int64                         `json:"-"`
+	TotalRowsKnown     bool                          `json:"-"`
+	TotalBytes         int64                         `json:"-"`
+	TotalBytesKnown    bool                          `json:"-"`
+	ActiveParts        int                           `json:"-"`
+	ActivePartsKnown   bool                          `json:"-"`
+	ColumnsKnown       bool                          `json:"-"`
+	Columns            map[string]ClickHouseColumn   `json:"-"` // exact case-sensitive column name -> metadata
+	CaseMismatchTables []string                      `json:"-"` // case-insensitive table matches in the same database when Exists == false
+	LocalTargetTable   *ClickHouseLocalTableSnapshot `json:"-"` // resolved local table for ENGINE = Distributed(...)
 }
 
 // ClickHouseLocalTableSnapshot records whether the local backing table referenced by
 // ENGINE = Distributed(cluster, db, local_table) exists in system.tables.
 type ClickHouseLocalTableSnapshot struct {
-	Database string `json:"-"`
-	Table    string `json:"-"`
-	Exists   bool   `json:"-"`
-	Engine   string `json:"-"`
+	Database           string   `json:"-"`
+	Table              string   `json:"-"`
+	Exists             bool     `json:"-"`
+	Engine             string   `json:"-"`
+	CaseMismatchTables []string `json:"-"`
 }

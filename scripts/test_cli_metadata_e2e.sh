@@ -360,7 +360,7 @@ run_mysql_suite() {
 
   stdout_file="$(mktemp "${TMP_DIR}/mysql-nullability-same.XXXXXX.json")"
   stderr_file="$(mktemp "${TMP_DIR}/mysql-nullability-same.XXXXXX.stderr")"
-  if run_cli_capture "${stdout_file}" "${stderr_file}" audit --sql "alter table app.accounts modify column email varchar(320) not null" --host 127.0.0.1 --port 3406 --user root --password-env MYSQL_PASSWORD --format json; then
+  if run_cli_capture "${stdout_file}" "${stderr_file}" audit --sql "alter table app.orders modify column user_id bigint unsigned not null" --host 127.0.0.1 --port 3406 --user root --password-env MYSQL_PASSWORD --format json; then
     exit_code=0
   else
     exit_code=$?
@@ -371,7 +371,7 @@ run_mysql_suite() {
 
   stdout_file="$(mktemp "${TMP_DIR}/mysql-nullability-transition.XXXXXX.json")"
   stderr_file="$(mktemp "${TMP_DIR}/mysql-nullability-transition.XXXXXX.stderr")"
-  if run_cli_capture "${stdout_file}" "${stderr_file}" audit --sql "alter table app.accounts modify column email varchar(320) null" --host 127.0.0.1 --port 3406 --user root --password-env MYSQL_PASSWORD --format json; then
+  if run_cli_capture "${stdout_file}" "${stderr_file}" audit --sql "alter table app.orders modify column user_id bigint unsigned null" --host 127.0.0.1 --port 3406 --user root --password-env MYSQL_PASSWORD --format json; then
     exit_code=0
   else
     exit_code=$?
@@ -402,6 +402,8 @@ run_mysql_suite() {
   fi
   assert_exit_code "${exit_code}" 0 "mysql-hygiene"
   assert_no_rule_prefix "${stdout_file}" "ddl.pg."
+  assert_no_rule_prefix "${stdout_file}" "ddl.ch."
+  assert_no_rule_prefix "${stdout_file}" "dml.ch."
   for rule_id in \
     ddl.alter.set_data_type.forbid \
     ddl.alter.set_default.forbid \
@@ -513,7 +515,7 @@ run_tidb_suite() {
 
   stdout_file="$(mktemp "${TMP_DIR}/tidb-nullability-same.XXXXXX.json")"
   stderr_file="$(mktemp "${TMP_DIR}/tidb-nullability-same.XXXXXX.stderr")"
-  if run_cli_capture "${stdout_file}" "${stderr_file}" audit --sql "alter table app.accounts modify column email varchar(320) not null" --host 127.0.0.1 --port 4400 --user root --format json; then
+  if run_cli_capture "${stdout_file}" "${stderr_file}" audit --sql "alter table app.orders modify column user_id bigint unsigned not null" --host 127.0.0.1 --port 4400 --user root --format json; then
     exit_code=0
   else
     exit_code=$?
@@ -524,7 +526,7 @@ run_tidb_suite() {
 
   stdout_file="$(mktemp "${TMP_DIR}/tidb-nullability-transition.XXXXXX.json")"
   stderr_file="$(mktemp "${TMP_DIR}/tidb-nullability-transition.XXXXXX.stderr")"
-  if run_cli_capture "${stdout_file}" "${stderr_file}" audit --sql "alter table app.accounts modify column email varchar(320) null" --host 127.0.0.1 --port 4400 --user root --format json; then
+  if run_cli_capture "${stdout_file}" "${stderr_file}" audit --sql "alter table app.orders modify column user_id bigint unsigned null" --host 127.0.0.1 --port 4400 --user root --format json; then
     exit_code=0
   else
     exit_code=$?
@@ -543,6 +545,8 @@ run_tidb_suite() {
   fi
   assert_exit_code "${exit_code}" 0 "tidb-hygiene"
   assert_no_rule_prefix "${stdout_file}" "ddl.pg."
+  assert_no_rule_prefix "${stdout_file}" "ddl.ch."
+  assert_no_rule_prefix "${stdout_file}" "dml.ch."
   for rule_id in \
     ddl.alter.set_data_type.forbid \
     ddl.alter.set_default.forbid \

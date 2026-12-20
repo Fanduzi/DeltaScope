@@ -11,6 +11,15 @@ import (
 )
 
 func TestCLIAuditClickHouseOfflineJSON(t *testing.T) {
+	previous := newMetadataClient
+	metadataCalls := 0
+	newMetadataClient = func(options auditConnectionOptions) (metadataClient, error) {
+		metadataCalls++
+		t.Fatalf("offline ClickHouse audit must never open a database connection, got options=%+v", options)
+		return nil, nil
+	}
+	t.Cleanup(func() { newMetadataClient = previous })
+
 	stdout := &strings.Builder{}
 	stderr := &strings.Builder{}
 	code := Execute(
@@ -29,9 +38,16 @@ func TestCLIAuditClickHouseOfflineJSON(t *testing.T) {
 	if code != 0 {
 		t.Fatalf("expected exit 0 with --fail-on none, got %d stderr=%q", code, stderr.String())
 	}
+	if metadataCalls != 0 {
+		t.Fatalf("expected 0 metadata client calls in offline mode, got %d", metadataCalls)
+	}
 	var payload map[string]any
 	if err := json.Unmarshal([]byte(stdout.String()), &payload); err != nil {
 		t.Fatalf("unmarshal json: %v\nstdout=%s", err, stdout.String())
+	}
+	ctxMap, ok := payload["context"].(map[string]any)
+	if !ok || ctxMap["mode"] != "offline" || ctxMap["dialect"] != "clickhouse" {
+		t.Fatalf("expected offline clickhouse context, got %#v", payload["context"])
 	}
 	if payload["verdict"] != "reject" {
 		t.Fatalf("expected reject verdict for nullable ORDER BY key, got %#v", payload["verdict"])

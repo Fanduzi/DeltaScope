@@ -25,9 +25,9 @@ Every task's final report must state whether an ADR was required and explain why
   optional compact `.sha256` manifests. Store raw logs, dumps, patches, and copied policies elsewhere.
   Run `make verification-hygiene-gate` to enforce the file types, 256 KiB per file, 1,000 files, and
   10 MiB total. See the [verification evidence policy](docs/verification/README.md).
-- Run focused Go tests during development; finish with `make test`.
-- PostgreSQL: use canonical `make pg-unit-test-gates` for tagged unit tests without Docker, or `make pg-confidence-gates` for those tests plus Docker-backed CLI/HTTP/MCP E2E. Their recipes own the required `postgresql` build tag and other flags.
-- Metadata CLI/HTTP/MCP E2E: select relevant `test-e2e-*` targets in [Makefile](Makefile); Docker is required, plus Python 3 for CLI suites.
+- Run focused Go tests during development; finish every code/rule/parser/metadata/interface iteration with `make test`, `make pg-unit-test-gates`, `make sql-corpus-gates`, and the full Docker-backed all-dialect end-to-end suite `make test-e2e-all` (MySQL, TiDB, PostgreSQL, ClickHouse, and CLI TLS).
+- PostgreSQL: use canonical `make pg-unit-test-gates` for tagged unit tests without Docker, or `make pg-confidence-gates` for those tests plus Docker-backed CLI/Objects/HTTP/MCP E2E. Their recipes own the required `postgresql` build tag and other flags.
+- Metadata CLI/HTTP/MCP E2E: run `make test-e2e-all` for full four-dialect regression (or individual `mysql-e2e-gates`, `tidb-e2e-gates`, `pg-e2e-gates`, `clickhouse-e2e-gates`, and `test-e2e-cli-tls` targets in [Makefile](Makefile)); Docker is required, plus Python 3 for CLI suites. GitHub Actions enforces all four dialect E2E suites on every push to `main` and every pull request via `.github/workflows/e2e.yml` alongside `.github/workflows/cli-tls-e2e.yml`.
 - Node launcher: run `npm test --prefix packages/deltascope-mcp`.
 
 ## Milestones

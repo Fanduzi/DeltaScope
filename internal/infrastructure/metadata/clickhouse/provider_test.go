@@ -267,8 +267,12 @@ func TestLoadTableSnapshotAbsentTableDefaultsSchema(t *testing.T) {
 	t.Parallel()
 
 	db := openStubDB(t, map[string]stubResult{
-		"from system.tables": {
+		"where database = ? and name = ?": {
 			columns: []string{"engine", "engine_full", "sorting_key", "primary_key", "partition_key", "comment", "total_rows", "total_bytes"},
+			rows:    nil,
+		},
+		"lower(name) = lower(?)": {
+			columns: []string{"name"},
 			rows:    nil,
 		},
 	})
@@ -281,6 +285,38 @@ func TestLoadTableSnapshotAbsentTableDefaultsSchema(t *testing.T) {
 	}
 	if snap.Exists || snap.Schema != "default" || snap.Table == nil || snap.Table.Name != "missing_events" {
 		t.Fatalf("unexpected absent snapshot: %+v", snap)
+	}
+	if snap.ClickHouse != nil && len(snap.ClickHouse.CaseMismatchTables) != 0 {
+		t.Fatalf("expected no case mismatch candidates, got %#v", snap.ClickHouse.CaseMismatchTables)
+	}
+}
+
+func TestLoadTableSnapshotAbsentTableCollectsCaseMismatchCandidates(t *testing.T) {
+	t.Parallel()
+
+	db := openStubDB(t, map[string]stubResult{
+		"where database = ? and name = ?": {
+			columns: []string{"engine", "engine_full", "sorting_key", "primary_key", "partition_key", "comment", "total_rows", "total_bytes"},
+			rows:    nil,
+		},
+		"lower(name) = lower(?)": {
+			columns: []string{"name"},
+			rows:    [][]driver.Value{{"Events"}, {"events"}},
+		},
+	})
+	defer db.Close()
+
+	provider := NewProvider(db)
+	snap, err := provider.LoadTableSnapshot(context.Background(), spec.DialectClickHouse, "analytics", "EVENTS")
+	if err != nil {
+		t.Fatalf("LoadTableSnapshot() error: %v", err)
+	}
+	if snap.Exists || snap.ClickHouse == nil {
+		t.Fatalf("expected absent snapshot with ClickHouse case mismatch candidates, got %+v", snap)
+	}
+	got := snap.ClickHouse.CaseMismatchTables
+	if len(got) != 2 || got[0] != "Events" || got[1] != "events" {
+		t.Fatalf("CaseMismatchTables = %#v, want [Events events]", got)
 	}
 }
 

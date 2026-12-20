@@ -1,0 +1,85 @@
+name: All-Dialect E2E
+run-name: All-Dialect E2E ${{ github.ref_name }}
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  mysql-e2e:
+    name: MySQL E2E (CLI + HTTP + MCP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: "go.mod"
+
+      - name: Verify Docker availability
+        run: |
+          docker info
+          docker compose version
+
+      - name: Run MySQL E2E gates
+        run: make mysql-e2e-gates
+
+  tidb-e2e:
+    name: TiDB E2E (CLI + HTTP + MCP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: "go.mod"
+
+      - name: Verify Docker availability
+        run: |
+          docker info
+          docker compose version
+
+      - name: Run TiDB E2E gates
+        run: make tidb-e2e-gates
+
+  postgresql-e2e:
+    name: PostgreSQL E2E (CLI + Objects + HTTP + MCP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: "go.mod"
+
+      - name: Verify Docker availability
+        run: |
+          docker info
+          docker compose version
+
+      - name: Run PostgreSQL E2E gates
+        run: make pg-e2e-gates
+
+  clickhouse-e2e:
+    name: ClickHouse E2E (CLI + HTTP + MCP)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: "go.mod"
+
+      - name: Verify Docker availability
+        run: |
+          docker info
+          docker compose version
+
+      - name: Run ClickHouse E2E gates
+        run: make clickhouse-e2e-gates

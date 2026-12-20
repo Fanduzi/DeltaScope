@@ -275,17 +275,22 @@ func enrichStatementsWithMetadataLimits(ctx context.Context, dialect spec.Dialec
 			}
 			localEngine := ""
 			localExists := false
+			var localCaseMatches []string
 			if localSnap != nil {
 				localExists = localSnap.Exists
 				if localSnap.ClickHouse != nil {
 					localEngine = localSnap.ClickHouse.Engine
+					if len(localSnap.ClickHouse.CaseMismatchTables) > 0 {
+						localCaseMatches = append([]string(nil), localSnap.ClickHouse.CaseMismatchTables...)
+					}
 				}
 			}
 			chSnap.LocalTargetTable = &spec.ClickHouseLocalTableSnapshot{
-				Database: remoteDB,
-				Table:    remoteTable,
-				Exists:   localExists,
-				Engine:   localEngine,
+				Database:           remoteDB,
+				Table:              remoteTable,
+				Exists:             localExists,
+				Engine:             localEngine,
+				CaseMismatchTables: localCaseMatches,
 			}
 			metadata.TargetTable.ClickHouse = &chSnap
 		}
