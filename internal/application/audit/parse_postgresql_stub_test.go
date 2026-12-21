@@ -27,4 +27,12 @@ func TestParseReturnsUnsupportedErrorForPostgreSQLWithoutBuildTag(t *testing.T) 
 	if !errors.As(err, &capabilityErr) {
 		t.Fatalf("expected typed PostgreSQL capability-boundary error, got %T", err)
 	}
+
+	_, noOpErr := AuditSQL(context.Background(), Request{
+		SQL:     "-- +goose Up\n-- intentional no-op\n-- +goose Down\nDROP TABLE users;\n",
+		Dialect: spec.DialectPostgreSQL,
+	})
+	if !errors.As(noOpErr, &capabilityErr) {
+		t.Fatalf("expected PostgreSQL capability-boundary error on 0-statement Goose input without build tag, got %v", noOpErr)
+	}
 }

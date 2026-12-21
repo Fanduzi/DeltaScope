@@ -51,9 +51,16 @@ func (e *PostgreSQLCapabilityBoundaryError) Error() string {
 	return e.Message
 }
 
-// Parse delegates SQL parsing to the dialect-specific parser adapter.
+// Parse delegates SQL parsing to the dialect-specific parser adapter using
+// automatic migration directive projection (MigrationFormatAuto).
 func Parse(ctx context.Context, sql string, dialect spec.Dialect) (ParsedSQL, error) {
-	return parseSQL(ctx, application.NormalizeSQLInput(sql), dialect)
+	return ParseWithMigrationFormat(ctx, sql, dialect, MigrationFormatAuto)
+}
+
+// ParseWithMigrationFormat delegates SQL parsing to the dialect-specific parser
+// adapter after applying the requested migration directive projection mode.
+func ParseWithMigrationFormat(ctx context.Context, sql string, dialect spec.Dialect, format MigrationFormat) (ParsedSQL, error) {
+	return parseSQLWithFormat(ctx, application.NormalizeSQLInput(sql), dialect, format)
 }
 
 // SourceFile pairs one source path with its SQL text.
@@ -72,26 +79,46 @@ func ValidateSourceFiles(files []SourceFile) error {
 	return nil
 }
 
-// ParseFiles normalizes and splits each source separately, preserving file-local positions.
+// ParseFiles normalizes and splits each source separately under
+// MigrationFormatAuto, preserving file-local positions.
 func ParseFiles(ctx context.Context, files []SourceFile, dialect spec.Dialect) (ParsedSQL, error) {
-	return parseSQLFiles(ctx, files, dialect)
+	return ParseFilesWithMigrationFormat(ctx, files, dialect, MigrationFormatAuto)
+}
+
+// ParseFilesWithMigrationFormat normalizes, projects migration directives under
+// format, and splits each source separately, preserving file-local positions.
+func ParseFilesWithMigrationFormat(ctx context.Context, files []SourceFile, dialect spec.Dialect, format MigrationFormat) (ParsedSQL, error) {
+	return parseSQLFilesWithFormat(ctx, files, dialect, format)
 }
 
 // parseSQLFiles normalizes and splits each source separately before evaluating any of them.
 func parseSQLFiles(ctx context.Context, files []SourceFile, dialect spec.Dialect) (ParsedSQL, error) {
-	return parseSources(ctx, files, dialect, true)
+	return parseSQLFilesWithFormat(ctx, files, dialect, MigrationFormatAuto)
+}
+
+func parseSQLFilesWithFormat(ctx context.Context, files []SourceFile, dialect spec.Dialect, format MigrationFormat) (ParsedSQL, error) {
+	return parseSources(ctx, files, dialect, format, true)
 }
 
 func parseSQL(ctx context.Context, sql string, dialect spec.Dialect) (ParsedSQL, error) {
-	return parseSources(ctx, []SourceFile{{SQL: sql}}, dialect, false)
+	return parseSQLWithFormat(ctx, sql, dialect, MigrationFormatAuto)
 }
 
-func parseSources(ctx context.Context, files []SourceFile, dialect spec.Dialect, attributed bool) (ParsedSQL, error) {
+func parseSQLWithFormat(ctx context.Context, sql string, dialect spec.Dialect, format MigrationFormat) (ParsedSQL, error) {
+	return parseSources(ctx, []SourceFile{{SQL: sql}}, dialect, format, false)
+}
+
+func parseSources(ctx context.Context, files []SourceFile, dialect spec.Dialect, format MigrationFormat, attributed bool) (ParsedSQL, error) {
+	mode, err := normalizeMigrationFormat(format)
+	if err != nil {
+		return ParsedSQL{}, err
+	}
 	if dialect != spec.DialectMySQL && dialect != spec.DialectTiDB && dialect != spec.DialectPostgreSQL && dialect != spec.DialectClickHouse {
 		return ParsedSQL{}, fmt.Errorf("unsupported dialect: %s", dialect)
 	}
 
 	parsed := ParsedSQL{Dialect: dialect}
+	checkedDialectCapability := false
 	for _, file := range files {
 		if err := ctx.Err(); err != nil {
 			return ParsedSQL{}, err
@@ -100,9 +127,23 @@ func parseSources(ctx context.Context, files []SourceFile, dialect spec.Dialect,
 		if attributed {
 			sql = application.NormalizeSQLInput(sql)
 		}
-		for _, chunk := range splitSQLStatements(sql, dialect) {
+		projected, projErr := projectMigrationSource(sql, dialect, mode)
+		if projErr != nil {
+			if attributed && file.Path != "" {
+				return ParsedSQL{}, fmt.Errorf("%s: %w", file.Path, projErr)
+			}
+			return ParsedSQL{}, projErr
+		}
+		for _, chunk := range splitSQLStatementsWithSpans(projected.SQL, dialect, projected.StatementSpans) {
 			chunk.File = file.Path
 			chunkSuppressions := parseLeadingInlineSuppressions(chunk, dialect)
+			if chunkIsClosedCommentsOnly(chunk.SQL, dialect) {
+				if chunkSuppressions != nil {
+					parsed.orphanedChunks = append(parsed.orphanedChunks, chunkSuppressions)
+				}
+				continue
+			}
+			checkedDialectCapability = true
 			statement, err := parseStatement(ctx, chunk.SQL, dialect)
 			if err != nil {
 				if ctxErr := ctx.Err(); ctxErr != nil {
@@ -136,6 +177,11 @@ func parseSources(ctx context.Context, files []SourceFile, dialect spec.Dialect,
 			}
 			parsed.Statements = append(parsed.Statements, statement.Statements...)
 			parsed.Warnings = append(parsed.Warnings, statement.Warnings...)
+		}
+	}
+	if !checkedDialectCapability && dialect == spec.DialectPostgreSQL {
+		if _, err := parsePostgreSQL(ctx, ""); err != nil {
+			return ParsedSQL{}, err
 		}
 	}
 	if len(parsed.failures) > 0 {

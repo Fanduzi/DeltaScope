@@ -74,6 +74,10 @@ type Request struct {
 	// spec.PrivilegeAuditModeObservedAccountNewSession; empty keeps
 	// the default path where server.drop_privilege stays owed.
 	PrivilegeAuditMode spec.PrivilegeAuditMode
+	// MigrationFormat selects how Goose or dbmate migration directives are
+	// projected before SQL parsing (auto, none, goose, or dbmate). Empty
+	// defaults to MigrationFormatAuto.
+	MigrationFormat MigrationFormat
 }
 
 const defaultOrderedStatementLimit = 1024
@@ -115,6 +119,10 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 	if request.Dialect != spec.DialectMySQL && request.Dialect != spec.DialectTiDB && request.Dialect != spec.DialectPostgreSQL && request.Dialect != spec.DialectClickHouse {
 		return report.Result{}, ErrUnknownDialect
 	}
+	migrationFormat, err := normalizeMigrationFormat(request.MigrationFormat)
+	if err != nil {
+		return report.Result{}, err
+	}
 	// The effective privilege mode follows the same precedence as the
 	// metadata request: the top-level field wins, and the legacy
 	// Metadata bag supplies the value only when the top level is
@@ -150,14 +158,17 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 	var parsed ParsedSQL
 	var parseErr error
 	if len(request.Files) > 0 {
-		parsed, parseErr = parseSQLFiles(ctx, request.Files, request.Dialect)
+		parsed, parseErr = parseSQLFilesWithFormat(ctx, request.Files, request.Dialect, migrationFormat)
 		if parseErr != nil && len(parsed.failures) == 0 {
 			return report.Result{}, parseErr
 		}
 	} else {
-		parsed, parseErr = parseSQL(ctx, sql, request.Dialect)
+		parsed, parseErr = parseSQLWithFormat(ctx, sql, request.Dialect, migrationFormat)
 	}
 	if parseErr != nil && len(parsed.failures) == 0 {
+		if errors.Is(parseErr, ErrMalformedMigrationDirective) || errors.Is(parseErr, ErrInvalidMigrationFormat) {
+			return report.Result{}, parseErr
+		}
 		if request.Dialect == spec.DialectMySQL || request.Dialect == spec.DialectTiDB {
 			if token, ok := possiblePostgreSQLMismatch(sql); ok {
 				result := report.Aggregate(nil, []rule.Finding{buildPossiblePostgreSQLMismatchFinding(string(request.Dialect), token)})

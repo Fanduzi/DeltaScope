@@ -27,6 +27,10 @@ const (
 )
 
 func splitSQLStatements(scanText string, dialect spec.Dialect) []statementChunk {
+	return splitSQLStatementsWithSpans(scanText, dialect, nil)
+}
+
+func splitSQLStatementsWithSpans(scanText string, dialect spec.Dialect, spans []statementSpan) []statementChunk {
 	chunks := make([]statementChunk, 0)
 	delim := ";"
 	var blanked []byte // allocated only for MySQL client input with real directives
@@ -44,6 +48,7 @@ func splitSQLStatements(scanText string, dialect spec.Dialect) []statementChunk 
 	}
 
 	state, start, blockDepth := scanNormal, 0, 0
+	spanIdx := 0
 	dollarQuote := ""
 	quoteBackslashEscapes := false
 	parenDepth := 0
@@ -53,6 +58,13 @@ func splitSQLStatements(scanText string, dialect spec.Dialect) []statementChunk 
 	exprCase := 0             // open mid-member CASE expressions — their END pairs inside the member
 	lastInitial := false      // previous word was member-initial — a ':' after it marks a label
 	chunkHasRoutineHead := -1 // -1 unknown, 0 no, 1 yes
+	resetChunkState := func() {
+		chunkHasRoutineHead = -1
+		parenDepth = 0
+		routineDepth = -1
+		endSuppressed = false
+		memberStart, exprCase, lastInitial = false, 0, false
+	}
 	isWordByte := func(c byte) bool {
 		// '$' is deliberately not a word byte: no SQL keyword contains it,
 		// and treating it as one would swallow a `$$` client terminator
@@ -135,7 +147,26 @@ func splitSQLStatements(scanText string, dialect spec.Dialect) []statementChunk 
 	for i := 0; i < len(scanText); {
 		switch state {
 		case scanNormal:
-			if isMySQLFamilyDialect(dialect) && (i == 0 || scanText[i-1] == '\n') {
+			if spanIdx < len(spans) && i >= spans[spanIdx].End {
+				appendChunk(start, i)
+				start = i
+				spanIdx++
+				resetChunkState()
+				continue
+			}
+			if spanIdx < len(spans) && i == spans[spanIdx].Start && start < i {
+				rawPrefix := scanText[start:i]
+				if blanked != nil {
+					rawPrefix = string(blanked[start:i])
+				}
+				if !chunkIsClosedCommentsOnly(rawPrefix, dialect) {
+					appendChunk(start, i)
+					start = i
+					resetChunkState()
+				}
+			}
+			inSpan := spanIdx < len(spans) && i >= spans[spanIdx].Start && i < spans[spanIdx].End
+			if !inSpan && isMySQLFamilyDialect(dialect) && (i == 0 || scanText[i-1] == '\n') {
 				if d, end := clientDelimiter(scanText, i); d != "" {
 					if blanked == nil {
 						blanked = []byte(scanText)
@@ -148,27 +179,19 @@ func splitSQLStatements(scanText string, dialect spec.Dialect) []statementChunk 
 				}
 			}
 			switch {
-			case delim == ";" && scanText[i] == ';' && routineDepth <= 0:
+			case !inSpan && delim == ";" && scanText[i] == ';' && routineDepth <= 0:
 				appendChunk(start, i+1)
 				start = i + 1
 				i++
-				chunkHasRoutineHead = -1
-				parenDepth = 0
-				routineDepth = -1
-				endSuppressed = false
-				memberStart, exprCase, lastInitial = false, 0, false
-			case delim != ";" && strings.HasPrefix(scanText[i:], delim):
+				resetChunkState()
+			case !inSpan && delim != ";" && strings.HasPrefix(scanText[i:], delim):
 				// Non-";" terminators are client framing (DELIMITER //, $$,
 				// …): they bound the statement but are never part of the SQL
 				// handed to the parser (T27/#106).
 				appendChunk(start, i)
 				start = i + len(delim)
 				i += len(delim)
-				chunkHasRoutineHead = -1
-				parenDepth = 0
-				routineDepth = -1
-				endSuppressed = false
-				memberStart, exprCase, lastInitial = false, 0, false
+				resetChunkState()
 			case routineDepth > 0 && scanText[i] == ';':
 				// Member boundary inside a routine body — the next word
 				// is member-initial and any open case-expression ends.
