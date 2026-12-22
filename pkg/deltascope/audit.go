@@ -22,6 +22,17 @@ const (
 	DialectClickHouse Dialect = "clickhouse"
 )
 
+// MigrationFormat selects how Goose or dbmate migration directives are
+// projected before SQL parsing (auto, none, goose, or dbmate).
+type MigrationFormat string
+
+const (
+	MigrationFormatAuto   MigrationFormat = "auto"
+	MigrationFormatNone   MigrationFormat = "none"
+	MigrationFormatGoose  MigrationFormat = "goose"
+	MigrationFormatDbmate MigrationFormat = "dbmate"
+)
+
 var ErrUnsupportedStatement = errors.New("deltascope audit includes unsupported statements")
 
 var (
@@ -43,6 +54,12 @@ var (
 	// ErrPresetConflict rejects a requested preset that disagrees with the
 	// preset declared inside the YAML config file.
 	ErrPresetConflict = appaudit.ErrPresetConflict
+	// ErrInvalidMigrationFormat rejects a migration_format outside auto, none,
+	// goose, or dbmate.
+	ErrInvalidMigrationFormat = appaudit.ErrInvalidMigrationFormat
+	// ErrMalformedMigrationDirective rejects unbalanced, out-of-order,
+	// unrecognized, mixed, or SQL-preceded migration directives.
+	ErrMalformedMigrationDirective = appaudit.ErrMalformedMigrationDirective
 )
 
 // PrivilegeAuditMode selects the conditional privilege-evidence audit
@@ -215,6 +232,9 @@ type Request struct {
 	// path where server.drop_privilege stays owed on every audited
 	// DROP SERVER.
 	PrivilegeAuditMode PrivilegeAuditMode
+	// MigrationFormat optionally selects migration-directive projection (auto,
+	// none, goose, or dbmate). Empty defaults to MigrationFormatAuto.
+	MigrationFormat MigrationFormat
 }
 
 // DeploymentEvidence re-exports the domain contract verbatim so library
@@ -390,6 +410,7 @@ func Audit(ctx context.Context, request Request) (Result, error) {
 	appRequest.DeploymentEvidence = request.DeploymentEvidence
 	appRequest.TargetIdentity = request.TargetIdentity
 	appRequest.PrivilegeAuditMode = request.PrivilegeAuditMode
+	appRequest.MigrationFormat = appaudit.MigrationFormat(request.MigrationFormat)
 	if request.MetadataProvider != nil {
 		provider := publicMetadataProvider{provider: request.MetadataProvider}
 		appRequest.MetadataProvider = provider

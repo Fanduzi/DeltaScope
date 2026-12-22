@@ -49,6 +49,7 @@ Audit results carry fixed redacted SQL, not the authored text, for PostgreSQL su
 | audit_test.go | Verifies the public audit API with defaults, overrides, multi-statement and wholly-unparsable diagnostics, PostgreSQL routing, metadata-aware request plumbing, JSON that omits CLI-only `fail_on_triggered`, per-target denylist coverage for multi-target DROP/RENAME including quoted and qualified identifiers plus request-schema resolution for unqualified rename destinations, and `ErrUnsupportedStatement` tolerance on parsed-but-unaudited aspects such as SERIAL's implicit UNIQUE |
 | audit_clickhouse_test.go | Verifies public ClickHouse offline audit, dialect hygiene, credential redaction, custom `MetadataProvider` deep-cloning & live metadata rules, and offline ClickHouse Query Access |
 | audit_preset_test.go | Verifies `Request.Preset` (`safety`/`standard`/`strict`) and exported `ErrInvalidPreset`/`ErrPresetConflict` sentinels |
+| audit_migration_format_test.go | Verifies public `MigrationFormat` (`auto`, `none`, `goose`, `dbmate`), line-preserving `Up` projection vs `none`, and exported `ErrInvalidMigrationFormat`/`ErrMalformedMigrationDirective` sentinels |
 | audit_inline_suppression_test.go | Verifies public `SuppressedFinding`, `RejectedSuppression`, `Summary.Suppressed`, and `omitempty` omission on clean SQL |
 | audit_dml_table_existence_test.go | Verifies the public MySQL/TiDB DML missing-target blocker, existing-table behavior, and offline non-claim |
 | audit_ddl_lifecycle_mysql_test.go | Verifies MySQL/TiDB lifecycle findings, normalized notice identifiers, ALTER TABLE index-notice reuse/action metadata, extracted-but-unaudited option aspects (including per-spec `identified` account auth), collapsed target lists returning `ErrUnsupportedStatement` with retained findings, and no-leak behavior (including procedure-body findings on the retained partial result) |
@@ -85,8 +86,9 @@ Audit results carry fixed redacted SQL, not the authored text, for PostgreSQL su
 ## Exports
 
 - `Audit(ctx, request)`
-- `Request` (includes optional `Preset` for built-in presets `safety`, `standard`, or `strict`)
-- `ErrInvalidPreset`, `ErrPresetConflict`
+- `Request` (includes optional `Preset` and `MigrationFormat`)
+- `MigrationFormat` (`MigrationFormatAuto`, `MigrationFormatNone`, `MigrationFormatGoose`, `MigrationFormatDbmate`)
+- `ErrInvalidPreset`, `ErrPresetConflict`, `ErrInvalidMigrationFormat`, `ErrMalformedMigrationDirective`
 - `MetadataProvider`
 - `PlanEstimateProvider` (`Statement`, `ImpactEstimate`; `ImpactRisk`/`ImpactConfidence`/`ImpactSource` are aliases of the shared impact types, so constants assign directly to `ImpactEstimate`)
 - `PlacementPolicyProvider` (`PlacementPolicyFact`)

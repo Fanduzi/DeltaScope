@@ -77,6 +77,10 @@ func mapAuditToolErrorMessage(err error, code string) string {
 		return "unsupported preset: use safety, standard, or strict"
 	case errors.Is(err, appaudit.ErrPresetConflict):
 		return "preset conflict: the requested preset differs from the policy file preset"
+	case errors.Is(err, appaudit.ErrInvalidMigrationFormat):
+		return "unsupported migration_format: use auto, none, goose, or dbmate"
+	case errors.Is(err, appaudit.ErrMalformedMigrationDirective):
+		return boundedMalformedDirectiveToolMessage(err)
 	case errors.Is(err, context.DeadlineExceeded):
 		return "operation timed out"
 	case errors.Is(err, context.Canceled):
@@ -144,7 +148,8 @@ func mapAuditToolError(err error) string {
 	case errors.Is(err, appaudit.ErrEmptySQL), errors.Is(err, appaudit.ErrUnknownDialect),
 		errors.Is(err, appaudit.ErrInvalidTargetVersion), errors.Is(err, appaudit.ErrTargetVersionMismatch),
 		errors.Is(err, appaudit.ErrDialectProductMismatch),
-		errors.Is(err, appaudit.ErrInvalidPreset), errors.Is(err, appaudit.ErrPresetConflict):
+		errors.Is(err, appaudit.ErrInvalidPreset), errors.Is(err, appaudit.ErrPresetConflict),
+		errors.Is(err, appaudit.ErrInvalidMigrationFormat), errors.Is(err, appaudit.ErrMalformedMigrationDirective):
 		return "bad_request"
 	case strings.Contains(err.Error(), "load policy:"),
 		strings.Contains(err.Error(), "read connections config:"),
@@ -164,4 +169,12 @@ func mapAuditToolError(err error) string {
 	default:
 		return "bad_request"
 	}
+}
+
+func boundedMalformedDirectiveToolMessage(err error) string {
+	const prefix = "malformed migration directive"
+	if msg := err.Error(); strings.Contains(msg, prefix) {
+		return msg[strings.Index(msg, prefix):]
+	}
+	return prefix
 }

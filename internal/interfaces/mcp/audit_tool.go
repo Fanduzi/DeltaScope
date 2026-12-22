@@ -50,6 +50,9 @@ func newAuditSQLTool(config Config) func(context.Context, *sdkmcp.CallToolReques
 		if _, err := domainpolicy.ParsePreset(input.Preset); err != nil {
 			return auditToolFailure(err)
 		}
+		if _, err := appaudit.ParseMigrationFormat(input.MigrationFormat); err != nil {
+			return auditToolFailure(err)
+		}
 		if configPath := strings.TrimSpace(input.ConfigPath); configPath != "" {
 			if _, err := apppolicy.LoadWithOptions(apppolicy.LoadOptions{
 				Path:   configPath,
@@ -92,11 +95,12 @@ func resolvePublicDialect(raw string) (publicapi.Dialect, string) {
 func auditSQLOffline(ctx context.Context, input AuditSQLParams) (*sdkmcp.CallToolResult, any, error) {
 	dialect, dialectSource := resolvePublicDialect(input.Dialect)
 	result, err := publicapi.Audit(ctx, publicapi.Request{
-		SQL:           input.SQL,
-		Dialect:       dialect,
-		ConfigPath:    strings.TrimSpace(input.ConfigPath),
-		Preset:        strings.TrimSpace(input.Preset),
-		TargetVersion: input.TargetVersion,
+		SQL:             input.SQL,
+		Dialect:         dialect,
+		ConfigPath:      strings.TrimSpace(input.ConfigPath),
+		Preset:          strings.TrimSpace(input.Preset),
+		TargetVersion:   input.TargetVersion,
+		MigrationFormat: publicapi.MigrationFormat(input.MigrationFormat),
 	})
 	if err != nil {
 		if len(result.Diagnostics) > 0 {
@@ -145,7 +149,8 @@ func auditSQLWithMetadata(ctx context.Context, input AuditSQLParams, connection 
 
 	schemaHint := metadataSchemaHint(connection)
 	prepared, err := prepareMetadataAudit(ctx, auditmeta.Request{
-		SQL: input.SQL,
+		SQL:             input.SQL,
+		MigrationFormat: appaudit.MigrationFormat(input.MigrationFormat),
 		Connection: auditmeta.ConnectionConfig{
 			Host:           connection.Host,
 			Port:           connection.Port,
@@ -185,6 +190,7 @@ func auditSQLWithMetadata(ctx context.Context, input AuditSQLParams, connection 
 		Schema:           prepared.Schema,
 		MetadataProvider: newPublicMetadataProvider(prepared.Client),
 		TargetVersion:    input.TargetVersion,
+		MigrationFormat:  publicapi.MigrationFormat(input.MigrationFormat),
 	})
 	if err != nil {
 		if len(result.Diagnostics) > 0 {

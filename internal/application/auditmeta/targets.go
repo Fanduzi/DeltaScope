@@ -17,6 +17,10 @@ type schemaTarget struct {
 }
 
 func collectTargetTables(ctx context.Context, sqlText string, dialect spec.Dialect, files ...appaudit.SourceFile) ([]schemaTarget, error) {
+	return collectTargetTablesWithFormat(ctx, sqlText, dialect, appaudit.MigrationFormatAuto, files...)
+}
+
+func collectTargetTablesWithFormat(ctx context.Context, sqlText string, dialect spec.Dialect, migrationFormat appaudit.MigrationFormat, files ...appaudit.SourceFile) ([]schemaTarget, error) {
 	var (
 		parsed appaudit.ParsedSQL
 		err    error
@@ -24,7 +28,7 @@ func collectTargetTables(ctx context.Context, sqlText string, dialect spec.Diale
 	if len(files) > 0 {
 		// Parse each file with its own framing so unclosed comments, quotes, or
 		// DELIMITER changes cannot leak across file boundaries during schema inference.
-		parsed, err = appaudit.ParseFiles(ctx, files, dialect)
+		parsed, err = appaudit.ParseFilesWithMigrationFormat(ctx, files, dialect, migrationFormat)
 		if ctxErr := ctx.Err(); ctxErr != nil {
 			return nil, ctxErr
 		}
@@ -32,8 +36,11 @@ func collectTargetTables(ctx context.Context, sqlText string, dialect spec.Diale
 		if errors.As(err, &capabilityErr) {
 			return nil, err
 		}
+		if errors.Is(err, appaudit.ErrMalformedMigrationDirective) || errors.Is(err, appaudit.ErrInvalidMigrationFormat) {
+			return nil, err
+		}
 	} else {
-		parsed, err = appaudit.Parse(ctx, sqlText, dialect)
+		parsed, err = appaudit.ParseWithMigrationFormat(ctx, sqlText, dialect, migrationFormat)
 		if err != nil && len(parsed.Statements) == 0 {
 			return nil, err
 		}

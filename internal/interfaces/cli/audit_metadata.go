@@ -52,6 +52,7 @@ func prepareMetadataAudit(ctx context.Context, sqlText string, options auditConn
 	prepared, err := auditmeta.Prepare(ctx, auditmeta.Request{
 		SQL:                  sqlText,
 		SchemaFiles:          files,
+		MigrationFormat:      options.MigrationFormat,
 		Connection:           toAuditMetaConnection(options, requestedDialect, explicitDialect),
 		RequestedDialect:     requestedDialect,
 		ExplicitDialect:      explicitDialect,

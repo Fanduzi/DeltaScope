@@ -28,13 +28,14 @@ const DefaultConnectionsPath = "~/.config/deltascope/connections.yaml"
 
 // AuditSQLParams describes the MCP-facing audit_sql request contract.
 type AuditSQLParams struct {
-	SQL           string           `json:"sql"`
-	Dialect       string           `json:"dialect,omitempty"`
-	ConfigPath    string           `json:"config_path,omitempty"`
-	Preset        string           `json:"preset,omitempty"`
-	TargetVersion string           `json:"target_version,omitempty"`
-	ConnectionRef string           `json:"connection_ref,omitempty"`
-	Connection    *ConnectionInput `json:"connection,omitempty"`
+	SQL             string           `json:"sql"`
+	Dialect         string           `json:"dialect,omitempty"`
+	ConfigPath      string           `json:"config_path,omitempty"`
+	Preset          string           `json:"preset,omitempty"`
+	TargetVersion   string           `json:"target_version,omitempty"`
+	MigrationFormat string           `json:"migration_format,omitempty"`
+	ConnectionRef   string           `json:"connection_ref,omitempty"`
+	Connection      *ConnectionInput `json:"connection,omitempty"`
 }
 
 type ConnectionInput = ifaceconn.ConnectionInput

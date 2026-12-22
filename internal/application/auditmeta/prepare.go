@@ -45,6 +45,7 @@ type ConnectionConfig struct {
 type Request struct {
 	SQL                  string
 	SchemaFiles          []appaudit.SourceFile // File boundaries for multi-file inference recovery.
+	MigrationFormat      appaudit.MigrationFormat
 	Connection           ConnectionConfig
 	RequestedDialect     spec.Dialect
 	ExplicitDialect      bool
@@ -65,6 +66,10 @@ type PreparedAudit struct {
 
 // Prepare opens a metadata client, resolves dialect and schema, and returns prepared audit context.
 func Prepare(ctx context.Context, request Request) (*PreparedAudit, error) {
+	migrationFormat, err := appaudit.ParseMigrationFormat(string(request.MigrationFormat))
+	if err != nil {
+		return nil, err
+	}
 	if err := normalizeKnownDatabaseSchema(&request); err != nil {
 		return nil, err
 	}
@@ -105,7 +110,7 @@ func Prepare(ctx context.Context, request Request) (*PreparedAudit, error) {
 	if err != nil {
 		return nil, err
 	}
-	schema, schemaSource, err := resolveSchema(ctx, client, request.SQL, detectedDialect, explicitSchema, explicitSource, schemaHint(request.SchemaHint), request.SchemaFiles)
+	schema, schemaSource, err := resolveSchemaWithFormat(ctx, client, request.SQL, detectedDialect, explicitSchema, explicitSource, schemaHint(request.SchemaHint), migrationFormat, request.SchemaFiles)
 	if err != nil {
 		if request.ExplicitDialect && request.RequestedDialect == spec.DialectPostgreSQL {
 			var prepErr *Error
@@ -202,11 +207,15 @@ func detectDialectOrClose(ctx context.Context, client Client) (Client, spec.Dial
 }
 
 func resolveSchema(ctx context.Context, client Client, sqlText string, dialect spec.Dialect, explicitSchema string, explicitSource string, hint string, files []appaudit.SourceFile) (string, string, error) {
+	return resolveSchemaWithFormat(ctx, client, sqlText, dialect, explicitSchema, explicitSource, hint, appaudit.MigrationFormatAuto, files)
+}
+
+func resolveSchemaWithFormat(ctx context.Context, client Client, sqlText string, dialect spec.Dialect, explicitSchema string, explicitSource string, hint string, migrationFormat appaudit.MigrationFormat, files []appaudit.SourceFile) (string, string, error) {
 	if strings.TrimSpace(explicitSchema) != "" {
 		return strings.TrimSpace(explicitSchema), explicitSource, nil
 	}
 
-	targets, err := collectTargetTables(ctx, sqlText, dialect, files...)
+	targets, err := collectTargetTablesWithFormat(ctx, sqlText, dialect, migrationFormat, files...)
 	if err != nil {
 		return "", "", newInvalidSQLError(err)
 	}

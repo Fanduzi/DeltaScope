@@ -184,6 +184,7 @@ func capabilitiesPayload(connectionsPath string) capabilitiesResponse {
 			"config_path",
 			"preset",
 			"target_version",
+			"migration_format",
 			"connection_ref",
 			"connection",
 		},

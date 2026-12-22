@@ -111,6 +111,7 @@ func httpCapabilitiesPayload() httpCapabilitiesResponse {
 			"schema",
 			"preset",
 			"target_version",
+			"migration_format",
 			"connection_id",
 		},
 		InputRules:        []string{"connection_id references a named connection in the server runtime config", "top-level schema overrides the named connection schema when both are set", "top-level dialect overrides the named connection dialect for audit validation against the live server", "the named connection dialect selects the connection protocol", "connection_id supports mysql, tidb, postgresql, and clickhouse metadata-aware audit"},

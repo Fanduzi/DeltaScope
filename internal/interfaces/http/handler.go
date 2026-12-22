@@ -30,12 +30,13 @@ import (
 )
 
 type auditRequest struct {
-	SQL           string             `json:"sql"`
-	Dialect       deltascope.Dialect `json:"dialect,omitempty"`
-	Schema        string             `json:"schema,omitempty"`
-	Preset        string             `json:"preset,omitempty"`
-	ConnectionID  string             `json:"connection_id,omitempty"`
-	TargetVersion string             `json:"target_version,omitempty"`
+	SQL             string                     `json:"sql"`
+	Dialect         deltascope.Dialect         `json:"dialect,omitempty"`
+	Schema          string                     `json:"schema,omitempty"`
+	Preset          string                     `json:"preset,omitempty"`
+	ConnectionID    string                     `json:"connection_id,omitempty"`
+	TargetVersion   string                     `json:"target_version,omitempty"`
+	MigrationFormat deltascope.MigrationFormat `json:"migration_format,omitempty"`
 }
 
 type errorEnvelope struct {
@@ -658,7 +659,8 @@ func mapAuditError(err error) (status int, code string) {
 	case errors.Is(err, appaudit.ErrEmptySQL), errors.Is(err, appaudit.ErrUnknownDialect),
 		errors.Is(err, appaudit.ErrInvalidTargetVersion), errors.Is(err, appaudit.ErrTargetVersionMismatch),
 		errors.Is(err, appaudit.ErrDialectProductMismatch),
-		errors.Is(err, appaudit.ErrPresetConflict):
+		errors.Is(err, appaudit.ErrPresetConflict),
+		errors.Is(err, appaudit.ErrInvalidMigrationFormat), errors.Is(err, appaudit.ErrMalformedMigrationDirective):
 		return http.StatusBadRequest, "bad_request"
 	case strings.Contains(err.Error(), "load policy:"):
 		return http.StatusInternalServerError, "config_invalid"
@@ -693,6 +695,10 @@ func mapAuditErrorMessage(err error) string {
 		return "invalid policy configuration"
 	case errors.Is(err, appaudit.ErrInvalidPreset):
 		return "unsupported preset: use safety, standard, or strict"
+	case errors.Is(err, appaudit.ErrInvalidMigrationFormat):
+		return "unsupported migration_format: use auto, none, goose, or dbmate"
+	case errors.Is(err, appaudit.ErrMalformedMigrationDirective):
+		return boundedMalformedDirectiveMessage(err)
 	}
 
 	_, message, status := online.MapOnlineError(err)
@@ -732,6 +738,14 @@ func writeDiagnosticError(w http.ResponseWriter, status int, code, message strin
 		auditResponse: response,
 		Error:         serviceError{Code: code, Message: message},
 	})
+}
+
+func boundedMalformedDirectiveMessage(err error) string {
+	const prefix = "malformed migration directive"
+	if msg := err.Error(); strings.Contains(msg, prefix) {
+		return msg[strings.Index(msg, prefix):]
+	}
+	return prefix
 }
 
 func newRequestID() string {

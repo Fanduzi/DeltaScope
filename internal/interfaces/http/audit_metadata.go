@@ -53,6 +53,9 @@ func executeAuditRequest(
 	if _, err := domainpolicy.ParsePreset(request.Preset); err != nil {
 		return auditResponse{}, err
 	}
+	if _, err := appaudit.ParseMigrationFormat(string(request.MigrationFormat)); err != nil {
+		return auditResponse{}, err
+	}
 	if request.ConnectionID == "" {
 		return executeOfflineAudit(ctx, request, configPath, auditFn)
 	}
@@ -78,12 +81,13 @@ func executeOfflineAudit(
 		Unproven:       ifaceconn.OfflineExistenceUnproven(),
 	}
 	result, err := auditFn(ctx, deltascope.Request{
-		SQL:           request.SQL,
-		Dialect:       dialect,
-		ConfigPath:    configPath,
-		Preset:        request.Preset,
-		Schema:        schema,
-		TargetVersion: request.TargetVersion,
+		SQL:             request.SQL,
+		Dialect:         dialect,
+		ConfigPath:      configPath,
+		Preset:          request.Preset,
+		Schema:          schema,
+		TargetVersion:   request.TargetVersion,
+		MigrationFormat: request.MigrationFormat,
 	})
 	if err != nil {
 		if len(result.Diagnostics) > 0 {
@@ -152,7 +156,8 @@ func executeRegistryAwareAudit(
 	}
 
 	prepared, err := prepareHTTPMetadataAudit(ctx, auditmeta.Request{
-		SQL: request.SQL,
+		SQL:             request.SQL,
+		MigrationFormat: appaudit.MigrationFormat(request.MigrationFormat),
 		Connection: auditmeta.ConnectionConfig{
 			Host:           strings.TrimSpace(conn.Host),
 			Port:           conn.Port,
@@ -184,6 +189,7 @@ func executeRegistryAwareAudit(
 		Schema:           prepared.Schema,
 		MetadataProvider: newPublicMetadataProvider(prepared.Client),
 		TargetVersion:    request.TargetVersion,
+		MigrationFormat:  request.MigrationFormat,
 	})
 	runContext := &auditRunContext{
 		Mode:           "metadata-aware",

@@ -58,6 +58,7 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 	var inlineSQL string
 	var filePaths, directories, globs []string
 	var order string
+	var migrationFormat string
 	var includeSkippedRules bool
 
 	cmd := &cobra.Command{
@@ -95,6 +96,11 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 			"Metadata-aware example:\n" +
 			"  deltascope audit --sql \"alter table users add column email varchar(255)\" --host 127.0.0.1 --port 3306 --user root --ask-password --schema app",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			parsedMigrationFormat, err := appaudit.ParseMigrationFormat(migrationFormat)
+			if err != nil {
+				*exitCode = exitUser
+				return newUserError(err.Error())
+			}
 			sql, filePath, files, err := resolveAuditInput(cmd, inlineSQL, filePaths, directories, globs, order)
 			if err != nil {
 				*exitCode = exitUser
@@ -146,6 +152,7 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 				Note:          existenceNotCheckedNote,
 				Unproven:      offlineExistenceUnproven(),
 			}
+			connection.MigrationFormat = parsedMigrationFormat
 			if connection.Enabled() {
 				client, resolvedDialect, resolvedSchema, metadataContext, err := prepareMetadataAudit(cmd.Context(), sql, connection, dialect, cmd.Flags().Changed("dialect"), files...)
 				if err != nil {
@@ -175,6 +182,7 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 				TargetVersion:      options.TargetVersion,
 				DeploymentEvidence: deploymentEvidence,
 				TargetIdentity:     options.TargetIdentity,
+				MigrationFormat:    parsedMigrationFormat,
 			}
 			var result report.Result
 			var auditErr error
@@ -218,6 +226,7 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 	cmd.Flags().StringArrayVar(&directories, "dir", nil, "directory to search recursively for SQL files (repeatable)")
 	cmd.Flags().StringArrayVar(&globs, "glob", nil, "file glob pattern with recursive ** support (repeatable)")
 	cmd.Flags().StringVar(&order, "order", auditOrderIndependent, "file audit order: independent or ordered")
+	cmd.Flags().StringVar(&migrationFormat, "migration-format", string(appaudit.MigrationFormatAuto), "migration directive framing: auto, none, goose, or dbmate")
 	cmd.Flags().StringVar(&options.Format, "format", options.Format, "output format: markdown, json, github-actions, github-summary, sarif, or gitlab-codequality")
 	cmd.Flags().StringVar(&options.Preset, "preset", "", "built-in policy preset: safety, standard, or strict")
 	cmd.Flags().BoolVar(&includeSkippedRules, "include-skipped-rules", false, "include full skipped-rule details in JSON output")
@@ -256,6 +265,7 @@ type auditConnectionOptions struct {
 	TLSMode           string
 	TLSCAFile         string
 	CACert            *x509.CertPool
+	MigrationFormat   appaudit.MigrationFormat
 	passwordSourceSet bool
 }
 
@@ -680,7 +690,8 @@ func mapAuditError(exitCode *int, err error) error {
 	case errors.Is(err, appaudit.ErrEmptySQL), errors.Is(err, appaudit.ErrUnknownDialect), errors.Is(err, appaudit.ErrUnsupportedStatement),
 		errors.Is(err, appaudit.ErrInvalidTargetVersion), errors.Is(err, appaudit.ErrTargetVersionMismatch),
 		errors.Is(err, appaudit.ErrDialectProductMismatch),
-		errors.Is(err, appaudit.ErrInvalidPreset), errors.Is(err, appaudit.ErrPresetConflict):
+		errors.Is(err, appaudit.ErrInvalidPreset), errors.Is(err, appaudit.ErrPresetConflict),
+		errors.Is(err, appaudit.ErrInvalidMigrationFormat), errors.Is(err, appaudit.ErrMalformedMigrationDirective):
 		*exitCode = exitUser
 	case errors.As(err, &fileNotFoundErr), errors.As(err, &configParseErr):
 		*exitCode = exitUser
@@ -770,6 +781,11 @@ func mapAuditMetaErrorToBounded(err *auditmeta.Error) error {
 	case auditmeta.ErrorSchemaLookupFailed:
 		return newUserError("metadata analysis failed")
 	case auditmeta.ErrorInvalidSQL:
+		if errors.Is(err, appaudit.ErrMalformedMigrationDirective) || errors.Is(err, appaudit.ErrInvalidMigrationFormat) {
+			if unwrapped := err.Unwrap(); unwrapped != nil {
+				return newUserError(unwrapped.Error())
+			}
+		}
 		return newUserError("invalid SQL input")
 	default:
 		return newRuntimeError("connection failed")
