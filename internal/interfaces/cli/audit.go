@@ -58,6 +58,8 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 	var inlineSQL string
 	var filePaths, directories, globs []string
 	var order string
+	var sortMode string
+	var gitDiffRange string
 	var migrationFormat string
 	var includeSkippedRules bool
 
@@ -66,7 +68,7 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 		Short: "Audit SQL from flags, files, or stdin",
 		Long: "Audit SQL in offline mode or enrich the same audit engine with live metadata.\n" +
 			"With connection flags, DeltaScope infers the schema when possible and auto-detects the dialect for MySQL and TiDB. For PostgreSQL use --dialect postgresql. ClickHouse requires --dialect clickhouse.\n" +
-			"SQL input comes from --sql, --file, --dir, --glob, or stdin. Explicit empty or whitespace-only --sql fails with \"audit: SQL input must not be empty\" and exit 2 without reading stdin.\n" +
+			"SQL input comes from --sql, --file, --dir, --glob, --git-diff, or stdin. Explicit empty or whitespace-only --sql fails with \"audit: SQL input must not be empty\" and exit 2 without reading stdin.\n" +
 			"Fail Threshold (--fail-on) controls process exit only; it does not change Verdict.\n" +
 			"Exit codes:\n" +
 			"  0  completed; findings below --fail-on\n" +
@@ -101,8 +103,12 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 				*exitCode = exitUser
 				return newUserError(err.Error())
 			}
-			sql, filePath, files, err := resolveAuditInput(cmd, inlineSQL, filePaths, directories, globs, order)
+			sql, filePath, files, zeroChanged, err := resolveAuditInputWithOptions(cmd, inlineSQL, filePaths, directories, globs, order, sortMode, gitDiffRange)
 			if err != nil {
+				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+					*exitCode = exitInternal
+					return err
+				}
 				*exitCode = exitUser
 				return err
 			}
@@ -152,6 +158,32 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 				Note:          existenceNotCheckedNote,
 				Unproven:      offlineExistenceUnproven(),
 			}
+
+			if zeroChanged {
+				if dialect != spec.DialectMySQL && dialect != spec.DialectTiDB && dialect != spec.DialectPostgreSQL && dialect != spec.DialectClickHouse {
+					return mapAuditError(exitCode, appaudit.ErrUnknownDialect)
+				}
+				runContext.Order, runContext.FileCount = order, 0
+				result := report.Aggregate(nil, nil)
+				output, err := renderResult(options.Format, options.Quiet, result, runContext, "", includeSkippedRules, options.FailOn)
+				if err != nil {
+					*exitCode = exitInternal
+					return err
+				}
+				if _, err := cmd.OutOrStdout().Write(output); err != nil {
+					*exitCode = exitInternal
+					return err
+				}
+				if len(output) == 0 || output[len(output)-1] != '\n' {
+					if _, err := io.WriteString(cmd.OutOrStdout(), "\n"); err != nil {
+						*exitCode = exitInternal
+						return err
+					}
+				}
+				*exitCode = exitOK
+				return nil
+			}
+
 			connection.MigrationFormat = parsedMigrationFormat
 			if connection.Enabled() {
 				client, resolvedDialect, resolvedSchema, metadataContext, err := prepareMetadataAudit(cmd.Context(), sql, connection, dialect, cmd.Flags().Changed("dialect"), files...)
@@ -168,7 +200,7 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 			}
 
 			if len(files) > 0 {
-				runContext.Order, runContext.FileCount = order, len(files)
+				runContext.Order, runContext.FileCount = order, countTargetSourceFiles(files)
 			}
 
 			request := appaudit.Request{
@@ -226,6 +258,8 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 	cmd.Flags().StringArrayVar(&directories, "dir", nil, "directory to search recursively for SQL files (repeatable)")
 	cmd.Flags().StringArrayVar(&globs, "glob", nil, "file glob pattern with recursive ** support (repeatable)")
 	cmd.Flags().StringVar(&order, "order", auditOrderIndependent, "file audit order: independent or ordered")
+	cmd.Flags().StringVar(&sortMode, "sort", auditSortLexical, "discovered file sort order: lexical or numeric")
+	cmd.Flags().StringVar(&gitDiffRange, "git-diff", "", "git revision range to filter changed SQL files (for example origin/main...HEAD)")
 	cmd.Flags().StringVar(&migrationFormat, "migration-format", string(appaudit.MigrationFormatAuto), "migration directive framing: auto, none, goose, or dbmate")
 	cmd.Flags().StringVar(&options.Format, "format", options.Format, "output format: markdown, json, github-actions, github-summary, sarif, or gitlab-codequality")
 	cmd.Flags().StringVar(&options.Preset, "preset", "", "built-in policy preset: safety, standard, or strict")

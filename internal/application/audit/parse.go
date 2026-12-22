@@ -21,6 +21,7 @@ type ParsedStatement struct {
 	File               string                  `json:"file,omitempty"`
 	Extractor          spec.StatementExtractor `json:"-"`
 	inlineSuppressions *chunkInlineSuppressions
+	baselineOnly       bool
 }
 
 // ParsedSQL is the application-owned parsing result used by later extraction steps.
@@ -40,6 +41,7 @@ type parseFailure struct {
 	// NextStatement is the 1-based batch index of the first surviving statement after this failure.
 	NextStatement int
 	Err           error
+	baselineOnly  bool
 }
 
 // PostgreSQLCapabilityBoundaryError reports that PostgreSQL parsing needs a PostgreSQL-capable build.
@@ -67,11 +69,18 @@ func ParseWithMigrationFormat(ctx context.Context, sql string, dialect spec.Dial
 type SourceFile struct {
 	Path string
 	SQL  string
+	// BaselineOnly replays the file into ordered Prospective Schema State
+	// without evaluating or reporting its statements, findings, inline
+	// suppressions, evidence gaps, unsupported statements, or file summary.
+	BaselineOnly bool
 }
 
-// ValidateSourceFiles fails closed on a blank file in a multi-file request.
+// ValidateSourceFiles fails closed on a blank non-baseline file in a multi-file request.
 func ValidateSourceFiles(files []SourceFile) error {
 	for _, file := range files {
+		if file.BaselineOnly {
+			continue
+		}
 		if strings.TrimSpace(application.NormalizeSQLInput(file.SQL)) == "" {
 			return fmt.Errorf("%w: %s", ErrEmptySQL, file.Path)
 		}
@@ -136,7 +145,10 @@ func parseSources(ctx context.Context, files []SourceFile, dialect spec.Dialect,
 		}
 		for _, chunk := range splitSQLStatementsWithSpans(projected.SQL, dialect, projected.StatementSpans) {
 			chunk.File = file.Path
-			chunkSuppressions := parseLeadingInlineSuppressions(chunk, dialect)
+			var chunkSuppressions *chunkInlineSuppressions
+			if !file.BaselineOnly {
+				chunkSuppressions = parseLeadingInlineSuppressions(chunk, dialect)
+			}
 			if chunkIsClosedCommentsOnly(chunk.SQL, dialect) {
 				if chunkSuppressions != nil {
 					parsed.orphanedChunks = append(parsed.orphanedChunks, chunkSuppressions)
@@ -153,7 +165,14 @@ func parseSources(ctx context.Context, files []SourceFile, dialect spec.Dialect,
 				if errors.As(err, &pgCap) {
 					return ParsedSQL{}, err
 				}
-				failure := parseFailure{RawSQL: chunk.SQL, Line: chunk.Line, Column: chunk.Column, File: chunk.File, Err: err}
+				failure := parseFailure{
+					RawSQL:       chunk.SQL,
+					Line:         chunk.Line,
+					Column:       chunk.Column,
+					File:         chunk.File,
+					Err:          err,
+					baselineOnly: file.BaselineOnly,
+				}
 				if attributed {
 					failure.NextStatement = len(parsed.Statements) + 1
 				}
@@ -174,6 +193,11 @@ func parseSources(ctx context.Context, files []SourceFile, dialect spec.Dialect,
 			} else {
 				attachParsedStatementLocations(statement.Statements, chunk.SQL)
 				translateParsedStatementLocations(statement.Statements, chunk)
+			}
+			if file.BaselineOnly {
+				for i := range statement.Statements {
+					statement.Statements[i].baselineOnly = true
+				}
 			}
 			parsed.Statements = append(parsed.Statements, statement.Statements...)
 			parsed.Warnings = append(parsed.Warnings, statement.Warnings...)

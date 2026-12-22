@@ -186,22 +186,18 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 			Diagnostics: []spec.Diagnostic{newParserErrorDiagnosticWithGuidance(request.Dialect, sql)},
 		}, errParserUnsupported
 	}
-	if len(parsed.Statements) == 0 && len(parsed.failures) > 0 {
-		result := report.Result{Coverage: report.Coverage{Status: report.CoverageIncomplete}}
-		if request.Dialect == spec.DialectMySQL || request.Dialect == spec.DialectTiDB {
-			for _, failure := range parsed.failures {
-				if token, ok := possiblePostgreSQLMismatch(failure.RawSQL); ok {
-					result = addGlobalFinding(result, parserMismatchFinding(request.Dialect, token, failure))
-					result.Verdict = report.VerdictReview
-				}
+	targetFiles := request.Files
+	hasBaseline := hasBaselineFiles(request.Files)
+	if hasBaseline {
+		targetFiles = filterTargetFiles(request.Files)
+		if countTargetStatements(parsed) == 0 {
+			parsed = filterTargetParsed(parsed)
+			if len(parsed.failures) > 0 {
+				return unparseableBatchResult(request.Dialect, parsed, policyCfg.InlineSuppression, targetFiles), errParserUnsupported
 			}
 		}
-		result.Coverage = report.Coverage{Status: report.CoverageIncomplete}
-		result.Diagnostics = parserFailureDiagnostics(parsed.failures, request.Dialect)
-		if orphaned := resolveOrphanedSuppressions(parsed.orphanedChunks, policyCfg.InlineSuppression); len(orphaned) > 0 {
-			result.RejectedSuppressions = orphaned
-		}
-		return withFileSummaries(result, request.Files), errParserUnsupported
+	} else if len(parsed.Statements) == 0 && len(parsed.failures) > 0 {
+		return unparseableBatchResult(request.Dialect, parsed, policyCfg.InlineSuppression, targetFiles), errParserUnsupported
 	}
 	if err := ctx.Err(); err != nil {
 		return report.Result{}, err
@@ -221,6 +217,9 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 	}
 	if err := ctx.Err(); err != nil {
 		return report.Result{}, err
+	}
+	if hasBaseline {
+		targetFiles, parsed, statements = filterTargetBatch(request.Files, parsed, statements)
 	}
 	if planner, ok := planEstimatorFor(request).(PlanEstimator); ok {
 		statements = attachImpactEstimatesWithPlanner(ctx, planner, statements)
@@ -279,16 +278,121 @@ func auditWithLimits(ctx context.Context, request Request, limits auditLimits) (
 		if len(result.Unsupported) > 0 {
 			result.Diagnostics = append(result.Diagnostics, unsupportedStatementDiagnostics(request.Dialect, result.Unsupported)...)
 		}
-		return withFileSummaries(result, request.Files), errParserUnsupported
+		return withFileSummaries(result, targetFiles), errParserUnsupported
 	}
 	if len(result.Unsupported) > 0 {
 		result.Diagnostics = append(result.Diagnostics, unsupportedStatementDiagnostics(request.Dialect, result.Unsupported)...)
 		if result.Verdict == report.VerdictPass {
 			result.Verdict = report.VerdictReview
 		}
-		return withFileSummaries(result, request.Files), fmt.Errorf("%w: %d item(s)", ErrUnsupportedStatement, len(result.Unsupported))
+		return withFileSummaries(result, targetFiles), fmt.Errorf("%w: %d item(s)", ErrUnsupportedStatement, len(result.Unsupported))
 	}
-	return withFileSummaries(result, request.Files), nil
+	return withFileSummaries(result, targetFiles), nil
+}
+
+func unparseableBatchResult(dialect spec.Dialect, parsed ParsedSQL, inlineCfg domainpolicy.InlineSuppressionPolicy, files []SourceFile) report.Result {
+	result := report.Result{Coverage: report.Coverage{Status: report.CoverageIncomplete}}
+	if dialect == spec.DialectMySQL || dialect == spec.DialectTiDB {
+		for _, failure := range parsed.failures {
+			if token, ok := possiblePostgreSQLMismatch(failure.RawSQL); ok {
+				result = addGlobalFinding(result, parserMismatchFinding(dialect, token, failure))
+				result.Verdict = report.VerdictReview
+			}
+		}
+	}
+	result.Coverage = report.Coverage{Status: report.CoverageIncomplete}
+	result.Diagnostics = parserFailureDiagnostics(parsed.failures, dialect)
+	if orphaned := resolveOrphanedSuppressions(parsed.orphanedChunks, inlineCfg); len(orphaned) > 0 {
+		result.RejectedSuppressions = orphaned
+	}
+	return withFileSummaries(result, files)
+}
+
+func hasBaselineFiles(files []SourceFile) bool {
+	for i := range files {
+		if files[i].BaselineOnly {
+			return true
+		}
+	}
+	return false
+}
+
+func filterTargetFiles(files []SourceFile) []SourceFile {
+	if len(files) == 0 {
+		return nil
+	}
+	targets := make([]SourceFile, 0, len(files))
+	for _, file := range files {
+		if !file.BaselineOnly {
+			targets = append(targets, file)
+		}
+	}
+	return targets
+}
+
+func countTargetStatements(parsed ParsedSQL) int {
+	count := 0
+	for i := range parsed.Statements {
+		if !parsed.Statements[i].baselineOnly {
+			count++
+		}
+	}
+	return count
+}
+
+func countTargetFailures(parsed ParsedSQL) int {
+	count := 0
+	for i := range parsed.failures {
+		if !parsed.failures[i].baselineOnly {
+			count++
+		}
+	}
+	return count
+}
+
+func filterTargetParsed(parsed ParsedSQL) ParsedSQL {
+	filtered := ParsedSQL{
+		Dialect:        parsed.Dialect,
+		Statements:     make([]ParsedStatement, 0, countTargetStatements(parsed)),
+		orphanedChunks: parsed.orphanedChunks,
+	}
+	prefixMap := make([]int, len(parsed.Statements)+1)
+	targetCount := 0
+	for i, stmt := range parsed.Statements {
+		prefixMap[i] = targetCount
+		if !stmt.baselineOnly {
+			filtered.Statements = append(filtered.Statements, stmt)
+			targetCount++
+		}
+	}
+	prefixMap[len(parsed.Statements)] = targetCount
+	for _, failure := range parsed.failures {
+		if failure.baselineOnly {
+			continue
+		}
+		if failure.NextStatement > 0 {
+			idx := failure.NextStatement - 1
+			if idx > len(parsed.Statements) {
+				idx = len(parsed.Statements)
+			}
+			failure.NextStatement = prefixMap[idx] + 1
+		}
+		filtered.failures = append(filtered.failures, failure)
+	}
+	return filtered
+}
+
+func filterTargetBatch(files []SourceFile, parsed ParsedSQL, statements []spec.Statement) ([]SourceFile, ParsedSQL, []spec.Statement) {
+	targetFiles := filterTargetFiles(files)
+	targetParsed := filterTargetParsed(parsed)
+	targetStatements := make([]spec.Statement, 0, len(targetParsed.Statements))
+	for i := range statements {
+		if i < len(parsed.Statements) && parsed.Statements[i].baselineOnly {
+			continue
+		}
+		targetStatements = append(targetStatements, statements[i])
+	}
+	return targetFiles, targetParsed, targetStatements
 }
 
 func parserMismatchFinding(dialect spec.Dialect, token string, failure parseFailure) rule.Finding {

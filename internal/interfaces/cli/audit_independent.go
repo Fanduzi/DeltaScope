@@ -18,6 +18,9 @@ func auditIndependentFiles(ctx context.Context, request appaudit.Request) (repor
 	applied := make(map[string]struct{})
 	skipped := make(map[rule.SkippedRule]struct{})
 	for _, file := range request.Files {
+		if file.BaselineOnly {
+			continue
+		}
 		if err := ctx.Err(); err != nil {
 			return report.Result{}, err
 		}
