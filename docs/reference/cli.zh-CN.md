@@ -25,7 +25,7 @@ Cobra 还会为每个命令提供内建的 `-h` / `--help` 标志。主机使用
 
 ### 输入
 
-`--sql` 需单独使用。以下文件标志可以组合使用。未指定任何输入时，命令从 stdin 读取 SQL。显式传入空字符串或纯空白的 `--sql` 会直接以退出码 2 结束。只有 `audit` 支持重复选择文件和指定 `--order`。
+`--sql` 需单独使用。以下文件标志和 `--git-diff` 可以组合使用。未指定任何输入时，命令从 stdin 读取 SQL。显式传入空字符串或纯空白的 `--sql` 会直接以退出码 2 结束。只有 `audit` 支持重复选择文件以及 `--order`、`--sort`、`--git-diff`、`--migration-format`。
 
 | 标志 | 描述 |
 |------|------|
@@ -33,16 +33,23 @@ Cobra 还会为每个命令提供内建的 `-h` / `--help` 标志。主机使用
 | `--file <path>` | SQL 文件路径，可重复指定。带空格的路径请加引号，逗号按路径中的字符处理。 |
 | `--dir <path>` | 递归查找扩展名为 `.sql` 的普通文件，扩展名不区分大小写。可重复指定。 |
 | `--glob <pattern>` | 按 Go filepath glob 语法匹配普通文件。独立的 `**` 可匹配零层或多层目录。请用引号包裹模式，由 DeltaScope 展开。可重复指定。 |
-| `--order independent\|ordered` | 默认 `independent`。显式指定时，至少要提供一个文件标志。 |
+| `--order independent\|ordered` | 默认 `independent`。显式指定时，至少要提供一个文件标志或 `--git-diff`。 |
+| `--sort lexical\|numeric` | 默认 `lexical`。控制 `--dir`、`--glob` 以及裸 `--git-diff` 仓库发现路径的展开排序规则；显式指定时至少要提供一个文件标志或 `--git-diff`。 |
+| `--git-diff <range>` | 仅筛选 `<range>`（例如 `origin/main...HEAD`）中新增/复制/修改/重命名（`ACMR`）的 `.sql` 文件进行审计；与 `--sql` 及 stdin 互斥。 |
+| `--migration-format auto\|none\|goose\|dbmate` | 默认 `auto`。原生投影单文件 Goose（`-- +goose Up`/`Down`、`StatementBegin..StatementEnd`）与 dbmate（`-- migrate:up`/`down`）迁移并精确保留原始 1-based 物理行号。 |
 | _（无）_ | 从 stdin 读取 SQL |
 
-命令先按传入顺序读取 `--file`，再依次展开 `--dir`，最后依次展开 `--glob`。每次展开都按使用 `/` 的路径做字典序排序。清理后的相同路径只读取一次，以首次出现的位置为准。相对路径仍以相对路径显示。
+命令先按传入顺序读取 `--file`，再依次展开 `--dir`，最后依次展开 `--glob`。在默认的 `--sort lexical` 下，每次展开按使用 `/` 的路径做 ASCII 字典序排序；在 `--sort numeric` 下，位于同一父目录且文件名以 `_` 或 `.` 结束的无符号十进制整数前缀（`^([0-9]+)[_.]`，不超过 `uint64`）开头的迁移文件先按数值比较（例如 `0001_` 排在 `0008_`、`00009_`、`00010_` 之前），数值相等、溢出、无数值前缀或跨目录路径确定性回退到 `/` 归一化字典序。清理后的相同路径只读取一次，以首次出现的位置为准。相对路径仍以相对路径显示。
 
 `independent` 会为每个文件重置 Prospective Schema State 并单独评估批次规则。`ordered` 按输入顺序跨文件延续状态和批次规则，后续的 `ALTER TABLE` 或 `CREATE INDEX` 可以看到前序文件中的 `CREATE TABLE`。在 PostgreSQL 下，`ordered` 会跨文件延续最小 PostgreSQL Prospective Schema State（表存在性生命周期与同批次新建普通表的列名跟踪），并延续 `NOT VALID` / `VALIDATE CONSTRAINT` 配对这类跨文件批次规则；`independent` 则在每个文件开头清空该状态。PostgreSQL 不受 MySQL/TiDB 的 1,024 条有序语句配额（`audit.resource_limit`）限制，也不会产出 MySQL/TiDB 的 `unknown_table_state` Audit Evidence Gap。两种模式下，每个文件都独立解析，行列号从 1 开始；元数据感知模式为全部文件共用同一个连接客户端。
 
-输入不存在、不可读、类型与标志不符、glob 模式有误、目录或 glob 无匹配项，以及 SQL 文件为空或仅含空白，都会以退出码 2 结束。只含注释的文件可以有零条语句。遇到解析错误时，报告仍会保留其他文件中可审计的语句。退出码优先级从高到低为运行时错误 3、输入或解析错误 2、不支持的语句或达到 Fail Threshold 时的 1。
+**行号保真的 Goose 与 dbmate 迁移指令投影（`--migration-format`）：** 在默认 `auto` 模式下，DeltaScope 仅在字符串字面量、引号标识符、`/* ... */` 块注释（含 PostgreSQL 嵌套块注释）以及 PostgreSQL `$tag$...$tag$` 美元引号体之外的顶层行识别迁移指令。不含任何迁移指令的普通 SQL 文件走零拷贝直通（`none`）；含 `-- +goose` 指令的文件进入 `goose` 模式，含 `-- migrate:<token>` 指令的文件进入 `dbmate` 模式（如 `-- migrate: move legacy rows` 这类散文注释在 `auto` 下仍视为普通注释）。`Up` 之前的纯注释头部（Prelude）、指令行本身以及整个 `Down` 回滚区段都会在精确保留原始 `\r` 与 `\n` 字节偏移的前提下掩码为空格，因此 JSON、Markdown、GitHub Actions、SARIF、GitLab Code Quality 与 `-- deltascope:ignore` 中的 1-based 物理行号与列号完全保持原文件坐标。`-- +goose StatementBegin` .. `-- +goose StatementEnd` 原生保持存储过程/函数/触发器复合语句完整，无需额外书写 MySQL `DELIMITER`；`-- +goose ENVSUB ON|OFF` 仅掩码指令行，绝不读取环境变量。`Up` 之前出现可执行 SQL、混用 Goose/dbmate 指令、未知指令或未配对的 `StatementBegin..StatementEnd` 会以有界且不泄漏原始 SQL 的错误以退出码 2 失败。若仓库采用独立的 `.up.sql` 与 `.down.sql` 双文件且不含文件内指令，可通过 `--glob './migrations/**/*.up.sql'` 选择正向迁移文件。
 
-提供 `--dir`、`--glob`、多个 `--file`，或同时提供 `--file` 和显式的 `--order`，都会启用多文件输出。内联 SQL、stdin，以及未显式指定 `--order` 的单个 `--file` 保留原有输出格式。
+**PR 增量审计与有序基线重放（`--git-diff <range>`）：** DeltaScope 通过不经由 shell 的显式 `git` 参数向量解析工作区根目录及 `<range>` 中的变更文件（`ACMR`），对空值、`-` 开头或含控制字符的 range 直接以退出码 2 拒绝。与 `--file`、`--dir` 或 `--glob` 组合时，会将按 `--sort` 排好序的候选迁移链与变更 `.sql` 集合求交集；未指定文件选择器时默认扫描整个 Git 工作区（排除 `.git/`）的 `.sql` 文件。当 `<range>` 中没有任何 `.sql` 文件发生变更时，命令按所选 `--format` 输出合法的 0 语句 `pass` 报告并以退出码 `0` 结束。在 `--order ordered` 模式下，位于最后一个变更目标文件之前的未变更历史迁移文件会自动标记为 `BaselineOnly` 前置重放，为目标文件构建完整的 MySQL/TiDB 与 PostgreSQL Prospective Schema State（共享 MySQL/TiDB 1,024 条有序配额），而单语句规则、跨文件 `GlobalRule`、内联抑制统计、`evidence_gaps`、`unsupported`、`files` 与 `summary` 计数严格仅针对变更目标文件输出。
+
+输入不存在、不可读、类型与标志不符、glob 模式有误、目录或 glob 无匹配项（未使用 `--git-diff` 时）、无效 `--git-diff` 范围或非 Git 目录、不合法的迁移指令，以及 SQL 文件为空或仅含空白，都会以退出码 2 结束。只含注释的文件以及 `Up` 区段为空的合法 Goose/dbmate 迁移可以有零条语句。遇到解析错误时，报告仍会保留其他文件中可审计的语句。退出码优先级从高到低为运行时错误 3、输入或解析错误 2、不支持的语句或达到 Fail Threshold 时的 1。
+
+提供 `--dir`、`--glob`、`--git-diff`、多个 `--file`，或同时提供 `--file` 和显式的 `--order`，都会启用多文件输出。内联 SQL、stdin，以及未显式指定 `--order` 和 `--git-diff` 的单个 `--file` 保留原有输出格式。
 
 | 格式 | 多文件输出 |
 |------|------------|
@@ -59,11 +66,14 @@ Cobra 还会为每个命令提供内建的 `-h` / `--help` 标志。主机使用
 # 内联 SQL
 deltascope audit --sql "DELETE FROM users"
 
-# 从文件读取
-deltascope audit --file ./migrations/v2.sql
+# 审计单文件 Goose 或 dbmate 迁移（自动投影 Up 区段并保留精确行号）
+deltascope audit --file ./migrations/0001_init.sql
 
-# 按路径的字典序审计迁移链
-deltascope audit --dir ./migrations --order ordered --format json
+# 按混合位数数值前缀有序审计完整迁移链
+deltascope audit --dir ./migrations --sort numeric --order ordered --format json
+
+# PR 增量审计并自动有序重放历史基线迁移
+deltascope audit --dir ./migrations --sort numeric --order ordered --git-diff origin/main...HEAD --format json
 
 # 单独审计每个匹配到的文件
 deltascope audit --glob './migrations/**/*.sql' --format github-summary
@@ -1536,9 +1546,9 @@ deltascope --version
 
 | 退出码 | 含义 |
 |:------:|------|
-| `0` | 审计完成且发现低于 `--fail-on` 阈值；或非审计、非 Query Access 命令成功完成。 |
-| `1` | 审计完成，且至少一条发现达到或超过 `--fail-on` 阈值。 |
-| `2` | 用户输入错误：无效标志、格式错误的 SQL、空 `--sql`、不可读或无效的配置文件、`--dialect` 冲突，或 schema 解析模糊。 |
+| `0` | 审计完成且无不支持语句、未触发 `--fail-on` 阈值（包括 `--git-diff` 下零个 `.sql` 文件变更的场景）；或非审计、非 Query Access 命令成功完成。 |
+| `1` | 审计包含不支持的语句，或至少一条发现/证据缺口达到 `--fail-on` 阈值（未解决的 Audit Evidence Gaps 在 `--fail-on` 下具有与 warning 等价的权重）。 |
+| `2` | 用户输入错误：无效标志、格式错误的 SQL、不合法的迁移指令、无效的 `--git-diff` 范围或非 Git 目录、空 `--sql`、不可读或无效的配置文件、`--dialect` 冲突，或 schema 解析模糊。 |
 | `3` | 运行时或内部错误（意外错误、元数据感知模式下的连接失败等）。 |
 
 显式空 `--sql` 打印 `audit: SQL input must not be empty`，以退出码 `2` 退出，且不读取 stdin。

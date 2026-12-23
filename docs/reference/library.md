@@ -34,13 +34,14 @@ type Request struct {
     DeploymentEvidence *DeploymentEvidence
     TargetIdentity     string
     PrivilegeAuditMode PrivilegeAuditMode
+    MigrationFormat    MigrationFormat
 }
 ```
 
 | Field | Required | Description |
 |-------|----------|-------------|
 | `SQL` | Yes | One or more SQL statements to audit. |
-| `Dialect` | No | `DialectMySQL`, `DialectTiDB`, or `DialectPostgreSQL`. Defaults to `DialectMySQL` when the zero value (`""`) is provided. PostgreSQL requests require a PG-capable build. Starting with the `v0.17.0` public release line, the supported macOS and Linux main archives are PG-capable, so PostgreSQL offline API usage follows the same main product path as MySQL and TiDB. |
+| `Dialect` | No | `DialectMySQL`, `DialectTiDB`, `DialectPostgreSQL`, or `DialectClickHouse`. Defaults to `DialectMySQL` when the zero value (`""`) is provided. PostgreSQL requests require a PG-capable build. Starting with the `v0.17.0` public release line, the supported macOS and Linux main archives are PG-capable, so PostgreSQL offline API usage follows the same main product path as MySQL and TiDB. |
 | `ConfigPath` | No | Path to a YAML policy config file. The selected preset supplies the baseline policy. |
 | `Preset` | No | `safety`, `standard`, or `strict`. Empty uses the config file's preset when set, otherwise `strict` (Default Policy). |
 | `Schema` | No | Default schema name used to resolve unqualified table references during metadata enrichment. |
@@ -49,6 +50,7 @@ type Request struct {
 | `DeploymentEvidence` | No | Caller-supplied MySQL resource-group facts with source, product, version, and target anchors. Facts apply only when those anchors bind to the audit target. |
 | `TargetIdentity` | No | Non-secret target identity used to bind deployment evidence when the provider has no observed `@@server_uuid`. |
 | `PrivilegeAuditMode` | No | `PrivilegeAuditModeObservedAccountNewSession` conditionally audits MySQL `DROP SERVER` against the provider's observed account and direct grant for a prospective new session. The zero value uses the default path, which leaves the privilege premise unresolved. |
+| `MigrationFormat` | No | `MigrationFormatAuto` (default when empty), `MigrationFormatNone`, `MigrationFormatGoose`, or `MigrationFormatDbmate`. Projects single-file Goose (`-- +goose Up`/`Down`, `StatementBegin..StatementEnd`) or dbmate (`-- migrate:up`/`down`) migrations while preserving exact 1-based physical line numbers. |
 
 ---
 
@@ -243,9 +245,21 @@ type Location struct {
 
 ```go
 const (
-    DialectMySQL Dialect = "mysql"
-    DialectTiDB  Dialect = "tidb"
+    DialectMySQL      Dialect = "mysql"
+    DialectTiDB       Dialect = "tidb"
     DialectPostgreSQL Dialect = "postgresql"
+    DialectClickHouse Dialect = "clickhouse"
+)
+```
+
+### MigrationFormat
+
+```go
+const (
+    MigrationFormatAuto   MigrationFormat = "auto"
+    MigrationFormatNone   MigrationFormat = "none"
+    MigrationFormatGoose  MigrationFormat = "goose"
+    MigrationFormatDbmate MigrationFormat = "dbmate"
 )
 ```
 
@@ -455,8 +469,9 @@ case deltascope.VerdictPass:
 | Condition | Cause |
 |-----------|-------|
 | Empty SQL | `Request.SQL` is an empty string |
-| Unknown dialect | `Request.Dialect` is not `"mysql"`, `"tidb"`, or `"postgresql"` |
+| Unknown dialect | `Request.Dialect` is not `"mysql"`, `"tidb"`, `"postgresql"`, or `"clickhouse"` |
 | Config load failure | `Request.ConfigPath` points to a file that cannot be read or contains invalid YAML |
+| Invalid migration framing | `Request.MigrationFormat` is outside `auto`/`none`/`goose`/`dbmate`, or the input contains malformed migration directives |
 
 These error conditions correspond to CLI exit code `2`. Runtime or internal failures correspond to exit code `3`.
 
@@ -471,6 +486,8 @@ Use `errors.Is` to identify the exported audit errors.
 | `ErrTargetVersionMismatch` | `TargetVersion` conflicts with the observed server version. |
 | `ErrDialectProductMismatch` | The requested dialect conflicts with the observed server product. |
 | `ErrInvalidPrivilegeMode` | `PrivilegeAuditMode` is outside the accepted mode set. |
+| `ErrInvalidMigrationFormat` | `MigrationFormat` is outside `auto`, `none`, `goose`, or `dbmate`. |
+| `ErrMalformedMigrationDirective` | The SQL input has unbalanced, out-of-order, unrecognized, mixed, or SQL-preceded migration directives. |
 
 ### Unsupported Statements and Partial Results
 

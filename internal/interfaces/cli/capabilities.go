@@ -42,7 +42,14 @@ inputs:
 - --file (repeatable for audit)
 - --dir (audit only, repeatable)
 - --glob (audit only, repeatable)
+- --git-diff (audit only)
 - stdin
+
+migration formats:
+- auto
+- none
+- goose
+- dbmate
 
 outputs:
 - markdown

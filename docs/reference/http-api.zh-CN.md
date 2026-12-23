@@ -148,7 +148,7 @@ curl http://127.0.0.1:8083/v1/capabilities
   ],
   "audit_modes": ["offline", "metadata-aware"],
   "dialects": ["mysql", "tidb", "postgresql", "clickhouse"],
-  "top_level_inputs": ["sql", "dialect", "schema", "preset", "connection_id"],
+  "top_level_inputs": ["sql", "dialect", "schema", "preset", "target_version", "migration_format", "connection_id"],
   "input_rules": [
     "connection_id references a named connection in the server runtime config",
     "top-level schema overrides the named connection schema when both are set",
@@ -156,7 +156,7 @@ curl http://127.0.0.1:8083/v1/capabilities
     "the named connection dialect selects the connection protocol",
     "connection_id supports mysql, tidb, postgresql, and clickhouse metadata-aware audit"
   ],
-  "result_fields": ["verdict", "summary", "statements", "global_findings", "explanation", "context"],
+  "result_fields": ["verdict", "coverage", "summary", "statements", "global_findings", "unsupported", "rejected_suppressions", "explanation", "diagnostics", "version", "context"],
   "context_fields": ["mode", "dialect", "dialect_source", "schema", "schema_source", "metadata_source", "note", "unproven"],
   "structured_errors": [
     "invalid_json",
@@ -249,9 +249,11 @@ curl http://127.0.0.1:8083/v1/rules/dml.where.require
 | 字段 | 类型 | 必填 | 说明 |
 |------|------|------|------|
 | `sql` | string | 是 | 待审计的一条或多条 SQL 语句 |
-| `dialect` | string | 否 | `mysql`、`tidb` 或 `postgresql`。离线审计默认为 `mysql`。设置 `connection_id` 后，服务端按命名连接的方言选择连接协议，并优先用请求中的 `dialect` 校验实际服务器方言。省略时，用命名连接的方言校验。 |
+| `dialect` | string | 否 | `mysql`、`tidb`、`postgresql` 或 `clickhouse`。离线审计默认为 `mysql`。设置 `connection_id` 后，服务端按命名连接的方言选择连接协议，并优先用请求中的 `dialect` 校验实际服务器方言。省略时，用命名连接的方言校验。 |
 | `schema` | string | 否 | 离线审计和元数据感知审计都可使用的可选 schema 名称；如果同时提供顶层 `schema` 和命名连接的 `schema`，以顶层值为准 |
 | `preset` | string | 否 | 可选内置策略预设：`safety`、`standard` 或 `strict`。预设值无效或与服务端配置文件中的 `preset:` 冲突时返回 `400 bad_request`。 |
+| `target_version` | string | 否 | 目标数据库版本（`[v]MAJOR.MINOR.PATCH` 格式），用于提供离线版本事实或校验命名连接观测到的服务端版本。 |
+| `migration_format` | string | 否 | 可选迁移指令投影模式：`auto`（默认）、`none`、`goose` 或 `dbmate`。在保留原始 1-based 物理行号的前提下仅投影单文件 Goose 或 dbmate 的 `Up` 区段。 |
 | `connection_id` | string | 否 | 引用服务端 runtime config 中定义的命名连接。命名连接提供 host、port、user、schema、dialect 和凭据配置。HTTP 请求不能直接提交凭据。 |
 
 > **注意：** 服务器启用了 `DisallowUnknownFields`。传入上述列表之外的额外字段将返回 `400 invalid_json` 错误。已移除的 `connection` 对象以及 MCP 的 `connection_ref` 是具名字段例外：它们返回 `400 invalid_request`。HTTP 使用 `connection_id`，不接受 `connection_ref` 作为别名。
@@ -397,7 +399,7 @@ curl http://127.0.0.1:8083/v1/rules/dml.where.require
 |-------------|--------|----------|
 | 400 | `invalid_json` | 请求体不是合法 JSON、包含未知字段（`connection` / `connection_ref` 具名例外除外）、包含多个 JSON 对象，或超过 1 MiB 请求体大小限制 |
 | 400 | `invalid_request` | 请求包含已移除的 `connection` 对象，或包含 MCP 的 `connection_ref`。HTTP 使用 `connection_id`，不接受 `connection_ref` 作为别名 |
-| 400 | `bad_request` | `sql` 字段为空、`dialect` 值无法识别，或请求的 `preset` 无效/与服务端配置文件中的 `preset:` 冲突 |
+| 400 | `bad_request` | `sql` 字段为空、`dialect` 值无法识别、`preset` 无效或与服务端配置文件冲突、`target_version` 格式无效、`migration_format` 无效或迁移指令语法不合法 |
 | 400 | `dialect_mismatch` | 实际服务器方言与预期的审计方言不一致。预期方言优先取请求中的 `dialect`，省略时取命名连接的方言。 |
 | 400 | `connection_invalid` | `connection_id` 引用了服务端 runtime config 中不存在的命名连接、命名连接格式无效，或在元数据感知执行中触发了 schema-hint-required / schema 推断不明确的场景 |
 | 502 | `connection_failed` | DeltaScope 无法打开元数据连接、探测方言，或无法从实时数据库解析 schema 信息 |

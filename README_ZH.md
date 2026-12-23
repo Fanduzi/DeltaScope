@@ -133,10 +133,17 @@ Statement 1: CREATE TABLE
 - [warning] ddl.column.default.require: column "email" should define a default value
 ```
 
-审核 SQL 文件：
+审核 SQL 文件（自动识别单文件 Goose `-- +goose Up`/`Down` 与 dbmate `-- migrate:up`/`down` 指令，并精确保留原始 1-based 物理行号）：
 
 ```bash
 deltascope audit --file ./migrations/20260328_add_column.sql
+```
+
+按数值前缀（如混用 `0001_` 与 `00061_`）有序审核迁移目录，或在 PR 中通过 `--git-diff` 仅审核变更迁移并自动重放历史基线建立表结构上下文：
+
+```bash
+deltascope audit --dir ./migrations --sort numeric --order ordered
+deltascope audit --dir ./migrations --sort numeric --order ordered --git-diff origin/main...HEAD
 ```
 
 在 CI 中使用 JSON 输出：
@@ -261,7 +268,12 @@ deltascope audit --file ./migrations.sql --format github-summary --fail-on none 
     dialect: postgresql
     preset: safety
     files: migrations/**/*.sql
+    order: ordered
+    sort: numeric
+    git-diff: ${{ github.event.pull_request.base.sha }}...${{ github.sha }}
 ```
+
+启用 `git-diff` 时，请在 `actions/checkout` 中设置 `fetch-depth: 0` 以拉取基线提交。Composite Action 同时支持可选输入 `migration-format`（`auto` | `none` | `goose` | `dbmate`，默认 `auto`）、`order`（`independent` | `ordered`）和 `sort`（`lexical` | `numeric`）；当 PR 未改动任何 `.sql` 文件时，`git-diff` 会干净通过并以退出码 `0` 结束。
 
 如果只需要只读 CLI 工作流来运行 `config lint --strict`、生成内联注解和任务摘要（不发 PR 评论），见 [docs/examples/github-actions.yml](docs/examples/github-actions.yml)。
 
@@ -369,6 +381,7 @@ SQL 错误在落库前发现代价极低，落库后代价极高。DeltaScope �
 - 改表治理：破坏性操作、兼容性检查、存在性校验、合并建议。
 - 对象生命周期检查：MySQL/TiDB 视图、`DROP TABLE`、`TRUNCATE TABLE` 及 database/schema DDL；TiDB `ALTER VIEW` 仍为厂商边界，PostgreSQL 保留独立视图规则。
 - DML 保护：`WHERE`、`LIMIT`、`ORDER BY`、子查询、JOIN 条件、批量写入模式、黑名单对象，以及保守的影响行数估算。
+- 原生行号保真的 Goose（`-- +goose Up`/`Down`、`StatementBegin..StatementEnd`）与 dbmate（`-- migrate:up`/`down`）单文件迁移投影（覆盖 CLI、Go SDK、HTTP 与 MCP），并在 CLI 与 GitHub Action 中提供 `--sort numeric` 与 `--git-diff` 基线感知增量 PR 审核。
 - 稳定产品接口：`deltascope` CLI、`deltascope-server`、`deltascope-mcp`、`pkg/deltascope`。
 - `deltascope-mcp` 是官方 MCP stdio 服务，暴露 `audit_sql`、`describe_rule`、`list_rules`、`get_capabilities`。
 - CI 输出保留源文件路径和语句起始行号（支持 GitHub Actions、SARIF 和 GitLab Code Quality 格式）。

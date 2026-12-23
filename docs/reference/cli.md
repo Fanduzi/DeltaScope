@@ -27,9 +27,10 @@ Audit SQL from inline text, standard input, or one or more files.
 
 ### Input
 
-Use `--sql` by itself, combine the file selectors below, or omit them all to
-read stdin. An explicitly empty or whitespace-only `--sql` exits 2 without
-reading stdin. Repeatable file selection and `--order` belong to `audit`.
+Use `--sql` by itself, combine the file selectors and `--git-diff` below, or omit
+them all to read stdin. An explicitly empty or whitespace-only `--sql` exits 2
+without reading stdin. Repeatable file selection, `--order`, `--sort`,
+`--git-diff`, and `--migration-format` belong to `audit`.
 
 | Flag | Description |
 |------|-------------|
@@ -37,13 +38,22 @@ reading stdin. Repeatable file selection and `--order` belong to `audit`.
 | `--file <path>` | SQL file path. Repeat for multiple files. Quote paths containing spaces. Commas are literal. |
 | `--dir <path>` | Recursively find regular files with a case-insensitive `.sql` extension. Repeat for multiple directories. |
 | `--glob <pattern>` | Match regular files with a Go filepath glob. A whole `**` component matches zero or more directory levels. Quote the pattern to let DeltaScope expand it. Repeat for multiple patterns. |
-| `--order independent\|ordered` | Defaults to `independent`. Requires at least one file selector when passed explicitly. |
+| `--order independent\|ordered` | Defaults to `independent`. Requires at least one file selector or `--git-diff` when passed explicitly. |
+| `--sort lexical\|numeric` | Defaults to `lexical`. Controls expansion sort order for `--dir`, `--glob`, and bare `--git-diff` repository discovery. Requires at least one file selector or `--git-diff` when passed explicitly. |
+| `--git-diff <range>` | Filter target `.sql` files to additions/copies/modifications/renames (`ACMR`) in `<range>` (for example `origin/main...HEAD`). Mutually exclusive with `--sql` and stdin. |
+| `--migration-format auto\|none\|goose\|dbmate` | Defaults to `auto`. Projects single-file Goose (`-- +goose Up`/`Down`, `StatementBegin..StatementEnd`) and dbmate (`-- migrate:up`/`down`) migrations while preserving exact 1-based physical line numbers. |
 | _(none)_ | Read SQL from stdin |
 
 DeltaScope reads explicit `--file` paths in flag order, then expands each `--dir`
-in flag order, then expands each `--glob` in flag order. Each expansion is sorted
-lexically using slash-normalized paths. Each cleaned path is read once at its
-first occurrence, and relative paths stay relative.
+in flag order, then expands each `--glob` in flag order. With `--sort lexical`
+(default), each expansion is sorted lexically using slash-normalized paths. With
+`--sort numeric`, files in the same cleaned parent directory whose basename
+begins with an unsigned decimal integer prefix terminated by `_` or `.`
+(`^([0-9]+)[_.]`, fitting in `uint64`) sort by numeric prefix value first (for
+example `0001_` before `0008_` before `00009_` before `00010_`), with ties,
+overflowing prefixes, non-numeric basenames, and cross-directory paths falling
+back deterministically to slash-normalized lexical order. Each cleaned path is
+read once at its first occurrence, and relative paths stay relative.
 
 With `independent`, every file starts with fresh Prospective Schema State and an
 independent rule batch. With `ordered`, the same state and batch rules carry
@@ -59,21 +69,56 @@ Audit Evidence Gaps. Each file starts with fresh parser state and 1-based
 source positions in both modes. Metadata-aware audit reuses a single client for
 all files.
 
-For Goose files that contain both `-- +goose Up` and `-- +goose Down`, audit
-only the Up section. If your migrations use separate forward-only `.up.sql`
-files, select them with `--glob './migrations/**/*.up.sql'` to keep rollback
-`DROP` statements out of forward migration checks.
+**Line-preserving Goose and dbmate framing (`--migration-format`):** Under
+`auto` (default), DeltaScope inspects top-level comment lines outside string
+literals, quoted identifiers, `/* ... */` block comments (including nested
+PostgreSQL block comments), and PostgreSQL `$tag$...$tag$` dollar-quoted bodies.
+Plain SQL files with no migration directives take a zero-copy fast path (`none`).
+Files containing `-- +goose` directives select `goose`; files containing
+`-- migrate:<token>` directives select `dbmate` (prose comments such as
+`-- migrate: move legacy rows` stay plain comments under `auto`). Comment-only
+prelude lines before `Up`, directive lines, and the `Down` rollback section are
+masked to ASCII spaces while preserving every `\r` and `\n` at its exact byte
+offset, keeping 1-based physical line and column numbers exact across JSON,
+Markdown, GitHub Actions, SARIF, GitLab Code Quality, and `-- deltascope:ignore`.
+`-- +goose StatementBegin` .. `-- +goose StatementEnd` blocks keep compound
+routine/trigger bodies intact without requiring MySQL `DELIMITER`. `-- +goose ENVSUB ON|OFF`
+masks only the directive line and never reads environment variables. Executable
+SQL before `Up`, mixed Goose/dbmate directives, unrecognized directives, or
+unbalanced `StatementBegin..StatementEnd` blocks fail closed with bounded
+non-leaking errors and exit 2. If your repository uses separate `.up.sql` and
+`.down.sql` files without in-file directives, select forward files with
+`--glob './migrations/**/*.up.sql'`.
+
+**Incremental PR auditing (`--git-diff <range>`):** DeltaScope resolves the
+worktree root and changed files (`ACMR`) via `git` without invoking a shell
+(rejecting empty, `-`-prefixed, or control-character ranges with exit 2). When
+combined with `--file`, `--dir`, or `--glob`, it intersects the resolved
+candidate chain with the changed `.sql` file set; otherwise it discovers `.sql`
+files across the repository worktree (excluding `.git/`) sorted by `--sort`.
+When zero `.sql` files changed in `<range>`, DeltaScope emits a valid
+0-statement `pass` report in the requested `--format` and exits `0`. Under
+`--order ordered`, unchanged predecessor files before the last changed target
+file replay as `BaselineOnly` so MySQL/TiDB and PostgreSQL Prospective Schema
+State resolve historical tables, columns, and constraints (sharing the MySQL/TiDB
+1,024-statement ordered budget) while findings, global rules, inline
+suppressions, evidence gaps, unsupported entries, `files`, and `summary` counts
+are emitted strictly for changed target files.
 
 Missing or unreadable inputs, a mismatched file or directory kind, malformed
-patterns, empty directory or glob expansions, and empty or whitespace-only SQL
-files exit 2. Comment-only SQL files can have zero statements. A parse error
-exits 2 after reporting valid statements from other files when available.
-Runtime errors (3) take precedence over input and parse errors (2), which take
-precedence over unsupported statements or a triggered Fail Threshold (1).
+patterns, empty directory or glob expansions (without `--git-diff`), invalid
+`--git-diff` ranges or non-Git worktrees, malformed migration directives, and
+empty or whitespace-only SQL files exit 2. Comment-only SQL files and valid
+Goose/dbmate migrations with an empty `Up` section can have zero statements. A
+parse error exits 2 after reporting valid statements from other files when
+available. Runtime errors (3) take precedence over input and parse errors (2),
+which take precedence over unsupported statements or a triggered Fail Threshold
+(1).
 
-Multi-file reporting applies whenever you use `--dir`, `--glob`, multiple
-`--file` flags, or an explicit `--order` with `--file`. Inline SQL, stdin, and
-a lone `--file` without explicit `--order` retain the single-input format.
+Multi-file reporting applies whenever you use `--dir`, `--glob`, `--git-diff`,
+multiple `--file` flags, or an explicit `--order` with `--file`. Inline SQL,
+stdin, and a lone `--file` without explicit `--order` or `--git-diff` retain
+the single-input format.
 
 | Format | Multi-file output |
 |--------|-------------------|
@@ -90,11 +135,14 @@ Examples:
 # Inline SQL
 deltascope audit --sql "DELETE FROM users"
 
-# From a file
-deltascope audit --file ./migrations/v2.sql
+# From a single-file Goose or dbmate migration (Up section auto-framed with exact line numbers)
+deltascope audit --file ./migrations/0001_init.sql
 
-# Audit a migration chain in lexical path order
-deltascope audit --dir ./migrations --order ordered --format json
+# Audit a migration chain with mixed-width numeric prefixes in order
+deltascope audit --dir ./migrations --sort numeric --order ordered --format json
+
+# Incremental PR audit with ordered historical baseline replay
+deltascope audit --dir ./migrations --sort numeric --order ordered --git-diff origin/main...HEAD --format json
 
 # Audit matching files independently
 deltascope audit --glob './migrations/**/*.sql' --format github-summary
@@ -1669,9 +1717,9 @@ exit as an audit Fail Threshold result. `deltascope audit --help` and
 
 | Exit Code | Meaning |
 |:---------:|---------|
-| `0` | Audit completed without unsupported statements or a triggered Fail Threshold. |
+| `0` | Audit completed without unsupported statements or a triggered Fail Threshold (including `--git-diff` runs with zero changed `.sql` files). |
 | `1` | Audit includes unsupported statements or triggers the Fail Threshold. Unresolved Audit Evidence Gaps carry warning-equivalent weight for `--fail-on`. |
-| `2` | User error: invalid flags, malformed SQL, empty `--sql`, unreadable or invalid config file, conflicting `--dialect`, or ambiguous schema resolution. |
+| `2` | User error: invalid flags, malformed SQL, malformed migration directives, invalid `--git-diff` range or non-Git directory, empty `--sql`, unreadable or invalid config file, conflicting `--dialect`, or ambiguous schema resolution. |
 | `3` | Runtime or internal failure (unexpected error, connection failure in metadata-aware mode, etc.). |
 
 Empty explicit `--sql` prints `audit: SQL input must not be empty` and exits `2` without reading stdin.

@@ -38,6 +38,10 @@ REQUIRED_INPUTS = {
     "target-version": "",
     "fail-on": "blocker",
     "config": "",
+    "migration-format": "auto",
+    "order": "independent",
+    "sort": "lexical",
+    "git-diff": "",
     "annotations": "true",
     "token": "${{ github.token }}",
 }
@@ -51,9 +55,11 @@ from pathlib import Path
 
 args = sys.argv[1:]
 fmt = args[args.index("--format") + 1]
-file = args[args.index("--file") + 1]
 fail_on = args[args.index("--fail-on") + 1]
-sample = json.loads(Path(os.environ["FAKE_SAMPLE_PATH"]).read_text())[file]
+samples = json.loads(Path(os.environ["FAKE_SAMPLE_PATH"]).read_text())
+is_batch = "--order" in args or "--git-diff" in args
+file = "__batch__" if is_batch and "__batch__" in samples else args[args.index("--file") + 1]
+sample = samples[file]
 with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as log:
     log.write(json.dumps(args) + "\\n")
 
@@ -77,12 +83,24 @@ if fmt == "json":
     ranks = {"notice": 0, "warning": 1, "blocker": 2}
     threshold = {"none": None, "notice": 0, "warning": 1, "blocker": 2}[fail_on]
     worst = max((ranks[finding["level"]] for finding in findings), default=-1)
-    raise SystemExit(int(threshold is not None and worst >= threshold))
+    has_gaps = any(statement.get("evidence_gaps") for statement in (result.get("statements") or []))
+    if has_gaps:
+        worst = max(worst, ranks["warning"])
+    has_unsupported = bool(result.get("unsupported"))
+    raise SystemExit(int(has_unsupported or (threshold is not None and worst >= threshold)))
 
 if fmt == "github-actions":
-    for finding in findings:
+    for statement in (result.get("statements") or []):
+        target_file = statement.get("file") or file
+        for finding in (statement.get("findings") or []):
+            print("::error file=%s,line=%d,col=1,title=[%s] %s::%s" % (
+                target_file, int(statement.get("line") or 1),
+                finding["level"], finding["rule_id"], finding["message"]))
+    for finding in (result.get("global_findings") or []):
+        loc = finding.get("location") or {}
+        target_file = loc.get("file") or file
         print("::error file=%s,line=1,col=1,title=[%s] %s::%s" % (
-            file, finding["level"], finding["rule_id"], finding["message"]))
+            target_file, finding["level"], finding["rule_id"], finding["message"]))
     raise SystemExit(0)
 
 if fmt == "github-summary":
@@ -208,6 +226,8 @@ class Workspace:
     def set_sample(self, reports):
         self.sample.write_text(json.dumps(reports), encoding="utf-8")
         for name in reports:
+            if name == "__batch__":
+                continue
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("select 1;\n", encoding="utf-8")
@@ -244,6 +264,10 @@ class ActionContractTest(unittest.TestCase):
                          "Fail Threshold for non-zero exit: blocker | warning | notice | none")
         self.assertIn("safety | standard | strict", self.inputs["preset"]["description"])
         self.assertIn("[v]MAJOR.MINOR.PATCH", self.inputs["target-version"]["description"])
+        self.assertIn("auto | none | goose | dbmate", self.inputs["migration-format"]["description"])
+        self.assertIn("independent | ordered", self.inputs["order"]["description"])
+        self.assertIn("lexical | numeric", self.inputs["sort"]["description"])
+        self.assertIn("origin/main...HEAD", self.inputs["git-diff"]["description"])
         for name in REQUIRED_OUTPUTS:
             self.assertEqual(self.outputs[name]["value"],
                              "${{ steps.audit.outputs.%s }}" % name)
@@ -616,6 +640,189 @@ class AuditStepTest(unittest.TestCase):
         self.assertTrue(bullets)
         self.assertLess(len(bullets), 15)
         self.assertTrue(all(line.endswith("&#42;...") for line in bullets))
+
+    def test_invalid_new_inputs_fail_before_auditing(self):
+        for key, bad_value, expected_token in (
+            ("DS_MIGRATION_FORMAT", "liquibase", "migration-format"),
+            ("DS_ORDER", "parallel", "order"),
+            ("DS_SORT", "natural", "sort"),
+            ("DS_GIT_DIFF", "--output=/tmp/x", "git-diff"),
+            ("DS_GIT_DIFF", "main\nHEAD", "git-diff"),
+        ):
+            with self.subTest(key=key, bad_value=bad_value):
+                self.workspace.output.write_text("", encoding="utf-8")
+                self.workspace.summary.write_text("", encoding="utf-8")
+                self.workspace.log.write_text("", encoding="utf-8")
+                if self.workspace.comment.exists():
+                    self.workspace.comment.unlink()
+                run = self.run_audit(**{key: bad_value})
+                self.assertEqual(run.returncode, 2)
+                self.assertIn(expected_token, run.stderr)
+                self.assertEqual(self.workspace.audit_calls(), [])
+                self.assertEqual(self.workspace.output.read_text(encoding="utf-8"), "")
+                self.assertEqual(self.workspace.summary.read_text(encoding="utf-8"), "")
+                self.assertFalse(self.workspace.comment.exists())
+
+    def test_migration_format_and_numeric_sort_in_independent_mode(self):
+        names = [
+            "db/migrations/00009_ninth.sql",
+            "db/migrations/00010_tenth.sql",
+            "db/migrations/0001_first.sql",
+            "db/migrations/0008_eighth.sql",
+        ]
+        self.workspace.set_sample({name: SAMPLE["ok.sql"] for name in names})
+        run = self.run_audit(
+            DS_FILES="db/migrations/*.sql",
+            DS_MIGRATION_FORMAT=" Goose ",
+            DS_SORT=" NUMERIC ",
+            DS_ANNOTATIONS="false",
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        has_issues, results = self.outputs()
+        self.assertEqual(has_issues, "false")
+        self.assertEqual([item["file"] for item in results], [
+            "db/migrations/0001_first.sql",
+            "db/migrations/0008_eighth.sql",
+            "db/migrations/00009_ninth.sql",
+            "db/migrations/00010_tenth.sql",
+        ])
+        calls = self.workspace.audit_calls()
+        for args in calls:
+            self.assertIn("--migration-format", args)
+            self.assertEqual(args[args.index("--migration-format") + 1], "goose")
+
+    def test_ordered_git_diff_batch_mode_maps_per_file_results_and_annotations(self):
+        batch_report = {
+            "verdict": "reject",
+            "coverage": {"status": "complete"},
+            "summary": {"statements": 2, "blockers": 1, "warnings": 0, "notices": 0},
+            "files": [
+                {
+                    "path": "db/migrations/00009_add_col.sql",
+                    "verdict": "pass",
+                    "coverage": {"status": "complete"},
+                    "summary": {"statements": 1, "blockers": 0, "warnings": 0, "notices": 0},
+                },
+                {
+                    "path": "db/migrations/00010_bad_delete.sql",
+                    "verdict": "reject",
+                    "coverage": {"status": "complete"},
+                    "summary": {"statements": 1, "blockers": 1, "warnings": 0, "notices": 0},
+                },
+            ],
+            "statements": [
+                {
+                    "index": 0,
+                    "kind": "DDL",
+                    "file": "db/migrations/00009_add_col.sql",
+                    "line": 4,
+                    "raw_sql": "ALTER TABLE users ADD COLUMN nickname VARCHAR(64) NOT NULL DEFAULT ''",
+                    "findings": [],
+                },
+                {
+                    "index": 1,
+                    "kind": "DML",
+                    "file": "db/migrations/00010_bad_delete.sql",
+                    "line": 7,
+                    "raw_sql": "DELETE FROM secret_users",
+                    "findings": [{
+                        "level": "blocker",
+                        "rule_id": "dml.where.require",
+                        "message": "UPDATE and DELETE statements must include a WHERE clause",
+                    }],
+                },
+            ],
+            "global_findings": [],
+        }
+        self.workspace.set_sample({
+            "db/migrations/0001_init.sql": SAMPLE["ok.sql"],
+            "db/migrations/00009_add_col.sql": SAMPLE["ok.sql"],
+            "db/migrations/00010_bad_delete.sql": SAMPLE["ok.sql"],
+            "__batch__": batch_report,
+        })
+        run = self.run_audit(
+            DS_FILES="db/migrations/*.sql",
+            DS_ORDER="ordered",
+            DS_SORT="numeric",
+            DS_GIT_DIFF="origin/main...HEAD",
+            DS_MIGRATION_FORMAT="dbmate",
+        )
+        self.assertEqual(run.returncode, 1, run.stderr)
+        has_issues, results = self.outputs()
+        self.assertEqual(has_issues, "true")
+        self.assertEqual([item["file"] for item in results], [
+            "db/migrations/00009_add_col.sql",
+            "db/migrations/00010_bad_delete.sql",
+        ])
+        self.assertEqual([item["exit_code"] for item in results], [0, 1])
+        self.assertNotIn("secret_users", json.dumps(results))
+        self.assertIn("::error file=db/migrations/00010_bad_delete.sql,line=7,col=1", run.stdout)
+
+        calls = self.workspace.audit_calls()
+        self.assertEqual([args[args.index("--format") + 1] for args in calls],
+                         ["json", "github-actions", "github-summary"])
+        json_args = calls[0]
+        file_values = [json_args[i + 1] for i, token in enumerate(json_args) if token == "--file"]
+        self.assertEqual(file_values, [
+            "db/migrations/0001_init.sql",
+            "db/migrations/00009_add_col.sql",
+            "db/migrations/00010_bad_delete.sql",
+        ])
+        self.assertEqual(json_args[json_args.index("--order") + 1], "ordered")
+        self.assertEqual(json_args[json_args.index("--sort") + 1], "numeric")
+        self.assertEqual(json_args[json_args.index("--git-diff") + 1], "origin/main...HEAD")
+        self.assertEqual(json_args[json_args.index("--migration-format") + 1], "dbmate")
+
+        comment = self.workspace.comment.read_text(encoding="utf-8")
+        self.assertIn("- Order: ordered", comment)
+        self.assertIn("- Git diff: origin/main...HEAD", comment)
+        self.assertIn("- Audited files: 2", comment)
+        self.assertIn("| db/migrations/00010&#95;bad&#95;delete.sql | reject | 1 | 0 | 0 | complete |", comment)
+        self.assertNotIn("0001_init", comment)
+        self.assertNotIn("0001&#95;init", comment)
+        self.assertNotIn("secret_users", comment)
+
+    def test_git_diff_zero_changed_sql_passes_cleanly(self):
+        self.workspace.set_sample({
+            "db/migrations/0001_init.sql": SAMPLE["ok.sql"],
+            "__batch__": {
+                "verdict": "pass",
+                "coverage": {"status": "complete"},
+                "summary": {"statements": 0, "blockers": 0, "warnings": 0, "notices": 0},
+                "statements": [],
+                "global_findings": [],
+            },
+        })
+        run = self.run_audit(DS_FILES="db/migrations/*.sql", DS_ORDER="ordered",
+                             DS_GIT_DIFF="origin/main...HEAD")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        has_issues, results = self.outputs()
+        self.assertEqual((has_issues, results), ("false", []))
+        self.assertEqual([args[args.index("--format") + 1] for args in self.workspace.audit_calls()], ["json"])
+        self.assertIn("No changed SQL files matched", self.workspace.summary.read_text(encoding="utf-8"))
+        comment = self.workspace.comment.read_text(encoding="utf-8")
+        self.assertIn("## DeltaScope SQL Audit — Passed", comment)
+        self.assertIn("- Audited files: 0", comment)
+        self.assertIn("| No changed SQL files matched | — | — | — | — | — |", comment)
+
+    def test_git_diff_cli_error_fails_closed_without_leaking_stderr(self):
+        self.workspace.set_sample({
+            "db/migrations/0001_init.sql": SAMPLE["ok.sql"],
+            "__batch__": {"exit_code": 2, "stderr": "git diff failed: private rev", "report": None},
+        })
+        run = self.run_audit(DS_FILES="db/migrations/*.sql", DS_GIT_DIFF="bad..range")
+        self.assertEqual(run.returncode, 2)
+        self.assertIn("git diff failed: private rev", run.stderr)
+        has_issues, results = self.outputs()
+        self.assertEqual(has_issues, "true")
+        self.assertEqual(results[0]["exit_code"], 2)
+        self.assertIsNone(results[0]["verdict"])
+        summary = self.workspace.summary.read_text(encoding="utf-8")
+        comment = self.workspace.comment.read_text(encoding="utf-8")
+        self.assertIn("Audit summary unavailable (CLI exit 2).", summary)
+        self.assertIn("| git-diff:bad..range | Error (exit 2) |", comment)
+        for surface in (run.stdout, summary, comment, json.dumps(results)):
+            self.assertNotIn("private rev", surface)
 
 
 class CommentUpsertTest(unittest.TestCase):

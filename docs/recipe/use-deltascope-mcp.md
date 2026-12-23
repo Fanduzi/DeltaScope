@@ -19,7 +19,7 @@ DeltaScope MCP exposes four official tools:
 - `list_rules` — compact catalog rows (`rule_id`, `level`, `dialect`, `kind`, `summary`) with an optional `query`
 - `get_capabilities`
 
-`audit_sql` puts a compact finding summary in `content[0].text`: verdict, counts, each `[level] rule_id: message`, and the suggestion when present. The full result stays in `structuredContent`. The text is not a second JSON copy of that object and does not dump skipped rules or echo the audited SQL.
+`audit_sql` puts a compact finding summary in `content[0].text`: verdict, counts, each `[level] rule_id: message`, and the suggestion when present. The full result stays in `structuredContent`. The text is not a second JSON copy of that object and does not dump skipped rules or echo the audited SQL. `audit_sql` also accepts an optional `migration_format` (`"auto"`, `"none"`, `"goose"`, or `"dbmate"`, default `"auto"`) so single-file Goose and dbmate migrations audit only the forward `Up` section while keeping exact 1-based physical line numbers.
 
 `list_rules` is the catalog index. Use `describe_rule` when you need why / risk / suggestion / examples for one `rule_id`. The text-only `content[0].text` surface is a compact table, not a second JSON copy of `structuredContent`.
 

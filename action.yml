@@ -37,6 +37,22 @@ inputs:
     description: 'Path to a deltascope YAML policy config file'
     required: false
     default: ''
+  migration-format:
+    description: 'Migration directive framing: auto | none | goose | dbmate'
+    required: false
+    default: 'auto'
+  order:
+    description: 'Multi-file audit mode: independent | ordered'
+    required: false
+    default: 'independent'
+  sort:
+    description: 'File expansion sort order: lexical | numeric'
+    required: false
+    default: 'lexical'
+  git-diff:
+    description: 'Optional Git revision range to filter changed SQL files (e.g. origin/main...HEAD)'
+    required: false
+    default: ''
   annotations:
     description: 'Emit GitHub Actions inline annotations using --format github-actions (true | false)'
     required: false
@@ -156,6 +172,10 @@ runs:
         DS_TARGET_VERSION: '${{ inputs.target-version }}'
         DS_FAIL_ON: '${{ inputs.fail-on }}'
         DS_CONFIG: '${{ inputs.config }}'
+        DS_MIGRATION_FORMAT: '${{ inputs.migration-format }}'
+        DS_ORDER: '${{ inputs.order }}'
+        DS_SORT: '${{ inputs.sort }}'
+        DS_GIT_DIFF: '${{ inputs.git-diff }}'
         DS_ANNOTATIONS: '${{ inputs.annotations }}'
       run: |
         python3 - <<'PY'
@@ -186,10 +206,41 @@ runs:
                 text = text[:MAX_COMMENT_CHARS - len(notice)].rsplit('\n', 1)[0] + notice
             return text
 
+        def numeric_sort_key(path):
+            slash = path.replace('\\', '/')
+            parent, sep, base = slash.rpartition('/')
+            parent = (parent or '/') if sep else '.'
+            match = re.match(r'^([0-9]+)[_.]', base)
+            if match:
+                val = int(match.group(1))
+                if val <= (1 << 64) - 1:
+                    return (parent, 0, val, slash)
+            return (parent, 1, 0, slash)
+
+        def project_findings(raw_findings):
+            projected = [{key: finding[key] for key in ('level', 'rule_id', 'message')}
+                         for finding in raw_findings]
+            if not all(all(isinstance(finding.get(key), str)
+                           for key in ('level', 'rule_id', 'message'))
+                       for finding in projected):
+                raise ValueError('invalid finding')
+            return projected
+
         def audit(file, output_format, threshold):
             return subprocess.run(
                 [env['DS_BINARY'], 'audit', '--file', file, '--fail-on', threshold,
                  '--format', output_format, *extra_args],
+                capture_output=True, text=True, encoding='utf-8', errors='replace',
+            )
+
+        def batch_audit(target_files, output_format, threshold):
+            file_args = [arg for item in target_files for arg in ('--file', item)]
+            mode_args = ['--order', order, '--sort', sort_mode]
+            if git_diff:
+                mode_args.extend(['--git-diff', git_diff])
+            return subprocess.run(
+                [env['DS_BINARY'], 'audit', *file_args, *mode_args,
+                 '--fail-on', threshold, '--format', output_format, *extra_args],
                 capture_output=True, text=True, encoding='utf-8', errors='replace',
             )
 
@@ -200,65 +251,172 @@ runs:
                 findings = list(report.get('global_findings') or [])
                 for statement in (report.get('statements') or []):
                     findings.extend(statement.get('findings') or [])
-                findings = [{key: finding[key] for key in ('level', 'rule_id', 'message')}
-                            for finding in findings]
+                findings = project_findings(findings)
                 if verdict not in ('pass', 'review', 'reject'):
                     raise ValueError('invalid verdict')
                 if not isinstance(coverage, dict) or not isinstance(summary, dict):
                     raise ValueError('invalid coverage or summary')
-                if not all(all(isinstance(finding.get(key), str)
-                               for key in ('level', 'rule_id', 'message'))
-                           for finding in findings):
-                    raise ValueError('invalid finding')
             except (ValueError, KeyError, TypeError, AttributeError):
                 # CLI input/internal errors can have only stderr, including SQL or config details.
                 verdict, coverage, summary, findings = None, None, None, []
             return {'file': file, 'exit_code': run.returncode, 'verdict': verdict,
                     'coverage': coverage, 'summary': summary, 'findings': findings}
 
+        def threshold_triggered(summary, has_gaps, threshold):
+            if threshold == 'none':
+                return False
+            blockers = int(summary.get('blockers') or 0)
+            warnings = int(summary.get('warnings') or 0)
+            notices = int(summary.get('notices') or 0)
+            if threshold == 'notice':
+                return blockers > 0 or warnings > 0 or notices > 0 or has_gaps
+            if threshold == 'warning':
+                return blockers > 0 or warnings > 0 or has_gaps
+            return blockers > 0
+
+        def parse_batch_results(run, threshold):
+            report = json.loads(run.stdout)
+            verdict = report['verdict']
+            if verdict not in ('pass', 'review', 'reject'):
+                raise ValueError('invalid verdict')
+            if not isinstance(report['coverage'], dict) or not isinstance(report['summary'], dict):
+                raise ValueError('invalid coverage or summary')
+            raw_files = report.get('files')
+            if not raw_files:
+                if verdict == 'pass' and run.returncode == 0:
+                    return []
+                raise ValueError('missing files summary')
+            by_file = {}
+            gaps_by_file = set()
+            for statement in (report.get('statements') or []):
+                path = statement.get('file') or ''
+                by_file.setdefault(path, []).extend(statement.get('findings') or [])
+                if statement.get('evidence_gaps'):
+                    gaps_by_file.add(path)
+            first_path = raw_files[0]['path']
+            for finding in (report.get('global_findings') or []):
+                loc = finding.get('location') or {}
+                path = loc.get('file') or first_path
+                by_file.setdefault(path, []).append(finding)
+            unsupported_files = {item.get('file') for item in (report.get('unsupported') or [])
+                                 if isinstance(item, dict) and item.get('file')}
+            parser_error_files = {item.get('file') for item in (report.get('diagnostics') or [])
+                                  if isinstance(item, dict) and item.get('classification') == 'parser_error'
+                                  and item.get('file')}
+            parsed = []
+            for entry in raw_files:
+                path = entry['path']
+                file_verdict = entry['verdict']
+                file_coverage = entry['coverage']
+                file_summary = entry['summary']
+                if file_verdict not in ('pass', 'review', 'reject'):
+                    raise ValueError('invalid file verdict')
+                if not isinstance(file_coverage, dict) or not isinstance(file_summary, dict):
+                    raise ValueError('invalid file coverage or summary')
+                findings = project_findings(by_file.get(path) or [])
+                if entry.get('parse_error') or path in parser_error_files:
+                    code = 2
+                elif path in unsupported_files or threshold_triggered(file_summary, path in gaps_by_file, threshold):
+                    code = 1
+                else:
+                    code = 0
+                parsed.append({'file': path, 'exit_code': code, 'verdict': file_verdict,
+                               'coverage': file_coverage, 'summary': file_summary, 'findings': findings})
+            return parsed
+
         env = os.environ
         annotations = env['DS_ANNOTATIONS'].strip().lower()
         if annotations not in ('true', 'false'):
             sys.stderr.write('Invalid annotations input: expected true or false.\n')
             raise SystemExit(2)
+        migration_format = (env.get('DS_MIGRATION_FORMAT') or 'auto').strip().lower()
+        if migration_format not in ('auto', 'none', 'goose', 'dbmate'):
+            sys.stderr.write('Invalid migration-format input: expected auto, none, goose, or dbmate.\n')
+            raise SystemExit(2)
+        order = (env.get('DS_ORDER') or 'independent').strip().lower()
+        if order not in ('independent', 'ordered'):
+            sys.stderr.write('Invalid order input: expected independent or ordered.\n')
+            raise SystemExit(2)
+        sort_mode = (env.get('DS_SORT') or 'lexical').strip().lower()
+        if sort_mode not in ('lexical', 'numeric'):
+            sys.stderr.write('Invalid sort input: expected lexical or numeric.\n')
+            raise SystemExit(2)
+        git_diff = (env.get('DS_GIT_DIFF') or '').strip()
+        if git_diff and (git_diff.startswith('-') or any(ch in git_diff for ch in ('\x00', '\r', '\n'))):
+            sys.stderr.write('Invalid git-diff input: unexpected leading dash or control character.\n')
+            raise SystemExit(2)
+
         dialect, preset, threshold = env['DS_DIALECT'], env['DS_PRESET'], env['DS_FAIL_ON']
         extra_args = ['--dialect', dialect]
         for flag, value in (('--preset', preset), ('--target-version', env['DS_TARGET_VERSION']),
                             ('--config', env['DS_CONFIG'])):
             if value:
                 extra_args.extend([flag, value])
+        if migration_format != 'auto':
+            extra_args.extend(['--migration-format', migration_format])
         try:
             patterns = shlex.split(env['DS_FILES'])
         except ValueError as error:
             raise SystemExit(f'Invalid files input: {error}')
-        files = sorted({str(Path(file)) for pattern in patterns
-                        for file in glob.iglob(pattern, recursive=True) if os.path.isfile(file)})
+        matched = {str(Path(file)) for pattern in patterns
+                   for file in glob.iglob(pattern, recursive=True) if os.path.isfile(file)}
+        files = sorted(matched, key=numeric_sort_key if sort_mode == 'numeric' else None)
         results = []
+        audited_files = files
+        batch_exit = 0
         with open(env['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary_file:
             if not files:
                 summary_file.write('## DeltaScope SQL Audit\n\nNo files matched.\n')
-            for file in files:
-                run = audit(file, 'json', threshold)
-                result = parse_result(file, run)
-                results.append(result)
+            elif git_diff or order == 'ordered':
+                run = batch_audit(files, 'json', threshold)
                 sys.stderr.write(run.stderr)
-                if len(files) > 1:
-                    summary_file.write(f'## File: {markdown_text(file)}\n\n')
-                if result['verdict'] is None:
-                    summary_file.write(
-                        f"Audit summary unavailable (CLI exit {result['exit_code']}).\n\n")
-                    continue
-                if annotations == 'true':
-                    commands = audit(file, 'github-actions', 'none').stdout.rstrip('\n')
-                    if commands:
-                        print(commands)
-                summary = audit(file, 'github-summary', 'none').stdout.strip()
-                if not summary:
-                    summary = f"Audit summary unavailable (CLI exit {result['exit_code']})."
-                summary_file.write(summary + '\n\n')
+                batch_exit = run.returncode
+                try:
+                    results = parse_batch_results(run, threshold)
+                except (ValueError, KeyError, TypeError, AttributeError):
+                    code = run.returncode or 2
+                    batch_exit = max(batch_exit, code)
+                    label = f'git-diff:{git_diff}' if git_diff else (files[0] if len(files) == 1 else '(batch)')
+                    results = [{'file': label, 'exit_code': code, 'verdict': None,
+                                'coverage': None, 'summary': None, 'findings': []}]
+                    audited_files = [] if git_diff else files
+                    summary_file.write(f'Audit summary unavailable (CLI exit {code}).\n\n')
+                else:
+                    audited_files = [item['file'] for item in results]
+                    if not results:
+                        summary_file.write('## DeltaScope SQL Audit\n\nNo changed SQL files matched.\n')
+                    else:
+                        if annotations == 'true':
+                            commands = batch_audit(files, 'github-actions', 'none').stdout.rstrip('\n')
+                            if commands:
+                                print(commands)
+                        summary = batch_audit(files, 'github-summary', 'none').stdout.strip()
+                        if not summary:
+                            summary = f'Audit summary unavailable (CLI exit {run.returncode}).'
+                        summary_file.write(summary + '\n\n')
+            else:
+                for file in files:
+                    run = audit(file, 'json', threshold)
+                    result = parse_result(file, run)
+                    results.append(result)
+                    sys.stderr.write(run.stderr)
+                    if len(files) > 1:
+                        summary_file.write(f'## File: {markdown_text(file)}\n\n')
+                    if result['verdict'] is None:
+                        summary_file.write(
+                            f"Audit summary unavailable (CLI exit {result['exit_code']}).\n\n")
+                        continue
+                    if annotations == 'true':
+                        commands = audit(file, 'github-actions', 'none').stdout.rstrip('\n')
+                        if commands:
+                            print(commands)
+                    summary = audit(file, 'github-summary', 'none').stdout.strip()
+                    if not summary:
+                        summary = f"Audit summary unavailable (CLI exit {result['exit_code']})."
+                    summary_file.write(summary + '\n\n')
 
-        has_issues = any(result['exit_code'] or result['verdict'] is None for result in results)
-        exit_code = max((result['exit_code'] for result in results), default=0)
+        exit_code = max([batch_exit, *(result['exit_code'] for result in results)])
+        has_issues = bool(exit_code) or any(result['exit_code'] or result['verdict'] is None for result in results)
         with open(env['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
             output.write(f'has-issues={str(has_issues).lower()}\n')
             output.write('result=' + json.dumps(results, separators=(',', ':')) + '\n')
@@ -268,11 +426,16 @@ runs:
                  f'- Dialect: {markdown_text(dialect)}']
         if preset:
             lines.append(f'- Preset: {markdown_text(preset)}')
-        lines.extend([f'- Fail Threshold: {markdown_text(threshold)}', f'- Audited files: {len(files)}', '',
+        if order == 'ordered':
+            lines.append(f'- Order: {markdown_text(order)}')
+        if git_diff:
+            lines.append(f'- Git diff: {markdown_text(git_diff)}')
+        lines.extend([f'- Fail Threshold: {markdown_text(threshold)}', f'- Audited files: {len(audited_files)}', '',
                       '| File | Verdict | Blockers | Warnings | Notices | Coverage |',
                       '| --- | --- | ---: | ---: | ---: | --- |'])
-        if not files:
-            lines.append('| No files matched | — | — | — | — | — |')
+        if not results:
+            empty_label = 'No changed SQL files matched' if (git_diff and files) else 'No files matched'
+            lines.append(f'| {empty_label} | — | — | — | — | — |')
 
         # Problem files first so the most useful rows survive the row cap.
         table = sorted(results, key=lambda result: result['exit_code'] == 0
@@ -298,7 +461,7 @@ runs:
                 message = finding['message']
                 if len(message) > 300:
                     message = message[:300] + '...'
-                source = f'{markdown_text(file)} — ' if len(files) > 1 else ''
+                source = f'{markdown_text(file)} — ' if len(results) > 1 else ''
                 lines.append(f"- [{finding['level']}] {source}"
                              f"{markdown_text(finding['rule_id'])}: {markdown_text(message)}")
             if len(findings) > MAX_FINDINGS:

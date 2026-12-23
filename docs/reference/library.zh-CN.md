@@ -24,21 +24,33 @@ func Audit(ctx context.Context, request Request) (Result, error)
 
 ```go
 type Request struct {
-    SQL              string            // 待审计的 SQL 文本（必填）
-    Dialect          Dialect           // "mysql"、"tidb" 或 "postgresql"（默认："mysql"）
-    ConfigPath       string            // YAML 策略配置文件路径（可选）
-    Schema           string            // 表名解析时使用的默认 Schema（可选）
-    MetadataProvider MetadataProvider  // 实时元数据来源（可选）
+    SQL                string
+    Dialect            Dialect
+    ConfigPath         string
+    Preset             string
+    Schema             string
+    MetadataProvider   MetadataProvider
+    TargetVersion      string
+    DeploymentEvidence *DeploymentEvidence
+    TargetIdentity     string
+    PrivilegeAuditMode PrivilegeAuditMode
+    MigrationFormat    MigrationFormat
 }
 ```
 
 | 字段 | 必填 | 说明 |
 |------|------|------|
 | `SQL` | 是 | 待审计的一条或多条 SQL 语句。 |
-| `Dialect` | 否 | `DialectMySQL`、`DialectTiDB` 或 `DialectPostgreSQL`。传入零值（`""`）时默认为 `DialectMySQL`。PostgreSQL 请求需要使用 PG-capable 构建。从 `v0.17.0` 公开 release 开始，受支持的 macOS 和 Linux 主 archive 都直接提供该能力，因此 PostgreSQL offline API 与 MySQL/TiDB 一样走主产品路径。 |
-| `ConfigPath` | 否 | YAML 策略配置文件的路径。为空时使用内置默认策略。 |
+| `Dialect` | 否 | `DialectMySQL`、`DialectTiDB`、`DialectPostgreSQL` 或 `DialectClickHouse`。传入零值（`""`）时默认为 `DialectMySQL`。PostgreSQL 请求需要使用 PG-capable 构建。从 `v0.17.0` 公开 release 开始，受支持的 macOS 和 Linux 主 archive 都直接提供该能力，因此 PostgreSQL offline API 与 MySQL/TiDB 一样走主产品路径。 |
+| `ConfigPath` | 否 | YAML 策略配置文件的路径。所选预设作为基线策略。 |
+| `Preset` | 否 | `safety`、`standard` 或 `strict`。为空时优先使用配置文件中声明的预设，否则使用 `strict`（Default Policy）。 |
 | `Schema` | 否 | 元数据增强阶段用于解析非限定表名的默认 Schema 名称。 |
 | `MetadataProvider` | 否 | 提供实时实例信息和表快照。为 `nil` 时，审计在离线模式下运行。 |
+| `TargetVersion` | 否 | 目标数据库版本（`[v]MAJOR.MINOR.PATCH` 格式），用于提供离线版本事实或约束实时服务端版本。 |
+| `DeploymentEvidence` | 否 | 调用方提供的 MySQL resource-group 事实包（带 `source`、`product`、`version`、`target` 锚点）。 |
+| `TargetIdentity` | 否 | 当 provider 未观测到 `@@server_uuid` 时用于绑定部署证据的非敏感目标标识。 |
+| `PrivilegeAuditMode` | 否 | `PrivilegeAuditModeObservedAccountNewSession` 用于对预期新会话执行条件式 MySQL `DROP SERVER` 权限审计；零值保持默认行为。 |
+| `MigrationFormat` | 否 | `MigrationFormatAuto`（为空时默认）、`MigrationFormatNone`、`MigrationFormatGoose` 或 `MigrationFormatDbmate`。在保留原始 1-based 物理行号的前提下投影单文件 Goose（`-- +goose Up`/`Down`、`StatementBegin..StatementEnd`）或 dbmate（`-- migrate:up`/`down`）迁移。 |
 
 ---
 
@@ -219,9 +231,21 @@ type Location struct {
 
 ```go
 const (
-    DialectMySQL Dialect = "mysql"
-    DialectTiDB  Dialect = "tidb"
+    DialectMySQL      Dialect = "mysql"
+    DialectTiDB       Dialect = "tidb"
     DialectPostgreSQL Dialect = "postgresql"
+    DialectClickHouse Dialect = "clickhouse"
+)
+```
+
+### MigrationFormat
+
+```go
+const (
+    MigrationFormatAuto   MigrationFormat = "auto"
+    MigrationFormatNone   MigrationFormat = "none"
+    MigrationFormatGoose  MigrationFormat = "goose"
+    MigrationFormatDbmate MigrationFormat = "dbmate"
 )
 ```
 
@@ -395,10 +419,25 @@ case deltascope.VerdictPass:
 | 条件 | 原因 |
 |------|------|
 | SQL 为空 | `Request.SQL` 是空字符串 |
-| 未知方言 | `Request.Dialect` 不是 `"mysql"`、`"tidb"` 或 `"postgresql"` |
+| 未知方言 | `Request.Dialect` 不是 `"mysql"`、`"tidb"`、`"postgresql"` 或 `"clickhouse"` |
 | 配置加载失败 | `Request.ConfigPath` 指向的文件无法读取，或包含无效的 YAML |
+| 无效迁移投影或指令语法错误 | `Request.MigrationFormat` 不在 `auto`/`none`/`goose`/`dbmate` 范围内，或输入包含不合法的迁移指令 |
 
 以上错误条件对应 CLI 退出码 `2`。运行时或内部故障对应退出码 `3`。
+
+可通过 `errors.Is` 判断导出的审计哨兵错误：
+
+| 哨兵错误 | 含义 |
+|----------|------|
+| `ErrUnsupportedStatement` | 审计包含不支持的语句并返回部分结果。 |
+| `ErrInvalidPreset` | `Preset` 不在内置预设集合中。 |
+| `ErrPresetConflict` | `Preset` 与 YAML 配置文件中声明的预设冲突。 |
+| `ErrInvalidTargetVersion` | `TargetVersion` 不符合 `[v]MAJOR.MINOR.PATCH` 格式。 |
+| `ErrTargetVersionMismatch` | `TargetVersion` 与观测到的服务端版本不一致。 |
+| `ErrDialectProductMismatch` | 请求方言与观测到的数据库产品不一致。 |
+| `ErrInvalidPrivilegeMode` | `PrivilegeAuditMode` 不在允许的模式集合中。 |
+| `ErrInvalidMigrationFormat` | `MigrationFormat` 不在 `auto`、`none`、`goose` 或 `dbmate` 范围内。 |
+| `ErrMalformedMigrationDirective` | SQL 输入中存在未闭合、顺序错误、无法识别、混用或前置可执行 SQL 的迁移指令。 |
 
 ### 不支持语句与部分结果
 

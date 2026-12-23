@@ -1796,7 +1796,7 @@ func TestCapabilitiesPrintsStableSummary(t *testing.T) {
 		t.Fatalf("expected exit code 0, got %d", code)
 	}
 	output := stdout.String()
-	for _, expected := range []string{"dialects:", "mysql", "tidb", "modes:", "offline", "metadata-aware", "surfaces:", "cli", "http", "mcp", "go-api"} {
+	for _, expected := range []string{"dialects:", "mysql", "tidb", "--git-diff (audit only)", "migration formats:", "auto", "goose", "dbmate", "modes:", "offline", "metadata-aware", "surfaces:", "cli", "http", "mcp", "go-api"} {
 		if !strings.Contains(output, expected) {
 			t.Fatalf("expected capabilities output to contain %q, got %q", expected, output)
 		}
