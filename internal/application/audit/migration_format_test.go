@@ -1,6 +1,7 @@
 package audit
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -95,7 +96,7 @@ func TestAuditPlainSQLZeroCopyFastPath(t *testing.T) {
 			if err != nil {
 				t.Fatalf("marshal noneRes: %v", err)
 			}
-			if string(autoJSON) != string(noneJSON) {
+			if !bytes.Equal(autoJSON, noneJSON) {
 				t.Fatalf("plain SQL output differed between auto and none:\nauto=%s\nnone=%s", autoJSON, noneJSON)
 			}
 		})

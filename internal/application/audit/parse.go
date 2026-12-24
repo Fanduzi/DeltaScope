@@ -100,11 +100,6 @@ func ParseFilesWithMigrationFormat(ctx context.Context, files []SourceFile, dial
 	return parseSQLFilesWithFormat(ctx, files, dialect, format)
 }
 
-// parseSQLFiles normalizes and splits each source separately before evaluating any of them.
-func parseSQLFiles(ctx context.Context, files []SourceFile, dialect spec.Dialect) (ParsedSQL, error) {
-	return parseSQLFilesWithFormat(ctx, files, dialect, MigrationFormatAuto)
-}
-
 func parseSQLFilesWithFormat(ctx context.Context, files []SourceFile, dialect spec.Dialect, format MigrationFormat) (ParsedSQL, error) {
 	return parseSources(ctx, files, dialect, format, true)
 }

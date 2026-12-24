@@ -18,6 +18,7 @@ import (
 var runGitCommand = defaultRunGitCommand
 
 func defaultRunGitCommand(ctx context.Context, dir string, args ...string) ([]byte, error) {
+	// #nosec G204 -- fixed "git" executable; callers pass constant subcommands and validated non-flag revision range before "--".
 	cmd := exec.CommandContext(ctx, "git", args...)
 	if dir != "" {
 		cmd.Dir = dir

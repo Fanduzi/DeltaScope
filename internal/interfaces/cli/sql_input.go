@@ -17,11 +17,6 @@ const (
 	auditOrderOrdered     = "ordered"
 )
 
-func resolveAuditInput(cmd *cobra.Command, inlineSQL string, explicit, dirs, globs []string, order string) (sql, path string, files []appaudit.SourceFile, err error) {
-	sql, path, files, _, err = resolveAuditInputWithOptions(cmd, inlineSQL, explicit, dirs, globs, order, auditSortLexical, "")
-	return sql, path, files, err
-}
-
 func resolveAuditInputWithOptions(cmd *cobra.Command, inlineSQL string, explicit, dirs, globs []string, order, sortMode, gitDiffRange string) (sql, path string, files []appaudit.SourceFile, zeroChanged bool, err error) {
 	if order != auditOrderIndependent && order != auditOrderOrdered {
 		return "", "", nil, false, newUserError("invalid --order: use independent or ordered")

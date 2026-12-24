@@ -340,16 +340,6 @@ func countTargetStatements(parsed ParsedSQL) int {
 	return count
 }
 
-func countTargetFailures(parsed ParsedSQL) int {
-	count := 0
-	for i := range parsed.failures {
-		if !parsed.failures[i].baselineOnly {
-			count++
-		}
-	}
-	return count
-}
-
 func filterTargetParsed(parsed ParsedSQL) ParsedSQL {
 	filtered := ParsedSQL{
 		Dialect:        parsed.Dialect,

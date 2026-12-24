@@ -30,10 +30,6 @@ func validateAuditSort(mode string) error {
 	}
 }
 
-func resolveAuditFiles(explicit, dirs, globs []string) ([]appaudit.SourceFile, error) {
-	return resolveAuditFilesWithSort(explicit, dirs, globs, auditSortLexical)
-}
-
 func resolveAuditFilesWithSort(explicit, dirs, globs []string, sortMode string) ([]appaudit.SourceFile, error) {
 	paths, err := resolveCandidatePaths(explicit, dirs, globs, sortMode, false)
 	if err != nil {
@@ -126,10 +122,6 @@ func countTargetSourceFiles(files []appaudit.SourceFile) int {
 	return count
 }
 
-func discoverSQLFiles(dir string) ([]string, error) {
-	return discoverSQLFilesWithSort(dir, auditSortLexical)
-}
-
 func discoverSQLFilesWithSort(dir, sortMode string) ([]string, error) {
 	if dir == "" {
 		return nil, fmt.Errorf("expected a directory path")
@@ -154,10 +146,6 @@ func discoverSQLFilesWithSort(dir, sortMode string) ([]string, error) {
 	})
 	sortPathsWithMode(matches, sortMode)
 	return matches, err
-}
-
-func sortPaths(paths []string) {
-	sortPathsWithMode(paths, auditSortLexical)
 }
 
 func sortPathsWithMode(paths []string, mode string) {
@@ -207,10 +195,6 @@ func parseNumericMigrationPrefix(base string) (uint64, bool) {
 		return 0, false
 	}
 	return val, true
-}
-
-func globFiles(pattern string) ([]string, error) {
-	return globFilesWithSort(pattern, auditSortLexical)
 }
 
 func globFilesWithSort(pattern, sortMode string) ([]string, error) {
