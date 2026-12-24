@@ -4,7 +4,15 @@ This roadmap tracks near-term engineering milestones and explicit follow-up work
 
 It is not a promise of exhaustive SQL grammar support. DeltaScope continues to prioritize tested, auditable, offline-first coverage over broad syntax claims.
 
-## Latest Completed Milestone: v1.1.0 ClickHouse Support
+## Latest Completed Milestone: v1.2.0 Migration Directives and Incremental Git-Diff Audit
+
+v1.2.0 adds native line-preserving Goose and dbmate single-file migration framing across CLI, HTTP, MCP, GitHub Action, and `pkg/deltascope`, plus mixed-width `--sort numeric` ordering and `--git-diff` baseline-aware incremental PR auditing without external wrapper scripts. [Release notes](releases/release-notes-v1.2.0.md) · [中文发行说明](releases/release-notes-v1.2.0.zh-CN.md) · [Decision record](decisions/2026-12-21-v1-2-0-migration-directives-and-git-diff-audit.md)
+
+- **Line-Preserving Directive Framing & Block Span Protection:** lexical/comment-aware space masking for Goose (`-- +goose Up`/`Down`, `StatementBegin`..`StatementEnd`, `ENVSUB`) and dbmate (`-- migrate:up`/`down`) preserving exact 1-based physical line numbers across MySQL, TiDB, PostgreSQL, and ClickHouse, with fail-closed `ErrMalformedMigrationDirective` handling.
+- **Cross-Surface Parity:** `MigrationFormat` (`auto`, `none`, `goose`, `dbmate`) exposed consistently across `auditmeta.Prepare`, `pkg/deltascope.Request`, CLI `--migration-format`, HTTP `POST /v1/audit` (`GET /v1/capabilities`), MCP `audit_sql` (`get_capabilities`), and `action.yml`.
+- **Numeric Prefix Ordering & Baseline-Aware `--git-diff`:** strict total-order `--sort numeric` within parent directories and `SourceFile.BaselineOnly` ordered prospective replay so incremental PR audits carry full predecessor schema context while reporting only changed migration files.
+
+## Previous Completed Milestone: v1.1.0 ClickHouse Support
 
 v1.1.0 adds ClickHouse (`--dialect clickhouse`) as an always-compiled pure-Go dialect across CLI, HTTP, MCP, GitHub Action, and `pkg/deltascope` without altering existing MySQL, TiDB, or PostgreSQL contracts. [Release notes](releases/release-notes-v1.1.0.md) · [中文发行说明](releases/release-notes-v1.1.0.zh-CN.md) · [Decision record](decisions/2026-12-18-clickhouse-dialect-foundation.md)
 

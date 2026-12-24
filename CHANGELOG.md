@@ -6,6 +6,15 @@ The format follows Keep a Changelog and the project uses semantic versioning for
 
 ## [Unreleased]
 
+## [v1.2.0] - 2026-12-24
+
+### Added
+
+- Native line-preserving single-file Goose (`-- +goose Up`/`Down`, `StatementBegin`..`StatementEnd`, `ENVSUB`) and dbmate (`-- migrate:up`/`down`) migration directive framing (`auto` | `none` | `goose` | `dbmate`, default `auto`) across MySQL, TiDB, PostgreSQL, and ClickHouse in the Go SDK (`Request.MigrationFormat`), CLI (`--migration-format`), HTTP (`POST /v1/audit` `migration_format`), MCP (`audit_sql` `migration_format`), and GitHub Action (`migration-format`), with fail-closed validation on malformed directives.
+- CLI and GitHub Action `--sort lexical|numeric` mixed-width numeric migration prefix ordering (`^([0-9]+)[_.]` within the same parent directory) and `--git-diff <range>` baseline-aware incremental auditing (`SourceFile.BaselineOnly` ordered replay of unchanged predecessors, clean `pass` exit `0` when zero `.sql` files changed).
+
+[Release notes](docs/releases/release-notes-v1.2.0.md) · [中文发行说明](docs/releases/release-notes-v1.2.0.zh-CN.md)
+
 ## [v1.1.0] - 2026-12-19
 
 ### Added
