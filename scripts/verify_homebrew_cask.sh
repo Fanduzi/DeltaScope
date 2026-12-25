@@ -35,6 +35,8 @@ main() {
   require_grep 'url "https://github.com/Fanduzi/DeltaScope/releases/download/v#{version}/deltascope_#{version}_darwin_arm64.tar.gz"' "darwin arm64 URL template"
   require_grep "sha256 \"${DARWIN_AMD64_SHA256}\"" "darwin amd64 sha256"
   require_grep "sha256 \"${DARWIN_ARM64_SHA256}\"" "darwin arm64 sha256"
+  require_grep '  desc "Offline SQL review for MySQL, TiDB, PostgreSQL, and ClickHouse"' "cask description"
+  require_grep '  depends_on macos: :monterey' "macOS-only dependency"
   require_grep 'binary "deltascope"' "binary stanza"
   require_grep '  postflight_steps do' "declarative postflight stanza"
   require_grep '    on_macos do' "declarative macOS guard"

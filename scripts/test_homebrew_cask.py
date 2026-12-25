@@ -34,18 +34,28 @@ class HomebrewCaskTest(unittest.TestCase):
             )
 
     def test_rendered_steps(self):
+        self.assertIn(
+            '  desc "Offline SQL review for MySQL, TiDB, PostgreSQL, and ClickHouse"',
+            self.cask,
+        )
+        self.assertIn("  depends_on macos: :monterey", self.cask)
         self.assertIn(STEPS, self.cask)
         result = self.verify(self.cask)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_rejects_legacy_step_constructs(self):
+    def test_rejects_missing_macos_dependency_and_legacy_constructs(self):
         for old, new in [
+            ("  depends_on macos: :monterey\n", ""),
+            (
+                '  desc "Offline SQL review for MySQL, TiDB, PostgreSQL, and ClickHouse"',
+                '  desc "Offline SQL review for MySQL, TiDB, and PostgreSQL"',
+            ),
             ("postflight_steps do", "postflight do"),
             ("    on_macos do", "    if OS.mac?"),
             ('run "/usr/bin/xattr"', 'system_command "/usr/bin/xattr"'),
             ("{{staged_path}}", "#{staged_path}"),
         ]:
-            with self.subTest(construct=new):
+            with self.subTest(construct=new or "<missing depends_on macos>"):
                 self.assertIn(old, self.cask)
                 result = self.verify(self.cask.replace(old, new))
                 self.assertNotEqual(result.returncode, 0, result.stderr)

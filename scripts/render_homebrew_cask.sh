@@ -31,12 +31,14 @@ cask "deltascope" do
   end
 
   name "deltascope"
-  desc "Offline SQL review for MySQL, TiDB, and PostgreSQL"
+  desc "Offline SQL review for MySQL, TiDB, PostgreSQL, and ClickHouse"
   homepage "https://github.com/Fanduzi/DeltaScope"
 
   livecheck do
     skip "Auto-generated on release."
   end
+
+  depends_on macos: :monterey
 
   binary "deltascope"
 
