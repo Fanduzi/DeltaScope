@@ -1,0 +1,14 @@
+name: mysql_generated_column_deterministic_builtins
+dialect: mysql
+category: ddl
+expect:
+  parse_ok: true
+  statement_kind: ddl
+  operation: create_table
+  unsupported:
+    count: 0
+  findings:
+    include: []
+    exclude:
+      - ddl.column.advanced.compatibility.require
+      - ddl.table.primary_key.require
