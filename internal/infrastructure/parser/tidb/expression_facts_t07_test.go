@@ -26,9 +26,14 @@ func TestParseCatalogExpressionFactsBareExpressions(t *testing.T) {
 		{"json_escaped", "json_object(_utf8mb4\\'k\\',1)", true, nil, []string{"json_object"}},
 		{"json_extract_unhex_sha2", "json_unquote(json_extract(`payload`,'$.type'))", true, []string{"payload"}, []string{"json_unquote", "json_extract"}},
 		{"unhex_sha2_cast", "unhex(sha2(cast(`payload` as char),256))", true, []string{"payload"}, []string{"unhex", "sha2"}},
+		{"if_concat_unhex_lpad_hex", "if(`status` = 'suppressed' and `suppressed_by_id` is not null, concat(if(`suppression_kind` = 'maintenance_window', unhex('02'), unhex('01')), `fingerprint_sha256`, unhex(lpad(hex(`suppressed_by_id`), 16, '0'))), null)", true, []string{"status", "suppressed_by_id", "suppression_kind", "fingerprint_sha256"}, []string{"concat", "hex", "if", "lpad", "unhex"}},
+		{"string_numeric_json_builtins", "concat_ws(':', nullif(trim(`code`), ''), rpad(left(replace(reverse(ltrim(rtrim(`tag`))), '-', '_'), 8), 8, '0'), substring(`label`, 1, 4), substr(`label`, 2, 3), substring_index(`path`, '/', 1), right(`code`, 2), to_base64(from_base64(`blob_b64`)), json_value(`meta`, '$.k'), json_type(`meta`))", true, []string{"code", "tag", "label", "path", "blob_b64", "meta"}, []string{"concat_ws", "from_base64", "json_type", "json_value", "left", "ltrim", "nullif", "replace", "reverse", "right", "rpad", "rtrim", "substr", "substring", "substring_index", "to_base64", "trim"}},
+		{"math_length_json_inspectors", "greatest(least(round(ceil(ceiling(floor(sign(`n`))))), mod(`n`, 7)), length(`s`), char_length(`s`), character_length(`s`), octet_length(`s`), json_length(`meta`), json_depth(`meta`), json_valid(`meta`), json_contains(`meta`, '1'), json_contains_path(`meta`, 'one', '$.a'), length(json_keys(`meta`)))", true, []string{"n", "s", "meta"}, []string{"ceil", "ceiling", "char_length", "character_length", "floor", "greatest", "json_contains", "json_contains_path", "json_depth", "json_keys", "json_length", "json_valid", "least", "length", "octet_length", "round", "sign"}},
 		// Unknown callees stay an unknown/tool boundary but still keep the
 		// structural references already collected inside their arguments.
 		{"unknown_fn", "t07_unknown_fn(`a`)", false, []string{"a"}, nil},
+		{"unrecognized_md5_stays_unknown", "md5(`a`)", false, []string{"a"}, nil},
+		{"schema_qualified_builtin_stays_unknown", "app.if(`a` > 0, 1, 0)", false, []string{"a"}, nil},
 		{"literal_only", "'x'", true, nil, nil},
 		{"empty", "", false, nil, nil},
 		{"whitespace", "   ", false, nil, nil},

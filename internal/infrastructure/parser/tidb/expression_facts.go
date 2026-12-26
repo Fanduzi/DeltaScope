@@ -24,12 +24,31 @@ const expressionFactNodeLimit = 4096
 // recognizedExpressionFunctions is the bounded built-in vocabulary the T07
 // audit surface classifies. Anything outside it is an unknown/tool boundary
 // (spec.ExpressionFeatureUnknownFunc), never an empty fact.
+//
+// Deterministic entries here are strictly locale-independent, timezone-
+// independent MySQL/TiDB pure scalar built-ins allowed in generated columns.
+// Non-deterministic functions are also recognized so the rule layer rejects
+// them explicitly rather than degrading them to unknown_function.
 var recognizedExpressionFunctions = map[string]bool{
-	"abs": true, "concat": true, "lower": true, "upper": true,
-	"coalesce": true, "ifnull": true,
-	"json_extract": true, "json_unquote": true, "json_object": true,
-	"json_array": true, "json_quote": true,
-	"unhex": true, "sha2": true, "hex": true,
+	// Pure control-flow built-ins.
+	"coalesce": true, "if": true, "ifnull": true, "nullif": true,
+	// Pure string, binary, and encoding built-ins.
+	"char_length": true, "character_length": true, "concat": true, "concat_ws": true,
+	"from_base64": true, "hex": true, "left": true, "length": true,
+	"lower": true, "lpad": true, "ltrim": true, "octet_length": true,
+	"replace": true, "reverse": true, "right": true, "rpad": true, "rtrim": true,
+	"sha2": true, "substr": true, "substring": true, "substring_index": true,
+	"to_base64": true, "trim": true, "unhex": true, "upper": true,
+	// Pure numeric and comparison built-ins.
+	"abs": true, "ceil": true, "ceiling": true, "floor": true,
+	"greatest": true, "least": true, "round": true, "sign": true,
+	// Pure JSON accessors and constructors.
+	"json_array": true, "json_contains": true, "json_contains_path": true,
+	"json_depth": true, "json_extract": true, "json_keys": true,
+	"json_length": true, "json_object": true, "json_quote": true,
+	"json_type": true, "json_unquote": true, "json_valid": true, "json_value": true,
+	// Recognized non-deterministic / session-dependent built-ins (explicitly
+	// rejected in generated columns by nondeterministicGeneratedFunctions).
 	"uuid": true, "rand": true, "now": true, "current_timestamp": true,
 	"sysdate": true, "curdate": true, "curtime": true,
 	"utc_timestamp": true, "utc_date": true, "utc_time": true,

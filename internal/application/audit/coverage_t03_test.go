@@ -793,3 +793,97 @@ func TestAuditSQLMySQLInlineUniqueGraduated(t *testing.T) {
 		t.Fatalf("expected alter_table.add_columns.column.unique unsupported detail, got %+v", alterRes.Unsupported)
 	}
 }
+
+func TestAuditSQLMySQLGeneratedColumnDeterministicBuiltins(t *testing.T) {
+	t.Parallel()
+	configPath := writeAllRulesDisabledPolicy(t)
+
+	createSQL := `CREATE TABLE alerts (
+		id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+		status VARCHAR(16) NOT NULL,
+		suppression_kind VARCHAR(32) NULL,
+		suppressed_by_id BIGINT UNSIGNED NULL,
+		fingerprint_sha256 BINARY(32) NOT NULL,
+		active_key VARBINARY(32) AS (IF(status <> 'resolved', fingerprint_sha256, NULL)) STORED,
+		suppressed_key VARBINARY(41) AS (
+			IF(
+				status = 'suppressed' AND suppressed_by_id IS NOT NULL,
+				CONCAT(
+					IF(suppression_kind = 'maintenance_window', UNHEX('02'), UNHEX('01')),
+					fingerprint_sha256,
+					UNHEX(LPAD(HEX(suppressed_by_id), 16, '0'))
+				),
+				NULL
+			)
+		) STORED
+	) ENGINE=InnoDB;`
+
+	for _, dialect := range []spec.Dialect{spec.DialectMySQL, spec.DialectTiDB} {
+		result, err := AuditSQL(context.Background(), Request{
+			SQL:           createSQL,
+			Dialect:       dialect,
+			TargetVersion: "8.0.40",
+			ConfigPath:    configPath,
+		})
+		if err != nil {
+			t.Fatalf("%s generated builtins CREATE failed: %v", dialect, err)
+		}
+		if result.Coverage.Status != report.CoverageComplete || len(result.Unsupported) != 0 {
+			t.Fatalf("%s generated builtins expected complete coverage and 0 unsupported, got coverage=%s unsupported=%+v",
+				dialect, result.Coverage.Status, result.Unsupported)
+		}
+	}
+
+	alterSQL := `ALTER TABLE alerts
+		ADD COLUMN open_internal_key VARBINARY(32)
+		GENERATED ALWAYS AS (IF(suppressed_by_id IS NULL AND status <> 'resolved', fingerprint_sha256, NULL)) STORED;`
+	alterRes, err := AuditSQL(context.Background(), Request{
+		SQL:           alterSQL,
+		Dialect:       spec.DialectMySQL,
+		TargetVersion: "8.0.40",
+		ConfigPath:    configPath,
+	})
+	if err != nil {
+		t.Fatalf("mysql generated builtins ALTER failed: %v", err)
+	}
+	if alterRes.Coverage.Status != report.CoverageComplete || len(alterRes.Unsupported) != 0 {
+		t.Fatalf("mysql generated builtins ALTER expected complete coverage and 0 unsupported, got coverage=%s unsupported=%+v",
+			alterRes.Coverage.Status, alterRes.Unsupported)
+	}
+
+	// Non-deterministic built-in nested inside newly recognized IF() must still be blocked.
+	nondetRes, err := AuditSQL(context.Background(), Request{
+		SQL:           "CREATE TABLE t (id BIGINT UNSIGNED PRIMARY KEY, status VARCHAR(16), k VARCHAR(64) AS (IF(status = 'open', UUID(), NULL)) STORED) ENGINE=InnoDB;",
+		Dialect:       spec.DialectMySQL,
+		TargetVersion: "8.0.40",
+		Preset:        "safety",
+	})
+	if err != nil {
+		t.Fatalf("nondeterministic nested IF audit failed: %v", err)
+	}
+	var sawCompatBlocker bool
+	for _, f := range nondetRes.Statements[0].Findings {
+		if f.RuleID == "ddl.column.advanced.compatibility.require" && f.Level == "blocker" {
+			sawCompatBlocker = true
+		}
+	}
+	if !sawCompatBlocker {
+		t.Fatalf("expected ddl.column.advanced.compatibility.require blocker for IF(..., UUID(), NULL), got %+v", nondetRes.Statements[0].Findings)
+	}
+
+	// Unrecognized functions (including md5 and synthetic sentinels) remain fail-closed unsupported.
+	for _, fn := range []string{"T07_UNKNOWN_FN(id)", "MD5(id)"} {
+		res, unsErr := AuditSQL(context.Background(), Request{
+			SQL:           "CREATE TABLE t (id INT PRIMARY KEY, g VARCHAR(64) AS (" + fn + ") STORED);",
+			Dialect:       spec.DialectMySQL,
+			TargetVersion: "8.0.40",
+			ConfigPath:    configPath,
+		})
+		if !errors.Is(unsErr, ErrUnsupportedStatement) {
+			t.Fatalf("%s expected ErrUnsupportedStatement, got err=%v res=%+v", fn, unsErr, res)
+		}
+		if len(res.Unsupported) != 1 || res.Unsupported[0].Metadata["reason"] != "unknown_function" {
+			t.Fatalf("%s expected unknown_function metadata, got %+v", fn, res.Unsupported)
+		}
+	}
+}
