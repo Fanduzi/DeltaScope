@@ -55,11 +55,11 @@ brew install --cask deltascope
 Pin a specific release:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v1.2.0/install.sh | \
-  DELTASCOPE_VERSION=v1.2.0 sh
+curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v1.2.1/install.sh | \
+  DELTASCOPE_VERSION=v1.2.1 sh
 ```
 
-For manual downloads on Linux amd64, use the [v1.2.0 archive](https://github.com/Fanduzi/DeltaScope/releases/download/v1.2.0/deltascope_1.2.0_linux_amd64.tar.gz) and its [`deltascope_1.2.0_linux_amd64_checksums.txt`](https://github.com/Fanduzi/DeltaScope/releases/download/v1.2.0/deltascope_1.2.0_linux_amd64_checksums.txt). All platforms are listed on the [v1.2.0 release page](https://github.com/Fanduzi/DeltaScope/releases/tag/v1.2.0).
+For manual downloads on Linux amd64, use the [v1.2.1 archive](https://github.com/Fanduzi/DeltaScope/releases/download/v1.2.1/deltascope_1.2.1_linux_amd64.tar.gz) and its [`deltascope_1.2.1_linux_amd64_checksums.txt`](https://github.com/Fanduzi/DeltaScope/releases/download/v1.2.1/deltascope_1.2.1_linux_amd64_checksums.txt). All platforms are listed on the [v1.2.1 release page](https://github.com/Fanduzi/DeltaScope/releases/tag/v1.2.1).
 
 ### Stability & Maintenance
 
@@ -263,7 +263,7 @@ Audit formats are `markdown` (default), `json`, `github-actions`, `github-summar
 Use the composite action for a one-step audit with inline annotations and a job summary. Starting with v1.0.1, its install step verifies the release archive's SHA-256 checksum before extraction.
 
 ```yaml
-- uses: Fanduzi/deltascope@v1.2.0
+- uses: Fanduzi/deltascope@v1.2.1
   with:
     dialect: postgresql
     preset: safety

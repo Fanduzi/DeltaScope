@@ -6,6 +6,16 @@ The format follows Keep a Changelog and the project uses semantic versioning for
 
 ## [Unreleased]
 
+## [v1.2.1] - 2026-12-26
+
+### Fixed
+
+- Recognized common locale- and timezone-independent deterministic MySQL/TiDB scalar built-ins (`if`, `nullif`, `lpad`/`rpad`, `concat_ws`, `trim`/`substring`, `ceil`/`floor`/`round`, pure `json_*` inspectors, etc.) in generated-column expression facts so valid partial-unique generated columns no longer emit `unknown_function` gaps while all 23 non-deterministic built-ins remain blocked.
+- Disabled syntactic MySQL/TiDB `MODIFY`/`CHANGE COLUMN` blanket bans (`ddl.alter.modify_column.explicit_default_change.forbid`, `ddl.alter.change_column.explicit_default_change.forbid`, `ddl.alter.change_column.explicit_nullability_change.forbid`) in `standard` and `safety` presets (real transitions remain enforced by `compatibility.require` and metadata-aware `modify_column.explicit_nullability_change.forbid`; `strict` and PostgreSQL single-purpose rules unchanged) and disabled pure-notice `ddl.alter.modify_column.explicit_nullability_change.unknown_prior_state.advisory` in `safety`.
+- Added a concise offline-coverage explanation to `action.yml` PR comments when audited rows report `Coverage: unverified`, and updated `scripts/render_homebrew_cask.sh` with `depends_on macos: :monterey` and the four-dialect ClickHouse-inclusive description for Homebrew 7.0.22+ compatibility.
+
+[Release notes](docs/releases/release-notes-v1.2.1.md) · [中文发行说明](docs/releases/release-notes-v1.2.1.zh-CN.md)
+
 ## [v1.2.0] - 2026-12-24
 
 ### Added

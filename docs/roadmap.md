@@ -4,7 +4,11 @@ This roadmap tracks near-term engineering milestones and explicit follow-up work
 
 It is not a promise of exhaustive SQL grammar support. DeltaScope continues to prioritize tested, auditable, offline-first coverage over broad syntax claims.
 
-## Latest Completed Milestone: v1.2.0 Migration Directives and Incremental Git-Diff Audit
+## Latest Completed Milestone: v1.2.1 Generated-Column Built-ins, Preset Hardening, and Packaging Fixes
+
+v1.2.1 resolves real-world MySQL/TiDB CI friction surfaced by production Goose migration dogfooding: it expands deterministic built-in recognition in generated columns, removes false-positive syntactic `MODIFY`/`CHANGE` blanket blockers from `standard` and `safety` presets while preserving `compatibility.require` enforcement, clarifies offline `Coverage: unverified` PR comments in `action.yml`, and updates Homebrew Cask rendering for Homebrew 7.0.22+ compatibility. [Release notes](releases/release-notes-v1.2.1.md) · [中文发行说明](releases/release-notes-v1.2.1.zh-CN.md) · [Decision record](decisions/2026-12-26-controlhub-dogfooding-builtins-presets-pr-comment.md)
+
+## Previous Completed Milestone: v1.2.0 Migration Directives and Incremental Git-Diff Audit
 
 v1.2.0 adds native line-preserving Goose and dbmate single-file migration framing across CLI, HTTP, MCP, GitHub Action, and `pkg/deltascope`, plus mixed-width `--sort numeric` ordering and `--git-diff` baseline-aware incremental PR auditing without external wrapper scripts. [Release notes](releases/release-notes-v1.2.0.md) · [中文发行说明](releases/release-notes-v1.2.0.zh-CN.md) · [Decision record](decisions/2026-12-21-v1-2-0-migration-directives-and-git-diff-audit.md)
 
