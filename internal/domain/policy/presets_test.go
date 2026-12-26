@@ -217,6 +217,12 @@ func TestPresetRuleSetInvariants(t *testing.T) {
 		"ddl.table.exists.alter.require",
 		"ddl.alter.online_ddl.applicability",
 		"ddl.alter.modify_column.compatibility.require",
+		"ddl.alter.change_column.compatibility.require",
+		"ddl.alter.modify_column.explicit_nullability_change.forbid",
+		"ddl.alter.set_default.explicit_default_change.forbid",
+		"ddl.alter.drop_default.explicit_default_change.forbid",
+		"ddl.alter.set_not_null.explicit_nullability_change.forbid",
+		"ddl.alter.drop_not_null.explicit_nullability_change.forbid",
 		"ddl.pg.create_table.columns.valid",
 		"ddl.mysql.server.create.notice",
 		"ddl.mysql.server.alter.notice",
@@ -259,12 +265,32 @@ func TestPresetRuleSetInvariants(t *testing.T) {
 		"dml.insert.select.forbid",
 		"dml.insert.on_duplicate.forbid",
 		"ddl.create_index.notice",
+		"ddl.alter.modify_column.explicit_nullability_change.unknown_prior_state.advisory",
 	} {
 		if !standard.Rules[id].Enabled {
 			t.Errorf("standard should keep %s enabled", id)
 		}
 		if safety.Rules[id].Enabled {
 			t.Errorf("safety should disable %s", id)
+		}
+	}
+
+	// Syntactic MySQL/TiDB MODIFY/CHANGE blanket bans on restated DEFAULT/NULL clauses are
+	// disabled in standard and safety (compatibility.require and metadata-aware
+	// modify_column.explicit_nullability_change.forbid enforce real transitions) while kept in strict.
+	for _, id := range []string{
+		"ddl.alter.modify_column.explicit_default_change.forbid",
+		"ddl.alter.change_column.explicit_default_change.forbid",
+		"ddl.alter.change_column.explicit_nullability_change.forbid",
+	} {
+		if standard.Rules[id].Enabled {
+			t.Errorf("standard should disable syntactic blanket rule %s", id)
+		}
+		if safety.Rules[id].Enabled {
+			t.Errorf("safety should disable syntactic blanket rule %s", id)
+		}
+		if !def.Rules[id].Enabled {
+			t.Errorf("strict/default should keep %s enabled", id)
 		}
 	}
 

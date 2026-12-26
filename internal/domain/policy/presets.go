@@ -174,6 +174,15 @@ var standardDisabledRuleIDs = []string{
 	"ddl.alter.modify_column.forbid",
 	"ddl.alter.rename_index.forbid",
 
+	// Syntactic blanket bans on MySQL/TiDB MODIFY/CHANGE full-definition restatements.
+	// Real default and nullability transitions remain enforced by metadata/ordered-state-aware
+	// ddl.alter.{modify,change}_column.compatibility.require and
+	// ddl.alter.modify_column.explicit_nullability_change.forbid; PostgreSQL single-purpose
+	// SET/DROP DEFAULT and SET/DROP NOT NULL rules remain enabled.
+	"ddl.alter.modify_column.explicit_default_change.forbid",
+	"ddl.alter.change_column.explicit_default_change.forbid",
+	"ddl.alter.change_column.explicit_nullability_change.forbid",
+
 	// ClickHouse style, comments, naming, and opinionated engine/type governance.
 	"ddl.ch.table.engine.allowlist",
 	"ddl.ch.table.comment.require",
@@ -210,6 +219,10 @@ var safetyExtraDisabledRuleIDs = []string{
 	"dml.subquery.forbid",
 	"dml.insert.select.forbid",
 	"dml.insert.on_duplicate.forbid",
+
+	// Pure offline notice advisory for MODIFY COLUMN when prior nullability is unknown
+	// (stays enabled in standard/strict; real transitions stay blocked in safety).
+	"ddl.alter.modify_column.explicit_nullability_change.unknown_prior_state.advisory",
 
 	// ClickHouse housekeeping/advisory checks disabled in safety preset.
 	"ddl.ch.table.order_by.columns.max_count",

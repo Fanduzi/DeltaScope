@@ -193,3 +193,141 @@ func TestAuditPresetErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestAuditPresetsModifyColumnDefaultAndNullabilityTransitions(t *testing.T) {
+	t.Parallel()
+
+	// ControlHub-style ordered migration: MODIFY COLUMN restates identical NOT NULL DEFAULT ''
+	// only to change collation (utf8mb4_bin -> utf8mb4_0900_bin).
+	sameDefaultSQL := `
+CREATE TABLE query_execution_claims (
+	target_resource_id BIGINT UNSIGNED NOT NULL,
+	client_execution_id VARCHAR(64) NOT NULL,
+	database_name VARCHAR(128) NOT NULL DEFAULT '',
+	schema_name VARCHAR(128) NOT NULL DEFAULT '',
+	PRIMARY KEY (target_resource_id, client_execution_id)
+) ENGINE=InnoDB;
+ALTER TABLE query_execution_claims
+	MODIFY client_execution_id VARCHAR(64) NOT NULL COLLATE utf8mb4_0900_bin,
+	MODIFY database_name VARCHAR(128) NOT NULL DEFAULT '' COLLATE utf8mb4_0900_bin,
+	MODIFY schema_name VARCHAR(128) NOT NULL DEFAULT '' COLLATE utf8mb4_0900_bin;`
+
+	for _, preset := range []string{"standard", "safety"} {
+		res, err := AuditSQL(t.Context(), Request{
+			SQL:           sameDefaultSQL,
+			Dialect:       spec.DialectMySQL,
+			TargetVersion: "8.0.40",
+			Preset:        preset,
+		})
+		if err != nil {
+			t.Fatalf("preset %q same-default ordered audit failed: %v", preset, err)
+		}
+		if len(res.Statements) != 2 {
+			t.Fatalf("preset %q statements = %d, want 2", preset, len(res.Statements))
+		}
+		got := res.Statements[1].Findings
+		if preset == "safety" {
+			if len(got) != 0 {
+				t.Fatalf("preset %q restated MODIFY COLUMN expected 0 findings, got %+v", preset, got)
+			}
+			continue
+		}
+		// Standard keeps lifecycle *.notice checks enabled, but must emit zero blockers/warnings,
+		// zero explicit_default_change.forbid, and zero unknown_prior_state.advisory.
+		for _, f := range got {
+			if f.RuleID != "ddl.alter.modify_column.notice" {
+				t.Fatalf("preset %q restated MODIFY COLUMN unexpected finding %+v", preset, f)
+			}
+		}
+	}
+
+	// strict/Default() preserves the syntactic explicit_default_change.forbid contract.
+	strictRes, err := AuditSQL(t.Context(), Request{
+		SQL:           sameDefaultSQL,
+		Dialect:       spec.DialectMySQL,
+		TargetVersion: "8.0.40",
+		Preset:        "strict",
+	})
+	if err != nil {
+		t.Fatalf("strict same-default audit failed: %v", err)
+	}
+	var sawStrictExplicitDefault bool
+	for _, f := range strictRes.Statements[1].Findings {
+		if f.RuleID == "ddl.alter.modify_column.explicit_default_change.forbid" {
+			sawStrictExplicitDefault = true
+		}
+	}
+	if !sawStrictExplicitDefault {
+		t.Fatalf("strict preset must still fire ddl.alter.modify_column.explicit_default_change.forbid, got %+v", strictRes.Statements[1].Findings)
+	}
+
+	// Real default change and real nullability change remain blockers in safety via compatibility.require
+	// and metadata-aware modify_column.explicit_nullability_change.forbid.
+	realChangeSQL := `
+CREATE TABLE webhooks (
+	id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+	payload_format VARCHAR(32) NOT NULL DEFAULT 'legacy',
+	actor_user_id BIGINT UNSIGNED NOT NULL
+) ENGINE=InnoDB;
+ALTER TABLE webhooks
+	MODIFY payload_format VARCHAR(32) NOT NULL DEFAULT 'controlhub',
+	MODIFY actor_user_id BIGINT UNSIGNED NULL;`
+
+	realRes, err := AuditSQL(t.Context(), Request{
+		SQL:           realChangeSQL,
+		Dialect:       spec.DialectMySQL,
+		TargetVersion: "8.0.40",
+		Preset:        "safety",
+	})
+	if err != nil {
+		t.Fatalf("safety real-change audit failed: %v", err)
+	}
+	var sawCompatDefault, sawNullability bool
+	for _, f := range realRes.Statements[1].Findings {
+		if f.RuleID == "ddl.alter.modify_column.compatibility.require" && f.Level == "blocker" &&
+			(f.Metadata["source_default"] != nil || f.Metadata["target_default"] != nil) {
+			sawCompatDefault = true
+		}
+		if f.RuleID == "ddl.alter.modify_column.explicit_nullability_change.forbid" && f.Level == "blocker" {
+			sawNullability = true
+		}
+	}
+	if !sawCompatDefault || !sawNullability {
+		t.Fatalf("safety must still block real default and nullability transitions, got compatDefault=%v nullability=%v findings=%+v",
+			sawCompatDefault, sawNullability, realRes.Statements[1].Findings)
+	}
+
+	// Offline single-statement MODIFY without prior state: safety emits 0 notices/blockers
+	// (evidence gaps remain honest), while standard still emits the unknown_prior_state notice.
+	offlineModifySQL := "ALTER TABLE query_execution_claims MODIFY schema_name VARCHAR(128) NOT NULL DEFAULT '' COLLATE utf8mb4_0900_bin;"
+	safeOffline, err := AuditSQL(t.Context(), Request{
+		SQL:           offlineModifySQL,
+		Dialect:       spec.DialectMySQL,
+		TargetVersion: "8.0.40",
+		Preset:        "safety",
+	})
+	if err != nil {
+		t.Fatalf("safety offline modify failed: %v", err)
+	}
+	if len(safeOffline.Statements[0].Findings) != 0 {
+		t.Fatalf("safety offline restated MODIFY expected 0 findings, got %+v", safeOffline.Statements[0].Findings)
+	}
+	stdOffline, err := AuditSQL(t.Context(), Request{
+		SQL:           offlineModifySQL,
+		Dialect:       spec.DialectMySQL,
+		TargetVersion: "8.0.40",
+		Preset:        "standard",
+	})
+	if err != nil {
+		t.Fatalf("standard offline modify failed: %v", err)
+	}
+	var sawAdvisory bool
+	for _, f := range stdOffline.Statements[0].Findings {
+		if f.RuleID == "ddl.alter.modify_column.explicit_nullability_change.unknown_prior_state.advisory" {
+			sawAdvisory = true
+		}
+	}
+	if !sawAdvisory {
+		t.Fatalf("standard offline MODIFY must still emit unknown_prior_state advisory, got %+v", stdOffline.Statements[0].Findings)
+	}
+}

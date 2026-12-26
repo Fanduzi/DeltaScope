@@ -37,8 +37,8 @@ Unknown top-level keys, unknown nested keys under `inline_suppression:`, unknown
 
 | Preset | Intended Use | Enabled Scope |
 |--------|--------------|---------------|
-| `safety` | Low-noise production CI gate | Keeps high-signal data-loss (`dml.where.require`, `dml.replace.forbid`, destructive DDL), lock/rewrite, security-definer, schema-validity, existence, compatibility, keyword, redundant-index, and blocker/evidence-gap MySQL SERVER/CHECK/`keys_toggle` `.notice` checks enabled; disables style, naming, advisory limits (including `ddl.index.columns.max_count` and `ddl.alter.add_index.columns.max_count`), non-destructive DML style bans, and pure `*.notice` lifecycle rules. |
-| `standard` | Balanced team baseline | Starts from `strict` and disables opinionated comments/audit-column rules, explicit MySQL table defaults, opinionated PK/column type/default style checks, structured naming `prefix`/`suffix`/`contains`/`pattern` rules (keeping `*.keyword.forbid` and `*.name.max_length`), and blanket DDL bans (`foreign_key`, `partition`, `create_like`, `create_as`, `view.create/drop`, `alter.change_column/modify_column/rename_index`). |
+| `safety` | Low-noise production CI gate | Keeps high-signal data-loss (`dml.where.require`, `dml.replace.forbid`, destructive DDL), lock/rewrite, security-definer, schema-validity, existence, compatibility, keyword, redundant-index, and blocker/evidence-gap MySQL SERVER/CHECK/`keys_toggle` `.notice` checks enabled; disables style, naming, advisory limits (including `ddl.index.columns.max_count` and `ddl.alter.add_index.columns.max_count`), non-destructive DML style bans, pure `*.notice` lifecycle rules, and the pure-notice `ddl.alter.modify_column.explicit_nullability_change.unknown_prior_state.advisory`. |
+| `standard` | Balanced team baseline | Starts from `strict` and disables opinionated comments/audit-column rules, explicit MySQL table defaults, opinionated PK/column type/default style checks, structured naming `prefix`/`suffix`/`contains`/`pattern` rules (keeping `*.keyword.forbid` and `*.name.max_length`), blanket DDL bans (`foreign_key`, `partition`, `create_like`, `create_as`, `view.create/drop`, `alter.change_column/modify_column/rename_index`), and syntactic MySQL/TiDB `MODIFY`/`CHANGE` blanket bans on restated `DEFAULT`/`NULL` clauses (`ddl.alter.modify_column.explicit_default_change.forbid`, `ddl.alter.change_column.explicit_default_change.forbid`, `ddl.alter.change_column.explicit_nullability_change.forbid` — real transitions remain enforced by `ddl.alter.{modify,change}_column.compatibility.require` and metadata-aware `ddl.alter.modify_column.explicit_nullability_change.forbid`). |
 | `strict` | Full built-in Default Policy | Identical to `policy.Default()` (used when neither `--preset` nor `preset:` is set). |
 
 When both a caller preset (`--preset`, HTTP `preset`, MCP `preset`, or SDK `Request.Preset`) and a YAML file's `preset:` are provided:
@@ -2441,9 +2441,9 @@ rules:
 
 #### ddl.alter.change_column.explicit_nullability_change.forbid
 
-> **Metadata-aware mode only.** This rule no-ops during offline audits.
+> **Syntactic check (enabled in `strict`; disabled in `standard`/`safety`).** Fires whenever `CHANGE COLUMN` explicitly authors `NULL` or `NOT NULL` regardless of prior column state. For actual nullability transitions against live metadata or ordered predecessor state, rely on `ddl.alter.change_column.compatibility.require`.
 
-Same as `ddl.alter.modify_column.explicit_nullability_change.forbid` but applies to `CHANGE COLUMN`.
+Forbids `CHANGE COLUMN` clauses that explicitly state `NULL` or `NOT NULL`.
 
 **Default:** `enabled: true`, `level: blocker`
 
@@ -2461,9 +2461,9 @@ rules:
 
 #### ddl.alter.modify_column.explicit_default_change.forbid
 
-> **Metadata-aware mode only.** This rule no-ops during offline audits.
+> **Syntactic check (enabled in `strict`; disabled in `standard`/`safety`).** Fires whenever `MODIFY COLUMN` explicitly authors a `DEFAULT` clause—even when restating the same default value. For actual default transitions against live metadata or ordered predecessor state, rely on `ddl.alter.modify_column.compatibility.require`.
 
-Forbids `MODIFY COLUMN` that explicitly changes the `DEFAULT` value compared to the current column definition.
+Forbids `MODIFY COLUMN` clauses that explicitly author a `DEFAULT` value.
 
 **Default:** `enabled: true`, `level: blocker`
 
@@ -2471,7 +2471,7 @@ Forbids `MODIFY COLUMN` that explicitly changes the `DEFAULT` value compared to 
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `forbid` | bool | `true` | When `true`, explicit DEFAULT changes trigger a finding |
+| `forbid` | bool | `true` | When `true`, explicit DEFAULT clauses on `MODIFY COLUMN` trigger a finding |
 
 **Config example:**
 ```yaml
@@ -2487,9 +2487,9 @@ rules:
 
 #### ddl.alter.change_column.explicit_default_change.forbid
 
-> **Metadata-aware mode only.** This rule no-ops during offline audits.
+> **Syntactic check (enabled in `strict`; disabled in `standard`/`safety`).** Same as `ddl.alter.modify_column.explicit_default_change.forbid` for `CHANGE COLUMN`; actual transitions are checked by `ddl.alter.change_column.compatibility.require`.
 
-Same as `ddl.alter.modify_column.explicit_default_change.forbid` but applies to `CHANGE COLUMN`.
+Forbids `CHANGE COLUMN` clauses that explicitly author a `DEFAULT` value.
 
 **Default:** `enabled: true`, `level: blocker`
 

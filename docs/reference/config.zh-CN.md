@@ -39,8 +39,8 @@ rules:                   # 可选：旧版整条规则替换
 
 | 预设 | 适用场景 | 规则范围 |
 |------|----------|----------|
-| `safety` | 低噪声生产安全门禁 | 保留高信号的数据丢失（`dml.where.require`、`dml.replace.forbid`、破坏性 DDL）、锁/重写、SECURITY DEFINER、对象存在性、有效性、兼容性、保留字、重复/冗余索引，以及会产出 blocker 或 Audit Evidence Gaps 的 MySQL SERVER / CHECK / `keys_toggle` `.notice` 检查；关闭风格、命名、数量上限（包括 `ddl.index.columns.max_count` 与 `ddl.alter.add_index.columns.max_count`）、非破坏性 DML 风格限制以及纯 `*.notice` 生命周期提示。 |
-| `standard` | 均衡的团队基线 | 基于 `strict`，关闭注释与审计列要求、显式 MySQL 表默认项、偏主观的主键/列类型与默认值风格检查、结构化命名（`prefix`/`suffix`/`contains`/`pattern`，保留 `*.keyword.forbid` 与 `*.name.max_length`）以及常见 DDL 一刀切禁用项（`foreign_key`、`partition`、`create_like`、`create_as`、`view.create/drop`、`alter.change_column/modify_column/rename_index`）。 |
+| `safety` | 低噪声生产安全门禁 | 保留高信号的数据丢失（`dml.where.require`、`dml.replace.forbid`、破坏性 DDL）、锁/重写、SECURITY DEFINER、对象存在性、有效性、兼容性、保留字、重复/冗余索引，以及会产出 blocker 或 Audit Evidence Gaps 的 MySQL SERVER / CHECK / `keys_toggle` `.notice` 检查；关闭风格、命名、数量上限（包括 `ddl.index.columns.max_count` 与 `ddl.alter.add_index.columns.max_count`）、非破坏性 DML 风格限制、纯 `*.notice` 生命周期提示以及纯提示级别的 `ddl.alter.modify_column.explicit_nullability_change.unknown_prior_state.advisory`。 |
+| `standard` | 均衡的团队基线 | 基于 `strict`，关闭注释与审计列要求、显式 MySQL 表默认项、偏主观的主键/列类型与默认值风格检查、结构化命名（`prefix`/`suffix`/`contains`/`pattern`，保留 `*.keyword.forbid` 与 `*.name.max_length`）、常见 DDL 一刀切禁用项（`foreign_key`、`partition`、`create_like`、`create_as`、`view.create/drop`、`alter.change_column/modify_column/rename_index`），以及对 MySQL/TiDB `MODIFY`/`CHANGE` 重申 `DEFAULT`/`NULL` 的纯语法兜底禁令（`ddl.alter.modify_column.explicit_default_change.forbid`、`ddl.alter.change_column.explicit_default_change.forbid`、`ddl.alter.change_column.explicit_nullability_change.forbid`；真实变更仍由 `ddl.alter.{modify,change}_column.compatibility.require` 与元数据感知的 `ddl.alter.modify_column.explicit_nullability_change.forbid` 阻断）。 |
 | `strict` | 完整内置默认策略 | 与 `policy.Default()` 完全一致（未指定 `--preset` 和 `preset:` 时的默认行为）。 |
 
 当调用方预设（CLI `--preset`、HTTP `preset`、MCP `preset` 或 SDK `Request.Preset`）与 YAML 文件中的 `preset:` 同时出现时：
@@ -2399,7 +2399,7 @@ rules:
 
 ### `ddl.alter.change_column.explicit_nullability_change.forbid`
 
-与 `modify_column.explicit_nullability_change.forbid` 逻辑相同，作用于 `CHANGE COLUMN`。
+纯语法级检查（`strict` 启用，`standard`/`safety` 默认关闭）：只要 `CHANGE COLUMN` 显式写出 `NULL` 或 `NOT NULL` 即触发，不比较修改前状态。若需按实时元数据或前序状态仅拦截真实可空性变化，请依赖 `ddl.alter.change_column.compatibility.require`。
 
 - **默认**：已启用，级别 `blocker`
 
@@ -2421,13 +2421,13 @@ rules:
 
 ### `ddl.alter.modify_column.explicit_default_change.forbid`
 
-禁止 `MODIFY COLUMN` 中显式修改列的默认值（DEFAULT）。
+纯语法级检查（`strict` 启用，`standard`/`safety` 默认关闭）：只要 `MODIFY COLUMN` 显式写出 `DEFAULT` 子句即触发，即使只是重申相同默认值。若需按实时元数据或前序状态仅拦截真实默认值变化，请依赖 `ddl.alter.modify_column.compatibility.require`。
 
 - **默认**：已启用，级别 `blocker`
 
 | 参数 | 类型 | 默认值 | 说明 |
 |------|------|--------|------|
-| `forbid` | `bool` | `true` | 设为 `false` 则允许显式修改默认值 |
+| `forbid` | `bool` | `true` | 设为 `false` 则允许在 `MODIFY COLUMN` 中显式写出 `DEFAULT` |
 
 **YAML 配置示例：**
 ```yaml
@@ -2443,7 +2443,7 @@ rules:
 
 ### `ddl.alter.change_column.explicit_default_change.forbid`
 
-与 `modify_column.explicit_default_change.forbid` 逻辑相同，作用于 `CHANGE COLUMN`。
+与 `modify_column.explicit_default_change.forbid` 相同，作用于 `CHANGE COLUMN`（`strict` 启用，`standard`/`safety` 默认关闭；真实默认值变化由 `ddl.alter.change_column.compatibility.require` 检查）。
 
 - **默认**：已启用，级别 `blocker`
 
