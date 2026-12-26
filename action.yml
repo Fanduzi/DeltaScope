@@ -452,6 +452,12 @@ runs:
         if len(results) > len(table):
             lines.extend(['', f'Showing {len(table)} of {len(results)} files.'])
 
+        if any((result['coverage'] or {}).get('status') == 'unverified' for result in results):
+            lines.extend([
+                '',
+                'Note: Offline audit runs without live database metadata, so object existence and live catalog compatibility checks remain unverified (`Verdict: review`, `Coverage: unverified`).',
+            ])
+
         findings = [(result['file'], finding) for level in ('blocker', 'warning')
                     for result in results for finding in result['findings']
                     if finding['level'] == level]

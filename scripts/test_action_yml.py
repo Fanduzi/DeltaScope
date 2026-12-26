@@ -778,9 +778,51 @@ class AuditStepTest(unittest.TestCase):
         self.assertIn("- Git diff: origin/main...HEAD", comment)
         self.assertIn("- Audited files: 2", comment)
         self.assertIn("| db/migrations/00010&#95;bad&#95;delete.sql | reject | 1 | 0 | 0 | complete |", comment)
+        self.assertNotIn("Note: Offline audit runs without live database metadata", comment)
         self.assertNotIn("0001_init", comment)
         self.assertNotIn("0001&#95;init", comment)
         self.assertNotIn("secret_users", comment)
+
+    def test_pr_comment_adds_offline_note_for_unverified_coverage(self):
+        self.workspace.set_sample({
+            "migrations/00077_data_export_xlsx_format.sql": SAMPLE["ok.sql"],
+            "__batch__": {
+                "verdict": "review",
+                "coverage": {"status": "unverified"},
+                "summary": {"statements": 1, "blockers": 0, "warnings": 0, "notices": 0},
+                "files": [
+                    {
+                        "path": "migrations/00077_data_export_xlsx_format.sql",
+                        "verdict": "review",
+                        "coverage": {"status": "unverified"},
+                        "summary": {"statements": 1, "blockers": 0, "warnings": 0, "notices": 0},
+                    },
+                ],
+                "statements": [
+                    {
+                        "file": "migrations/00077_data_export_xlsx_format.sql",
+                        "findings": [],
+                    },
+                ],
+                "global_findings": [],
+            },
+        })
+        run = self.run_audit(
+            DS_FILES="migrations/**/*.sql",
+            DS_PRESET="safety",
+            DS_ORDER="ordered",
+            DS_SORT="numeric",
+            DS_GIT_DIFF="origin/main...HEAD",
+            DS_MIGRATION_FORMAT="goose",
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        comment = self.workspace.comment.read_text(encoding="utf-8")
+        self.assertIn("## DeltaScope SQL Audit — Passed", comment)
+        self.assertIn("| migrations/00077&#95;data&#95;export&#95;xlsx&#95;format.sql | review | 0 | 0 | 0 | unverified |", comment)
+        self.assertIn(
+            "Note: Offline audit runs without live database metadata, so object existence and live catalog compatibility checks remain unverified (`Verdict: review`, `Coverage: unverified`).",
+            comment,
+        )
 
     def test_git_diff_zero_changed_sql_passes_cleanly(self):
         self.workspace.set_sample({
