@@ -1,8 +1,14 @@
+import { createWriteStream } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 import crypto from "node:crypto";
+import { Readable, Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+
+const MCP_BINARY_NAME = "deltascope-mcp";
+const MULTICALL_TARGET_NAME = "deltascope";
 
 async function runTar(args) {
   let stderr = "";
@@ -21,8 +27,42 @@ async function runTar(args) {
   }
 }
 
-function sha256(buffer) {
-  return crypto.createHash("sha256").update(buffer).digest("hex");
+async function createArchiveSourceStream(archiveResponse) {
+  if (archiveResponse.body != null) {
+    if (typeof archiveResponse.body.getReader === "function") {
+      return Readable.fromWeb(archiveResponse.body);
+    }
+    if (
+      archiveResponse.body instanceof Readable ||
+      typeof archiveResponse.body.pipe === "function"
+    ) {
+      return archiveResponse.body;
+    }
+    if (typeof archiveResponse.body[Symbol.asyncIterator] === "function") {
+      return Readable.from(archiveResponse.body);
+    }
+    throw new Error("unsupported archive response body stream");
+  }
+
+  if (typeof archiveResponse.arrayBuffer === "function") {
+    const archiveBuffer = Buffer.from(await archiveResponse.arrayBuffer());
+    return Readable.from([archiveBuffer], { objectMode: false });
+  }
+
+  throw new Error("archive response body is unavailable");
+}
+
+async function writeArchiveAndHash(archiveResponse, archivePath) {
+  const hash = crypto.createHash("sha256");
+  const hashTap = new Transform({
+    transform(chunk, _encoding, callback) {
+      hash.update(chunk);
+      callback(null, chunk);
+    }
+  });
+  const sourceStream = await createArchiveSourceStream(archiveResponse);
+  await pipeline(sourceStream, hashTap, createWriteStream(archivePath));
+  return hash.digest("hex");
 }
 
 function parseChecksums(text) {
@@ -39,6 +79,39 @@ function parseChecksums(text) {
     map.set(match[2].trim(), match[1].toLowerCase());
   }
   return map;
+}
+
+async function extractMcpBinary(archivePath, extractDir) {
+  await runTar(["-xzf", archivePath, "-C", extractDir, MCP_BINARY_NAME]);
+  const extractedMcpPath = path.join(extractDir, MCP_BINARY_NAME);
+  const mcpStat = await fs.lstat(extractedMcpPath);
+
+  if (mcpStat.isFile()) {
+    return extractedMcpPath;
+  }
+
+  if (mcpStat.isSymbolicLink()) {
+    const linkTarget = await fs.readlink(extractedMcpPath);
+    if (linkTarget !== MULTICALL_TARGET_NAME) {
+      throw new Error(
+        `refusing to follow unexpected ${MCP_BINARY_NAME} symlink target: ${linkTarget}`
+      );
+    }
+
+    await runTar(["-xzf", archivePath, "-C", extractDir, MULTICALL_TARGET_NAME]);
+    const extractedTargetPath = path.join(extractDir, MULTICALL_TARGET_NAME);
+    const targetStat = await fs.lstat(extractedTargetPath);
+    if (!targetStat.isFile()) {
+      throw new Error(
+        `extracted ${MULTICALL_TARGET_NAME} target is not a regular file`
+      );
+    }
+    return extractedTargetPath;
+  }
+
+  throw new Error(
+    `extracted ${MCP_BINARY_NAME} is not a regular file or symlink`
+  );
 }
 
 export async function downloadAndExtractBinary({
@@ -65,20 +138,20 @@ export async function downloadAndExtractBinary({
   const archiveResponse = await fetchImpl(archiveURL);
 
   if (!archiveResponse.ok) {
+    await archiveResponse.body?.cancel?.().catch(() => {});
     throw new Error(`failed to download ${archiveURL}`);
   }
 
   const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "deltascope-mcp-archive-"));
   const archivePath = path.join(tempDir, "archive.tar.gz");
   const extractDir = path.join(tempDir, "extract");
-  const archiveBuffer = Buffer.from(await archiveResponse.arrayBuffer());
-  const actualChecksum = sha256(archiveBuffer);
 
-  const resolveExpectedChecksum = async () => {
+  const resolveExpectedChecksum = async (actualChecksum) => {
     let lastError = new Error(`missing checksum for ${archiveName}`);
     for (const candidateURL of uniqueChecksumsURLs) {
       const checksumsResponse = await fetchImpl(candidateURL);
       if (!checksumsResponse.ok) {
+        await checksumsResponse.body?.cancel?.().catch(() => {});
         lastError = new Error(`failed to download ${candidateURL}`);
         continue;
       }
@@ -97,14 +170,19 @@ export async function downloadAndExtractBinary({
   };
 
   try {
-    const expectedChecksum = await resolveExpectedChecksum();
+    const actualChecksum = await writeArchiveAndHash(archiveResponse, archivePath);
+    const expectedChecksum = await resolveExpectedChecksum(actualChecksum);
     await fs.mkdir(extractDir, { recursive: true });
-    await fs.writeFile(archivePath, archiveBuffer);
-    await runTar(["-xzf", archivePath, "-C", extractDir]);
+    const sourceBinaryPath = await extractMcpBinary(archivePath, extractDir);
     await fs.mkdir(path.dirname(destinationPath), { recursive: true });
     const tempBinaryPath = `${destinationPath}.tmp-${process.pid}`;
-    await fs.copyFile(path.join(extractDir, "deltascope-mcp"), tempBinaryPath);
-    await fs.chmod(tempBinaryPath, 0o755);
+    try {
+      await fs.copyFile(sourceBinaryPath, tempBinaryPath);
+      await fs.chmod(tempBinaryPath, 0o755);
+    } catch (error) {
+      await fs.rm(tempBinaryPath, { force: true });
+      throw error;
+    }
     return {
       binaryPath: tempBinaryPath,
       archiveChecksum: expectedChecksum
