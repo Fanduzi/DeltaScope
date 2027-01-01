@@ -13,11 +13,31 @@ mkdir -p "${CERTS_DIR}/trusted" "${CERTS_DIR}/untrusted"
 generate_ca() {
   local dir="$1"
   local name="$2"
+  local ca_cnf="${dir}/${name}-ca.cnf"
+
+  # Explicit X.509v3 CA extensions keep generated CAs RFC 5280 compliant across
+  # both OpenSSL 3.x and macOS stock LibreSSL (which omits Basic Constraints
+  # CA:TRUE by default on `openssl req -x509`).
+  cat > "${ca_cnf}" <<EOF
+[req]
+distinguished_name = req_dn
+x509_extensions = v3_ca
+prompt = no
+
+[req_dn]
+CN = ${name}-ca
+
+[v3_ca]
+basicConstraints = critical, CA:TRUE
+keyUsage = critical, keyCertSign, cRLSign
+subjectKeyIdentifier = hash
+EOF
 
   openssl genrsa -out "${dir}/${name}-ca-key.pem" 2048 2>/dev/null
   openssl req -new -x509 -days 3650 -key "${dir}/${name}-ca-key.pem" \
     -out "${dir}/${name}-ca-cert.pem" \
-    -subj "/CN=${name}-ca" 2>/dev/null
+    -config "${ca_cnf}" 2>/dev/null
+  rm -f "${ca_cnf}"
 }
 
 generate_server_cert() {
