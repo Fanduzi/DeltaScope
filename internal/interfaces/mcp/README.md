@@ -6,7 +6,7 @@ Thin MCP adapter for exposing DeltaScope audit and rule-discovery capabilities t
 
 | File | Responsibility |
 |------|---------------|
-| `audit_tool.go` | Implements `audit_sql` on the shared DeltaScope path, including catalog-aware metadata audits and the `target_version`, `preset`, and `config_path` inputs (validated by shared preflights before any connection-ref resolution or metadata preparation), and passes full partial public results and context into bounded diagnostic tool errors |
+| `audit_tool.go` | Implements `audit_sql` on the shared DeltaScope path, including catalog-aware metadata audits with four-dialect TLS (`TLSMode`/`CACert`) and the `target_version`, `preset`, and `config_path` inputs (validated by shared preflights before any connection-ref resolution or metadata preparation), and passes full partial public results and context into bounded diagnostic tool errors |
 | `audit_preset_test.go` | Verifies `audit_sql` `preset` support, incremental `overrides:` via `config_path`, pre-connection invalid/conflict preset preflights, and `bad_request` mapping for invalid or conflicting presets |
 | `audit_migration_format_test.go` | Verifies `audit_sql` `migration_format` (`auto`, `none`, `goose`, `dbmate`) offline and online forwarding to `auditmeta.Prepare`, pre-connection `bad_request` tool errors for invalid formats and malformed directives without payload leakage, and `get_capabilities` `top_level_inputs` parity |
 | `audit_inline_suppression_test.go` | Verifies `audit_sql` `structuredContent` and compact text (`Suppressed: N`, `Rejected inline suppressions: N`) for inline suppressions and clean omission when absent |
@@ -17,12 +17,13 @@ Thin MCP adapter for exposing DeltaScope audit and rule-discovery capabilities t
 | `audit_t18_view_privacy_test.go` | Verifies MCP private-view dependency findings, unavailable-definition gaps and bounded provider errors without exposing catalog values in structured JSON, rendered text or logs |
 | `audit_tool_postgresql_tag_test.go` | Verifies compact review-verdict text on the PostgreSQL-capable build |
 | `server_metadata_postgresql_tag_test.go` | Verifies PostgreSQL metadata-aware MCP result behavior and separate database/schema propagation |
-| `connection.go` | Resolves `connection_ref` inputs, delegates direct connection validation/password lookup to `internal/interfaces/metadata`, and assembles MCP connection state while preserving separate database/catalog and schema values |
-| `connection_test.go` | Verifies MCP connection normalization and safety rules |
+| `connection.go` | Resolves `connection_ref` and inline `connection` inputs through `connresolve.Resolve` (including `tls_mode`, `tls_ca_file` with regular-file + 1 MiB bounds, `connect_timeout`, and password resolution via `internal/interfaces/metadata`), while preserving separate database/catalog and schema values |
+| `connection_test.go` | Verifies MCP connection normalization, TLS validation/CA bounds, and safety rules |
 | `output_schema.go` | Publishes explicit success output schemas for official MCP tools |
-| `rule_tools.go` | Builds structured payloads and compact `list_rules` text for MCP rule-discovery tools, including `query_access` unavailability on `get_capabilities`, `preset` in `top_level_inputs`, database-aware connection inputs, and `note` / `unproven` on `get_capabilities` context_fields; the compact table drops trailing padding on the summary column so a growing catalog (T14's 30 partition rules) stays inside the MCP size budget |
-| `rule_tools_test.go` | Verifies compact `list_rules` rows, the text-only surface, `describe_rule`, default-disabled `dml.impact.*` catalog rows, and `get_capabilities` including Query Access unavailability |
-| `server.go` | Builds the MCP server and registers the official DeltaScope tools |
+| `rule_tools.go` | Builds structured payloads and compact `list_rules` text (supporting optional `query`, `dialect`, `level`, `kind`, `category`, `preset`, `limit`, and `offset` while keeping `{}` full-catalog compatible), `describe_rule`, and `get_capabilities` (including `query_access` unavailability, `preset`/`migration_format` top-level inputs, `connection.tls_mode`/`connection.tls_ca_file`, and `note`/`unproven` context fields) |
+| `rule_tools_test.go` | Verifies compact `list_rules` rows, filtering/pagination and empty-input parity, the text-only surface, `describe_rule`, default-disabled `dml.impact.*` catalog rows, and `get_capabilities` including TLS inputs and Query Access unavailability |
+| `run.go` | Implements process-level MCP stdio flag parsing, runtime-config/logging merge, and stdio server execution (`Run`, `RunWithOptions`) shared by `cmd/deltascope-mcp` and the `cmd/deltascope` multi-call entrypoint |
+| `server.go` | Builds the MCP server and registers the official DeltaScope tools (including `list_rules` filter/pagination input schema) |
 | `server_test.go` | Verifies MCP bootstrap, registration, metadata-aware context, and parser-error partial-result preservation |
 | `server_unsupported_diagnostics_evidence_test.go` | Verifies MCP parser errors preserve review-floored partial results, audited siblings/findings, context, structured error signaling, locations, and no-leak boundaries |
 | `server_unsupported_verdict_floor_postgresql_tag_test.go` | Verifies MCP PostgreSQL `SELECT 1` keeps tool-error signaling and serializes the review-floored unsupported result with the retained incomplete-coverage statement |
@@ -42,12 +43,18 @@ Thin MCP adapter for exposing DeltaScope audit and rule-discovery capabilities t
 | `audit_resource_limit_a7_test.go` | Verifies the T05-A7 MCP contract: a 1025-statement TiDB `audit_sql` call returns `isError=true` with the `bad_request` diagnostic envelope, the retained `review`/`incomplete` result keeping the first 1024 statements complete and one `audit.resource_limit` entry with ordered_state metadata |
 | `audit_version_t04b_test.go` | Verifies issue #83 T04-B transport contract: `target_version` projects the canonical `version` block under `isError=false`, malformed or mismatched input returns `isError=true` as a `bad_request`-shaped tool error, and missing/out-of-range versions produce bounded `evidence_gaps` |
 | `server_ddl_lifecycle_mysql_test.go` | Verifies MCP lifecycle findings for MySQL/TiDB DDL, including `isError=true` tool errors for supported statements that still carry extracted-but-unaudited option aspects (sequence option lists, per-spec account `identified` auth); T20 promotes TiDB `CREATE PLACEMENT POLICY` out of that set — it now audits through the placement outcome (issue #99) |
-| `tool_errors.go` | Selects stable MCP error codes and bounded client messages for audit, configuration, and metadata failures |
+| `tool_errors.go` | Selects stable MCP error codes and bounded no-leak client messages for audit, configuration, `connresolve.Error` validation, and `connresolve.Classify` TLS handshake failures |
 
 ## Exports
 
 - `AuditSQLParams`
 - `Config`
+- `LoggingFlagSet`
+- `RunOptions`
+- `Run(args, stdout, stderr, version) int`
+- `RunWithOptions(args, stdout, stderr, version, opts) int`
+- `LoggerConfigFromRuntimeAndFlags(...)`
+- `ParseMetadataConnectTimeout(runtime)`
 - `NewServer(config)`
 - `ResolveAuditConnection(params, options)`
 
@@ -55,20 +62,20 @@ Thin MCP adapter for exposing DeltaScope audit and rule-discovery capabilities t
 
 - The MCP layer stays thin and reuses shared DeltaScope audit, rule-catalog, metadata-preparation, and direct-connection helper logic.
 - `audit_sql` `content[0].text` is a compact finding summary (verdict, counts, offline existence caveat when present, `[level] rule_id: message`, suggestion). `structuredContent` stays the full public result plus MCP `context`. Offline `context` includes `note` / `unproven`; metadata-aware `context` omits them. The text is not a second JSON copy and does not dump skipped rules or echo the audited SQL.
-- `list_rules` returns compact catalog rows (`rule_id`, `level`, `dialect`, `kind`, `summary`) plus a text table. `describe_rule` remains the full-body tool. `content[0].text` is the text-only surface and is not a second JSON copy of `structuredContent`.
+- `list_rules` returns compact catalog rows (`rule_id`, `level`, `dialect`, `kind`, `summary`) plus a text table, with optional filtering (`query`, `dialect`, `level`, `kind`, `category`, `preset`) and pagination (`limit`, `offset`, `total`, `has_more`); empty `{}` returns the full catalog for backward compatibility. `describe_rule` remains the full-body tool. `content[0].text` is the text-only surface and is not a second JSON copy of `structuredContent`.
 - `query_access_surface_contract_test.go` is the MCP proof that Query Access remains absent from the tool list; no Query Access MCP tool is introduced. `get_capabilities` declares the gap as `query_access: { available: false, surfaces: ["cli", "http"] }`.
-- The current scope supports stdio MCP bootstrap, offline audit for MySQL, TiDB, and PostgreSQL, plus metadata-aware audit for MySQL/TiDB-compatible instances and PostgreSQL on the PG-capable builds.
+- The current scope supports stdio MCP bootstrap, offline audit for MySQL, TiDB, PostgreSQL, and ClickHouse, plus metadata-aware audit (with optional strict TLS via `tls_mode` / `tls_ca_file`) across all four dialects on PG-capable builds.
 - Connection-backed PostgreSQL MCP audit requests follow the same shared metadata-preparation path as the other transports and should preserve explicit metadata-aware context rather than downgrading silently.
-- `get_capabilities` is MCP-client-facing and summarizes transport, official tool names, Query Access unavailability on MCP (`query_access.available` is `false`; `query_access.surfaces` is the stable list `cli`, then `http`), audit modes, dialect support, top-level and connection inputs (including `connection.database` and `connection.connect_timeout`), audit result fields, context fields (`mode`, `dialect`, `dialect_source`, `schema`, `schema_source`, `metadata_source`, `note`, `unproven`), metadata features, and the stable structured error codes the server advertises (`bad_request`, `connection_invalid`, `connection_failed`, `config_invalid`).
+- `get_capabilities` is MCP-client-facing and summarizes transport, official tool names, Query Access unavailability on MCP (`query_access.available` is `false`; `query_access.surfaces` is the stable list `cli`, then `http`), audit modes, dialect support, top-level and connection inputs (including `connection.database`, `connection.connect_timeout`, `connection.tls_mode`, and `connection.tls_ca_file`), audit result fields, context fields (`mode`, `dialect`, `dialect_source`, `schema`, `schema_source`, `metadata_source`, `note`, `unproven`), metadata features, and the stable structured error codes the server advertises (`bad_request`, `connection_invalid`, `connection_failed`, `config_invalid`).
 - Audit results also carry additive `unsupported` (`[]spec.UnsupportedDetail`) and `diagnostics` (`[]spec.Diagnostic`) arrays. Parser-error tool results retain valid audited statements/findings, the shared partial-result review floor, and normal MCP context inside `structuredContent`, add a bounded code/message, and remain errors so clients cannot treat a partial audit as success; empty arrays are omitted and are not listed in `result_fields`.
 - `connect_timeout` is an accepted direct and named connection input (duration string like `5s`) and is advertised as `connection.connect_timeout`; empty/omitted/`0s` falls back to runtime config default, invalid/negative values return `connection_invalid`.
 - In addition to the structured errors `get_capabilities` advertises, recovered tool panics return `internal_error`; this code is not part of the advertised `structured_errors` list.
 - Audit errors use bounded messages in both `content[0].text` and `structuredContent.message`, keeping driver output, endpoints, credentials, and local file paths out of those fields.
-- `tool_errors.go` maps `connection connect_timeout` validation errors to `connection_invalid`.
+- `tool_errors.go` maps `connresolve.Error` validation failures (including `connect_timeout`, `tls_mode`, and `tls_ca_file`) to bounded `connection_invalid` messages and maps `connresolve.Classify` TLS handshake failures to bounded `connection_failed` messages without echoing paths, errno, PEM content, endpoints, or credentials.
 
 ## Dependencies
 
-- Upstream: `cmd/deltascope-mcp`
+- Upstream: `cmd/deltascope-mcp`, `cmd/deltascope` (multi-call dispatch)
 - Downstream: shared audit/rule-catalog layers under `pkg/deltascope`, metadata helpers under `internal/interfaces/metadata`, `internal/application/connresolve`, and other `internal/...` adapter layers
 
 ## Update Rule

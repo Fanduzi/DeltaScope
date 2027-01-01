@@ -256,11 +256,20 @@ Write a short review summary to the GitHub Actions run page with `--format githu
 deltascope audit --file ./migrations.sql --format github-summary --fail-on none >> "$GITHUB_STEP_SUMMARY"
 ```
 
+Emit multiple formats in a single audit pass with repeatable `--output-file <format>=<path>` (each additional file is written atomically and is unaffected by `--quiet`):
+
+```bash
+deltascope audit --file ./migrations.sql \
+  --format github-actions \
+  --output-file github-summary="$RUNNER_TEMP/deltascope-summary.md" \
+  --output-file sarif=deltascope.sarif
+```
+
 Audit formats are `markdown` (default), `json`, `github-actions`, `github-summary`, `sarif`, and `gitlab-codequality`.
 
 ### GitHub Actions Composite Action
 
-Use the composite action for a one-step audit with inline annotations and a job summary. Starting with v1.0.1, its install step verifies the release archive's SHA-256 checksum before extraction.
+Use the composite action for a single-pass audit with inline annotations, a job summary, optional SARIF 2.1.0 output (`sarif-file`), optional policy config gating (`config-lint: true | strict`), `RUNNER_TOOL_CACHE` binary reuse (zero external `uses:` dependencies), and SHA-256 checksum verification before extraction. Leaving `version` unset automatically matches a pinned `@vX.Y.Z` action tag with zero GitHub API calls.
 
 ```yaml
 - uses: Fanduzi/deltascope@v1.2.1
@@ -271,9 +280,10 @@ Use the composite action for a one-step audit with inline annotations and a job 
     order: ordered
     sort: numeric
     git-diff: ${{ github.event.pull_request.base.sha }}...${{ github.sha }}
+    sarif-file: deltascope.sarif
 ```
 
-Set `fetch-depth: 0` on `actions/checkout` when using `git-diff` so the base revision is available locally. The action also accepts `migration-format` (`auto` | `none` | `goose` | `dbmate`, default `auto`), `order` (`independent` | `ordered`), and `sort` (`lexical` | `numeric`). When `git-diff` matches zero changed `.sql` files, the step reports a clean pass and exits `0`.
+Set `fetch-depth: 0` on `actions/checkout` when using `git-diff` so the base revision is available locally. The action also accepts `migration-format` (`auto` | `none` | `goose` | `dbmate`, default `auto`), `order` (`independent` | `ordered`), `sort` (`lexical` | `numeric`), `config-lint` (`false` | `true` | `strict`, default `false`), and `sarif-file` (exposed on `outputs.sarif-file` for downstream Code Scanning upload). When `git-diff` or `files` matches zero `.sql` files, the step reports a clean pass, writes a valid empty SARIF document when `sarif-file` is set, and exits `0`.
 
 For a read-only CLI workflow with `config lint --strict`, inline annotations, and a job summary without PR comments, see [docs/examples/github-actions.yml](docs/examples/github-actions.yml).
 
@@ -297,7 +307,7 @@ Follow up with `deltascope config status` to inspect a single rule's effective O
 
 ## Dialects & Release Archives
 
-Every tag publishes archives named `deltascope_<version>_<os>_<arch>.tar.gz` containing `deltascope`, `deltascope-server`, and `deltascope-mcp`. All archives support MySQL, TiDB, PostgreSQL, and ClickHouse offline audit via `--dialect mysql|tidb|postgresql|clickhouse`. The installer script, Homebrew Cask, and npm MCP launcher all resolve platform-specific archives from GitHub Release assets. See the [audit capability matrix](docs/reference/audit-capability-matrix.md) for per-dialect coverage and [release notes](docs/releases/README.md) for version-by-version changes.
+Every tag publishes archives named `deltascope_<version>_<os>_<arch>.tar.gz` containing a stripped multi-call `deltascope` binary plus relative symlinks `deltascope-server -> deltascope` and `deltascope-mcp -> deltascope` (you can also invoke `deltascope server ...` or `deltascope mcp ...` directly). All archives support MySQL, TiDB, PostgreSQL, and ClickHouse offline audit via `--dialect mysql|tidb|postgresql|clickhouse`. The installer script (which deduplicates multi-binary installs with relative symlinks and dereferences standalone subset installs), Homebrew Cask, and npm MCP launcher all resolve platform-specific archives from GitHub Release assets. If unpacking manually, move all three files together, copy with `cp -L`, or use `install.sh` / `deltascope mcp` so the relative symlinks stay intact. See the [audit capability matrix](docs/reference/audit-capability-matrix.md) for per-dialect coverage and [release notes](docs/releases/README.md) for version-by-version changes.
 
 ## DML Impact Estimation
 
@@ -414,22 +424,25 @@ deltascope-mcp -runtime-config /etc/deltascope/runtime.yaml
 
 MCP stdout logging is forbidden to protect the stdio protocol. Runtime config can set `output: file` or `output: stderr`, but not `stdout`.
 
-### MCP named connection with connect timeout
+### MCP named connection with TLS and connect timeout
 
 ```yaml
 # ~/.config/deltascope/connections.yaml
 connections:
-  local_mysql:
-    host: 127.0.0.1
-    port: 3306
-    user: root
-    password_env: MYSQL_PASSWORD
-    schema: app
-    dialect: mysql
+  cloud_pg:
+    host: pg.example.com
+    port: 5432
+    user: audit_bot
+    password_env: PG_DB_PASSWORD
+    database: app
+    schema: public
+    dialect: postgresql
+    tls_mode: enabled
+    tls_ca_file: /etc/ssl/certs/pg-ca.pem
     connect_timeout: 5s
 ```
 
-Both named connections and direct connection inputs accept `connect_timeout`. Empty or `0s` falls back to the runtime config default. MySQL, TiDB, PostgreSQL, and ClickHouse all support metadata connect timeout.
+Both named connections (`connections.yaml`) and inline `connection` inputs accept `connect_timeout`, `tls_mode` (`disabled` default or `enabled` with strict hostname/CA verification), and `tls_ca_file` (requires `tls_mode: enabled`, incompatible with `socket`) across MySQL, TiDB, PostgreSQL, and ClickHouse. Empty or `0s` `connect_timeout` falls back to the runtime config default. `list_rules` also accepts optional filters (`query`, `dialect`, `level`, `kind`, `category`, `preset`) and pagination (`limit`, `offset`) to keep agent context compact while preserving full-catalog output when called with `{}`.
 
 ## AI Agent Skill
 

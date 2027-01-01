@@ -13,7 +13,7 @@ Renders audit results as one SARIF 2.1.0 run. File-backed findings, suppressions
 ## Exports
 
 - `Render(report.Result, Options) ([]byte, error)`
-- `Options` — optional source artifact path
+- `Options` — optional source artifact `Path` and SARIF `tool.driver.version` (`Version`)
 
 ## Dependencies
 

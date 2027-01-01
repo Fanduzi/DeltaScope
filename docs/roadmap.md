@@ -4,6 +4,14 @@ This roadmap tracks near-term engineering milestones and explicit follow-up work
 
 It is not a promise of exhaustive SQL grammar support. DeltaScope continues to prioritize tested, auditable, offline-first coverage over broad syntax claims.
 
+## Active Milestone Branch: v1.3.0 Distribution Slimming, Single-Pass GitHub Action, and MCP Upgrade
+
+Slims Official Distribution release archives by >80% via a stripped Multi-Call binary with relative symlinks, consolidates GitHub Action runs to a single CLI pass via `--output-file` with version auto-pinning, `RUNNER_TOOL_CACHE` reuse, `sarif-file`, and `config-lint`, and upgrades MCP with four-dialect cloud TLS, `list_rules` filtering/pagination, and streaming SHA-256 launcher extraction. [Decision record](decisions/2027-01-01-v1-3-0-distribution-action-and-mcp-upgrade.md)
+
+- **Multi-Call Distribution Slimming:** single stripped (`-s -w -trimpath`) `deltascope` binary with `deltascope-server`/`deltascope-mcp` argv0 symlink dispatch and explicit `server`/`mcp` subcommands, preserving the exact 9-asset GitHub Release contract and backward compatibility across `install.sh`, Homebrew Cask, `action.yml`, and `@fanduzi/deltascope-mcp`.
+- **Single-Pass CLI & GitHub Action:** repeatable `deltascope audit --output-file <format>=<path>` and SARIF `tool.driver.version`; `action.yml` single-pass batch execution (`3× -> 1×` ordered, `3N× -> 1×` independent), `github.action_ref` version auto-pinning, zero-external-`uses:` `RUNNER_TOOL_CACHE` caching, `sarif-file`, and `config-lint` (`false|true|strict`).
+- **MCP Cloud TLS, Catalog Filtering & Streaming Launcher:** `tls_mode`/`tls_ca_file` via shared `connresolve.Resolve` with bounded no-leak TLS errors across all four dialects, backward-compatible `list_rules` filtering/pagination, streaming SHA-256 download + allowlisted symlink extraction in `@fanduzi/deltascope-mcp`, and `engines.node >= 24` retention.
+
 ## Latest Completed Milestone: v1.2.1 Generated-Column Built-ins, Preset Hardening, and Packaging Fixes
 
 v1.2.1 resolves real-world MySQL/TiDB CI friction surfaced by production Goose migration dogfooding: it expands deterministic built-in recognition in generated columns, removes false-positive syntactic `MODIFY`/`CHANGE` blanket blockers from `standard` and `safety` presets while preserving `compatibility.require` enforcement, clarifies offline `Coverage: unverified` PR comments in `action.yml`, and updates Homebrew Cask rendering for Homebrew 7.0.22+ compatibility. [Release notes](releases/release-notes-v1.2.1.md) · [中文发行说明](releases/release-notes-v1.2.1.zh-CN.md) · [Decision record](decisions/2026-12-26-controlhub-dogfooding-builtins-presets-pr-comment.md)
