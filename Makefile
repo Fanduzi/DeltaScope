@@ -7,8 +7,8 @@ PG_GLIBC_BASELINE ?= GLIBC_2.17
 PG_MANYLINUX_IMAGE ?= quay.io/pypa/manylinux2014_x86_64
 PG_MANYLINUX_PLATFORM ?= linux/amd64
 GO_VERSION ?= $(shell go env GOVERSION | sed 's/^go//')
-CLI_VERSION_LDFLAGS = $(if $(VERSION),-ldflags "-X github.com/Fanduzi/DeltaScope/internal/interfaces/cli.Version=$(VERSION)")
-MAIN_VERSION_LDFLAGS = $(if $(VERSION),-ldflags "-X main.Version=$(VERSION)")
+CLI_VERSION_LDFLAGS = -ldflags "-s -w$(if $(VERSION), -X github.com/Fanduzi/DeltaScope/internal/interfaces/cli.Version=$(VERSION))"
+MAIN_VERSION_LDFLAGS = -ldflags "-s -w$(if $(VERSION), -X main.Version=$(VERSION))"
 
 test:
 	go test ./...
@@ -107,7 +107,7 @@ build: build-cli build-server build-mcp
 
 build-cli:
 	mkdir -p $(BUILD_DIR)
-	CGO_ENABLED=1 go build -tags postgresql $(CLI_VERSION_LDFLAGS) -o $(BUILD_DIR)/deltascope ./cmd/deltascope
+	CGO_ENABLED=1 go build -trimpath -tags postgresql $(CLI_VERSION_LDFLAGS) -o $(BUILD_DIR)/deltascope ./cmd/deltascope
 
 smoke-pg-cli: build-cli
 	$(BUILD_DIR)/deltascope --version
@@ -124,7 +124,7 @@ smoke-pg-host-surfaces: build
 	$(BUILD_DIR)/deltascope-mcp --version
 
 # Host-native archive packaging truth for future darwin/linux-arm release convergence.
-package-host-release-archive: smoke-pg-host-surfaces
+package-host-release-archive: smoke-pg-cli
 	rm -rf dist
 	VERSION=$(VERSION) BUILD_DIR=$(BUILD_DIR) DIST_DIR=dist bash ./scripts/package_host_release_archive.sh
 	os="$$(uname -s | tr '[:upper:]' '[:lower:]')"; \
@@ -158,7 +158,7 @@ verify-pg-host-release-archive:
 # Phase 7 Slice 2 keeps the Linux PG smoke lane aligned with the local CLI smoke path.
 # This validates an Ubuntu/Linux CGO build environment only; it is not a manylinux/glibc release guarantee.
 smoke-pg-cli-linux: smoke-pg-cli
-	CGO_ENABLED=0 go build -o $(BUILD_DIR)/deltascope ./cmd/deltascope
+	CGO_ENABLED=0 go build -trimpath $(CLI_VERSION_LDFLAGS) -o $(BUILD_DIR)/deltascope ./cmd/deltascope
 
 # Phase 7 Slice 3 adds a reusable manylinux/glibc baseline gate for the converged Linux PG-capable binaries.
 # This verifies the main Linux binaries inside a controlled Linux container and fails if the glibc baseline drifts above the approved threshold.
@@ -286,17 +286,17 @@ package-pg-linux-release-archive-arm64:
 
 build-server:
 	mkdir -p $(BUILD_DIR)
-	CGO_ENABLED=1 go build -tags postgresql $(MAIN_VERSION_LDFLAGS) -o $(BUILD_DIR)/deltascope-server ./cmd/deltascope-server
+	CGO_ENABLED=1 go build -trimpath -tags postgresql $(MAIN_VERSION_LDFLAGS) -o $(BUILD_DIR)/deltascope-server ./cmd/deltascope-server
 
 build-mcp:
 	mkdir -p $(BUILD_DIR)
-	CGO_ENABLED=1 go build -tags postgresql $(MAIN_VERSION_LDFLAGS) -o $(BUILD_DIR)/deltascope-mcp ./cmd/deltascope-mcp
+	CGO_ENABLED=1 go build -trimpath -tags postgresql $(MAIN_VERSION_LDFLAGS) -o $(BUILD_DIR)/deltascope-mcp ./cmd/deltascope-mcp
 
 build-linux:
 	mkdir -p $(BUILD_DIR)
-	CGO_ENABLED=$(CGO_ENABLED) GOOS=linux GOARCH=amd64 go build $(CLI_VERSION_LDFLAGS) -o $(BUILD_DIR)/deltascope-linux-amd64 ./cmd/deltascope
-	CGO_ENABLED=$(CGO_ENABLED) GOOS=linux GOARCH=amd64 go build $(MAIN_VERSION_LDFLAGS) -o $(BUILD_DIR)/deltascope-server-linux-amd64 ./cmd/deltascope-server
-	CGO_ENABLED=$(CGO_ENABLED) GOOS=linux GOARCH=amd64 go build $(MAIN_VERSION_LDFLAGS) -o $(BUILD_DIR)/deltascope-mcp-linux-amd64 ./cmd/deltascope-mcp
+	CGO_ENABLED=$(CGO_ENABLED) GOOS=linux GOARCH=amd64 go build -trimpath $(CLI_VERSION_LDFLAGS) -o $(BUILD_DIR)/deltascope-linux-amd64 ./cmd/deltascope
+	CGO_ENABLED=$(CGO_ENABLED) GOOS=linux GOARCH=amd64 go build -trimpath $(MAIN_VERSION_LDFLAGS) -o $(BUILD_DIR)/deltascope-server-linux-amd64 ./cmd/deltascope-server
+	CGO_ENABLED=$(CGO_ENABLED) GOOS=linux GOARCH=amd64 go build -trimpath $(MAIN_VERSION_LDFLAGS) -o $(BUILD_DIR)/deltascope-mcp-linux-amd64 ./cmd/deltascope-mcp
 
 test-e2e-cli: test-e2e-cli-mysql test-e2e-cli-tidb
 

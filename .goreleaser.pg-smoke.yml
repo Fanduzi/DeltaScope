@@ -8,57 +8,37 @@ builds:
     env:
       - CGO_ENABLED=1
     ldflags:
-      - -X github.com/Fanduzi/DeltaScope/internal/interfaces/cli.Version={{ .Tag }}
+      - -s -w -X github.com/Fanduzi/DeltaScope/internal/interfaces/cli.Version={{ .Tag }}
     flags:
       - -tags=postgresql
       - -buildvcs=false
+      - -trimpath
     goos:
       - linux
     goarch:
       - amd64
-  - id: deltascope-server-linux-amd64-pg
-    binary: deltascope-server
-    main: ./cmd/deltascope-server
-    env:
-      - CGO_ENABLED=1
-    ldflags:
-      - -X main.Version={{ .Tag }}
-    flags:
-      - -tags=postgresql
-      - -buildvcs=false
-    goos:
-      - linux
-    goarch:
-      - amd64
-  - id: deltascope-mcp-linux-amd64-pg
-    binary: deltascope-mcp
-    main: ./cmd/deltascope-mcp
-    env:
-      - CGO_ENABLED=1
-    ldflags:
-      - -X main.Version={{ .Tag }}
-    flags:
-      - -tags=postgresql
-      - -buildvcs=false
-    goos:
-      - linux
-    goarch:
-      - amd64
+    hooks:
+      post:
+        - mkdir -p dist/symlinks
+        - ln -sfn deltascope dist/symlinks/deltascope-mcp
+        - ln -sfn deltascope dist/symlinks/deltascope-server
 
 archives:
   - id: default-linux-amd64-pg
     ids:
       - deltascope-linux-amd64-pg
-      - deltascope-server-linux-amd64-pg
-      - deltascope-mcp-linux-amd64-pg
     formats:
       - tar.gz
-    name_template: "{{ .ProjectName }}_{{ .RawVersion }}_{{ .Os }}_{{ .Arch }}"
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
     files:
       - README.md
       - README_ZH.md
       - CHANGELOG.md
       - SECURITY.md
+      - src: dist/symlinks/deltascope-mcp
+        strip_parent: true
+      - src: dist/symlinks/deltascope-server
+        strip_parent: true
 
 checksum:
-  name_template: "deltascope_{{ .RawVersion }}_checksums.txt"
+  name_template: "deltascope_{{ .Version }}_checksums.txt"

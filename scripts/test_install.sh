@@ -23,14 +23,31 @@ fail() {
 }
 
 setup_case() {
-  local name="$1" tool command_path
+  local name="$1" archive_mode="${2:-regular}" tool command_path
 
   CASE_DIR="${TEMP_DIR}/${name}"
   mkdir -p "${CASE_DIR}/tools" "${CASE_DIR}/fixture" "${CASE_DIR}/install"
-  printf '#!/bin/sh\nprintf installed\\n\n' > "${CASE_DIR}/fixture/deltascope"
+  printf '#!/bin/sh\nprintf '\''invoked:%%s\\n'\'' "${0##*/}"\n' > "${CASE_DIR}/fixture/deltascope"
   chmod +x "${CASE_DIR}/fixture/deltascope"
-  cp "${CASE_DIR}/fixture/deltascope" "${CASE_DIR}/fixture/deltascope-server"
-  tar -czf "${CASE_DIR}/archive.tar.gz" -C "${CASE_DIR}/fixture" deltascope deltascope-server
+  case "${archive_mode}" in
+    regular)
+      cp "${CASE_DIR}/fixture/deltascope" "${CASE_DIR}/fixture/deltascope-server"
+      cp "${CASE_DIR}/fixture/deltascope" "${CASE_DIR}/fixture/deltascope-mcp"
+      ;;
+    symlink)
+      ln -sfn deltascope "${CASE_DIR}/fixture/deltascope-server"
+      ln -sfn deltascope "${CASE_DIR}/fixture/deltascope-mcp"
+      ;;
+    bad-symlink)
+      ln -sfn deltascope "${CASE_DIR}/fixture/deltascope-server"
+      ln -sfn ../escape "${CASE_DIR}/fixture/deltascope-mcp"
+      ;;
+    *)
+      printf 'unknown archive_mode: %s\n' "${archive_mode}" >&2
+      exit 1
+      ;;
+  esac
+  tar -czf "${CASE_DIR}/archive.tar.gz" -C "${CASE_DIR}/fixture" deltascope deltascope-server deltascope-mcp
 
   cat > "${CASE_DIR}/fake-downloader" <<'EOF'
 #!/bin/sh
@@ -143,7 +160,7 @@ exec "${FAKE_TAR}" "$@"
 EOF
   chmod +x "${CASE_DIR}/tools/tar"
 
-  for tool in awk cp cut gzip head id install mkdir mktemp rm sed tail tr uname; do
+  for tool in awk cp cut gzip head id install ln mkdir mktemp readlink rm sed tail tr uname; do
     command_path="$(command -v "${tool}")"
     ln -s "${command_path}" "${CASE_DIR}/tools/${tool}"
   done
@@ -152,20 +169,22 @@ EOF
 run_case() {
   local name="$1" client="$2" api_mode="$3" redirect_mode="$4" version="$5"
   local checksum_mode="${6:-platform}" hash_mode="${7:-available}"
-  local status os arch tag asset digest fixture_hash tool binaries=deltascope
+  local archive_mode="${8:-regular}" binaries_override="${9:-deltascope}" interactive_input="${10:-2}"
+  local status os arch tag asset digest fixture_hash tool binaries="${binaries_override}"
   local -a runner=(env)
-  if [ "${name}" = interactive ]; then
+  if [ "${name}" = interactive ] || [ "${name}" = interactive-symlink ]; then
     binaries=''
     # Give only stdin a terminal; keep stdout and stderr separate on BSD and Linux.
     runner=(python3 -c '
 import os, pty, subprocess, sys
+choice = sys.argv[1]
 master, slave = pty.openpty()
-os.write(master, b"2\n")
-sys.exit(subprocess.run(sys.argv[1:], stdin=slave, timeout=30).returncode)
-' env)
+os.write(master, (choice + "\n").encode())
+sys.exit(subprocess.run(sys.argv[2:], stdin=slave, timeout=30).returncode)
+' "${interactive_input}" env)
   fi
 
-  setup_case "${name}-${client}"
+  setup_case "${name}-${client}" "${archive_mode}"
   ln -s "${CASE_DIR}/fake-downloader" "${CASE_DIR}/tools/${client}"
   : > "${CASE_DIR}/calls.log"
 
@@ -390,6 +409,71 @@ expect_checksum_rejection 'missing SHA-256 tools fail before extraction' 'missin
 if command -v shasum >/dev/null; then
   run_case shasum curl failure failure v1.2.3 platform shasum
   expect_success 'shasum verifies when sha256sum is unavailable'
+fi
+
+run_case symlink-all curl failure failure v1.3.0 platform available symlink 'deltascope deltascope-server deltascope-mcp'
+if [ "${CASE_STATUS}" -eq 0 ] \
+  && [ -f "${CASE_DIR}/install/deltascope" ] && [ ! -L "${CASE_DIR}/install/deltascope" ] && [ -x "${CASE_DIR}/install/deltascope" ] \
+  && [ -L "${CASE_DIR}/install/deltascope-server" ] && [ "$(readlink "${CASE_DIR}/install/deltascope-server")" = "deltascope" ] \
+  && [ -L "${CASE_DIR}/install/deltascope-mcp" ] && [ "$(readlink "${CASE_DIR}/install/deltascope-mcp")" = "deltascope" ] \
+  && [ "$("${CASE_DIR}/install/deltascope")" = "invoked:deltascope" ] \
+  && [ "$("${CASE_DIR}/install/deltascope-server")" = "invoked:deltascope-server" ] \
+  && [ "$("${CASE_DIR}/install/deltascope-mcp")" = "invoked:deltascope-mcp" ]; then
+  pass 'symlink archive full install deduplicates aliases as relative symlinks to deltascope'
+else
+  fail 'symlink archive full install deduplicates aliases as relative symlinks to deltascope'
+fi
+
+run_case symlink-reversed curl failure failure v1.3.0 platform available symlink 'deltascope-mcp deltascope'
+if [ "${CASE_STATUS}" -eq 0 ] \
+  && [ -f "${CASE_DIR}/install/deltascope" ] && [ ! -L "${CASE_DIR}/install/deltascope" ] \
+  && [ -L "${CASE_DIR}/install/deltascope-mcp" ] && [ "$(readlink "${CASE_DIR}/install/deltascope-mcp")" = "deltascope" ] \
+  && [ "$("${CASE_DIR}/install/deltascope-mcp")" = "invoked:deltascope-mcp" ]; then
+  pass 'symlink archive reversed binary order still installs valid relative symlink'
+else
+  fail 'symlink archive reversed binary order still installs valid relative symlink'
+fi
+
+run_case symlink-mcp-only curl failure failure v1.3.0 platform available symlink 'deltascope-mcp'
+if [ "${CASE_STATUS}" -eq 0 ] \
+  && [ ! -e "${CASE_DIR}/install/deltascope" ] \
+  && [ -f "${CASE_DIR}/install/deltascope-mcp" ] && [ ! -L "${CASE_DIR}/install/deltascope-mcp" ] && [ -x "${CASE_DIR}/install/deltascope-mcp" ] \
+  && [ "$("${CASE_DIR}/install/deltascope-mcp")" = "invoked:deltascope-mcp" ]; then
+  pass 'symlink archive single-binary deltascope-mcp install dereferences into standalone executable'
+else
+  fail 'symlink archive single-binary deltascope-mcp install dereferences into standalone executable'
+fi
+
+run_case symlink-subset-no-cli curl failure failure v1.3.0 platform available symlink 'deltascope-server deltascope-mcp'
+if [ "${CASE_STATUS}" -eq 0 ] \
+  && [ ! -e "${CASE_DIR}/install/deltascope" ] \
+  && [ -f "${CASE_DIR}/install/deltascope-server" ] && [ ! -L "${CASE_DIR}/install/deltascope-server" ] \
+  && [ -f "${CASE_DIR}/install/deltascope-mcp" ] && [ ! -L "${CASE_DIR}/install/deltascope-mcp" ] \
+  && [ "$("${CASE_DIR}/install/deltascope-server")" = "invoked:deltascope-server" ] \
+  && [ "$("${CASE_DIR}/install/deltascope-mcp")" = "invoked:deltascope-mcp" ]; then
+  pass 'symlink archive multi-binary subset without deltascope dereferences all aliases'
+else
+  fail 'symlink archive multi-binary subset without deltascope dereferences all aliases'
+fi
+
+run_case interactive-symlink curl failure failure v1.3.0 platform available symlink '' 3
+if [ "${CASE_STATUS}" -eq 0 ] \
+  && [ -f "${CASE_DIR}/install/deltascope" ] && [ ! -L "${CASE_DIR}/install/deltascope" ] \
+  && [ -L "${CASE_DIR}/install/deltascope-server" ] && [ "$(readlink "${CASE_DIR}/install/deltascope-server")" = "deltascope" ] \
+  && [ -L "${CASE_DIR}/install/deltascope-mcp" ] && [ "$(readlink "${CASE_DIR}/install/deltascope-mcp")" = "deltascope" ]; then
+  pass 'interactive menu option 3 installs deduplicated symlinks from symlink archive'
+else
+  fail 'interactive menu option 3 installs deduplicated symlinks from symlink archive'
+fi
+
+run_case symlink-bad-target curl failure failure v1.3.0 platform available bad-symlink 'deltascope deltascope-mcp'
+if [ "${CASE_STATUS}" -ne 0 ] \
+  && grep -Fq 'unexpected symlink target' "${CASE_DIR}/stderr" \
+  && [ ! -e "${CASE_DIR}/install/deltascope" ] \
+  && [ ! -e "${CASE_DIR}/install/deltascope-mcp" ]; then
+  pass 'symlink archive with unexpected symlink target is rejected before install'
+else
+  fail 'symlink archive with unexpected symlink target is rejected before install'
 fi
 
 printf '\nResults: %d passed, %d failed\n' "${PASSED}" "${FAILED}"

@@ -306,17 +306,34 @@ summarize_install() {
   fi
 }
 
+binaries_contains() {
+  target="$1"
+  for candidate in ${BINARIES}; do
+    if [ "${candidate}" = "${target}" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+is_deltascope_symlink() {
+  path="$1"
+  [ -L "${path}" ] || return 1
+  command -v readlink >/dev/null 2>&1 || return 1
+  [ "$(readlink "${path}")" = "deltascope" ]
+}
+
 install_one() {
   src="$1"
   name="$2"
+  link_target="${3:-}"
 
-  if [ -w "${INSTALL_DIR}" ]; then
-    install -m 0755 "${src}" "${INSTALL_DIR}/${name}"
-    return
-  fi
-
-  if is_root; then
-    install -m 0755 "${src}" "${INSTALL_DIR}/${name}"
+  if [ -w "${INSTALL_DIR}" ] || is_root; then
+    if [ -n "${link_target}" ]; then
+      ln -sfn "${link_target}" "${INSTALL_DIR}/${name}"
+    else
+      install -m 0755 "${src}" "${INSTALL_DIR}/${name}"
+    fi
     return
   fi
 
@@ -325,13 +342,21 @@ install_one() {
     if is_interactive && ! confirm "Continue with sudo install?" "y"; then
       fail "installation cancelled"
     fi
-    sudo install -m 0755 "${src}" "${INSTALL_DIR}/${name}"
+    if [ -n "${link_target}" ]; then
+      sudo ln -sfn "${link_target}" "${INSTALL_DIR}/${name}"
+    else
+      sudo install -m 0755 "${src}" "${INSTALL_DIR}/${name}"
+    fi
     return
   fi
 
   fallback_dir="${HOME}/.local/bin"
   mkdir -p "${fallback_dir}"
-  install -m 0755 "${src}" "${fallback_dir}/${name}"
+  if [ -n "${link_target}" ]; then
+    ln -sfn "${link_target}" "${fallback_dir}/${name}"
+  else
+    install -m 0755 "${src}" "${fallback_dir}/${name}"
+  fi
   log "install directory ${INSTALL_DIR} is not writable; installed ${name} to ${fallback_dir}/${name}"
 }
 
@@ -339,6 +364,7 @@ need_cmd awk
 need_cmd tar
 need_cmd mktemp
 need_cmd install
+need_cmd ln
 
 OS="$(detect_os)"
 ARCH="$(detect_arch)"
@@ -402,8 +428,24 @@ tar -xzf "${ARCHIVE_PATH}" -C "${TMP_DIR}"
 
 for binary in ${BINARIES}; do
   src_path="${TMP_DIR}/${binary}"
+  if [ -L "${src_path}" ] && command -v readlink >/dev/null 2>&1; then
+    [ "$(readlink "${src_path}")" = "deltascope" ] || fail "archive entry ${binary} has unexpected symlink target"
+  fi
   [ -f "${src_path}" ] || fail "archive did not contain ${binary}"
-  install_one "${src_path}" "${binary}"
+done
+
+install_deltascope=0
+if binaries_contains "deltascope"; then
+  install_deltascope=1
+fi
+
+for binary in ${BINARIES}; do
+  src_path="${TMP_DIR}/${binary}"
+  if [ "${binary}" != "deltascope" ] && [ "${install_deltascope}" -eq 1 ] && is_deltascope_symlink "${src_path}"; then
+    install_one "${src_path}" "${binary}" "deltascope"
+  else
+    install_one "${src_path}" "${binary}"
+  fi
   log "installed ${binary}"
 done
 

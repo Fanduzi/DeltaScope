@@ -6,6 +6,13 @@ BUILD_DIR="${BUILD_DIR:-bin}"
 DIST_DIR="${DIST_DIR:-dist}"
 VERSION="${VERSION:-}"
 RAW_VERSION="${VERSION#v}"
+PACKAGE_DIR=""
+
+cleanup() {
+  if [[ -n "${PACKAGE_DIR}" ]]; then
+    rm -rf "${PACKAGE_DIR}"
+  fi
+}
 
 resolve_path() {
   case "$1" in
@@ -41,6 +48,7 @@ detect_arch() {
 
 main() {
   require_cmd cp
+  require_cmd ln
   require_cmd mkdir
   require_cmd mktemp
   require_cmd rm
@@ -54,7 +62,7 @@ main() {
   build_dir_abs="$(resolve_path "${BUILD_DIR}")"
   dist_dir_abs="$(resolve_path "${DIST_DIR}")"
 
-  local os arch archive_basename archive_path checksum_basename checksum_path package_dir
+  local os arch archive_basename archive_path checksum_basename checksum_path
   os="$(detect_os)"
   arch="$(detect_arch)"
   archive_basename="deltascope_${RAW_VERSION}_${os}_${arch}.tar.gz"
@@ -63,22 +71,20 @@ main() {
   checksum_path="${dist_dir_abs}/${checksum_basename}"
 
   [[ -f "${build_dir_abs}/deltascope" ]] || fail "missing binary: ${build_dir_abs}/deltascope"
-  [[ -f "${build_dir_abs}/deltascope-server" ]] || fail "missing binary: ${build_dir_abs}/deltascope-server"
-  [[ -f "${build_dir_abs}/deltascope-mcp" ]] || fail "missing binary: ${build_dir_abs}/deltascope-mcp"
 
   mkdir -p "${dist_dir_abs}"
-  package_dir="$(mktemp -d "${dist_dir_abs}/host-package.XXXXXX")"
-  trap 'if [[ -n "${package_dir:-}" ]]; then rm -rf "${package_dir}"; fi' EXIT
+  PACKAGE_DIR="$(mktemp -d "${dist_dir_abs}/host-package.XXXXXX")"
+  trap cleanup EXIT
 
-  cp "${build_dir_abs}/deltascope" "${package_dir}/deltascope"
-  cp "${build_dir_abs}/deltascope-server" "${package_dir}/deltascope-server"
-  cp "${build_dir_abs}/deltascope-mcp" "${package_dir}/deltascope-mcp"
-  cp "${ROOT_DIR}/README.md" "${package_dir}/README.md"
-  cp "${ROOT_DIR}/README_ZH.md" "${package_dir}/README_ZH.md"
-  cp "${ROOT_DIR}/CHANGELOG.md" "${package_dir}/CHANGELOG.md"
-  cp "${ROOT_DIR}/SECURITY.md" "${package_dir}/SECURITY.md"
+  cp -L "${build_dir_abs}/deltascope" "${PACKAGE_DIR}/deltascope"
+  ln -sfn deltascope "${PACKAGE_DIR}/deltascope-server"
+  ln -sfn deltascope "${PACKAGE_DIR}/deltascope-mcp"
+  cp "${ROOT_DIR}/README.md" "${PACKAGE_DIR}/README.md"
+  cp "${ROOT_DIR}/README_ZH.md" "${PACKAGE_DIR}/README_ZH.md"
+  cp "${ROOT_DIR}/CHANGELOG.md" "${PACKAGE_DIR}/CHANGELOG.md"
+  cp "${ROOT_DIR}/SECURITY.md" "${PACKAGE_DIR}/SECURITY.md"
 
-  tar -C "${package_dir}" -czf "${archive_path}" \
+  COPYFILE_DISABLE=1 tar -C "${PACKAGE_DIR}" -czf "${archive_path}" \
     deltascope deltascope-server deltascope-mcp README.md README_ZH.md CHANGELOG.md SECURITY.md
   printf '%s  %s\n' "$(shasum -a 256 "${archive_path}" | cut -d' ' -f1)" "${archive_basename}" > "${checksum_path}"
 }
