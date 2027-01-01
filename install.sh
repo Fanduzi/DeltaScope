@@ -319,7 +319,6 @@ binaries_contains() {
 is_deltascope_symlink() {
   path="$1"
   [ -L "${path}" ] || return 1
-  command -v readlink >/dev/null 2>&1 || return 1
   [ "$(readlink "${path}")" = "deltascope" ]
 }
 
@@ -365,6 +364,7 @@ need_cmd tar
 need_cmd mktemp
 need_cmd install
 need_cmd ln
+need_cmd readlink
 
 OS="$(detect_os)"
 ARCH="$(detect_arch)"
@@ -428,8 +428,13 @@ tar -xzf "${ARCHIVE_PATH}" -C "${TMP_DIR}"
 
 for binary in ${BINARIES}; do
   src_path="${TMP_DIR}/${binary}"
-  if [ -L "${src_path}" ] && command -v readlink >/dev/null 2>&1; then
+  if [ "${binary}" = "deltascope" ] && [ -L "${src_path}" ]; then
+    fail "archive entry deltascope must be a regular file, not a symlink"
+  fi
+  if [ -L "${src_path}" ]; then
     [ "$(readlink "${src_path}")" = "deltascope" ] || fail "archive entry ${binary} has unexpected symlink target"
+    [ ! -L "${TMP_DIR}/deltascope" ] || fail "archive entry deltascope must be a regular file, not a symlink"
+    [ -f "${TMP_DIR}/deltascope" ] || fail "archive did not contain regular deltascope target"
   fi
   [ -f "${src_path}" ] || fail "archive did not contain ${binary}"
 done
