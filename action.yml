@@ -1,5 +1,5 @@
 # action.yml — DeltaScope GitHub Actions Composite Action
-# Caller usage: uses: Fanduzi/DeltaScope@v1.2.1
+# Caller usage: uses: Fanduzi/DeltaScope@v1.3.0
 name: 'DeltaScope SQL Audit'
 description: 'Audit MySQL, TiDB, PostgreSQL, and ClickHouse migrations with inline annotations, a job summary, and an optional idempotent PR comment.'
 author: 'Fanduzi'
@@ -10,7 +10,7 @@ branding:
 
 inputs:
   version:
-    description: 'DeltaScope release tag to download (e.g. v1.2.1, 1.2.1, or latest). Empty matches the action ref when pinned to a vX.Y.Z tag, otherwise resolves the latest stable release.'
+    description: 'DeltaScope release tag to download (e.g. v1.3.0, 1.3.0, or latest). Empty matches the action ref when pinned to a vX.Y.Z tag, otherwise resolves the latest stable release.'
     required: false
     default: ''
   files:
