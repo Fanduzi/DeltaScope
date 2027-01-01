@@ -42,6 +42,14 @@ setup_case() {
       ln -sfn deltascope "${CASE_DIR}/fixture/deltascope-server"
       ln -sfn ../escape "${CASE_DIR}/fixture/deltascope-mcp"
       ;;
+    chained-symlink)
+      rm -f "${CASE_DIR}/fixture/deltascope"
+      printf '#!/bin/sh\nprintf '\''external\\n'\''\n' > "${CASE_DIR}/external-target"
+      chmod +x "${CASE_DIR}/external-target"
+      ln -sfn "${CASE_DIR}/external-target" "${CASE_DIR}/fixture/deltascope"
+      ln -sfn deltascope "${CASE_DIR}/fixture/deltascope-server"
+      ln -sfn deltascope "${CASE_DIR}/fixture/deltascope-mcp"
+      ;;
     *)
       printf 'unknown archive_mode: %s\n' "${archive_mode}" >&2
       exit 1
@@ -161,6 +169,9 @@ EOF
   chmod +x "${CASE_DIR}/tools/tar"
 
   for tool in awk cp cut gzip head id install ln mkdir mktemp readlink rm sed tail tr uname; do
+    if [ "${tool}" = readlink ] && [ "${name}" = "missing-readlink-curl" ]; then
+      continue
+    fi
     command_path="$(command -v "${tool}")"
     ln -s "${command_path}" "${CASE_DIR}/tools/${tool}"
   done
@@ -474,6 +485,36 @@ if [ "${CASE_STATUS}" -ne 0 ] \
   pass 'symlink archive with unexpected symlink target is rejected before install'
 else
   fail 'symlink archive with unexpected symlink target is rejected before install'
+fi
+
+run_case symlink-chained-subset curl failure failure v1.3.0 platform available chained-symlink 'deltascope-mcp'
+if [ "${CASE_STATUS}" -ne 0 ] \
+  && grep -Fq 'archive entry deltascope must be a regular file, not a symlink' "${CASE_DIR}/stderr" \
+  && [ ! -e "${CASE_DIR}/install/deltascope" ] \
+  && [ ! -e "${CASE_DIR}/install/deltascope-mcp" ]; then
+  pass 'chained symlink archive on standalone deltascope-mcp subset is rejected fail-closed'
+else
+  fail 'chained symlink archive on standalone deltascope-mcp subset is rejected fail-closed'
+fi
+
+run_case symlink-chained-full curl failure failure v1.3.0 platform available chained-symlink 'deltascope deltascope-mcp'
+if [ "${CASE_STATUS}" -ne 0 ] \
+  && grep -Fq 'archive entry deltascope must be a regular file, not a symlink' "${CASE_DIR}/stderr" \
+  && [ ! -e "${CASE_DIR}/install/deltascope" ] \
+  && [ ! -e "${CASE_DIR}/install/deltascope-mcp" ]; then
+  pass 'chained symlink archive on full install is rejected fail-closed'
+else
+  fail 'chained symlink archive on full install is rejected fail-closed'
+fi
+
+run_case missing-readlink curl failure failure v1.3.0 platform available symlink 'deltascope-mcp'
+if [ "${CASE_STATUS}" -ne 0 ] \
+  && grep -Fq 'missing required command: readlink' "${CASE_DIR}/stderr" \
+  && ! grep -Fxq 'extract' "${CASE_DIR}/calls.log" \
+  && [ ! -e "${CASE_DIR}/install/deltascope-mcp" ]; then
+  pass 'missing readlink fails closed before download or extraction'
+else
+  fail 'missing readlink fails closed before download or extraction'
 fi
 
 printf '\nResults: %d passed, %d failed\n' "${PASSED}" "${FAILED}"
