@@ -10,9 +10,9 @@ branding:
 
 inputs:
   version:
-    description: 'DeltaScope release tag to download (e.g. v1.2.1). Defaults to latest.'
+    description: 'DeltaScope release tag to download (e.g. v1.2.1, 1.2.1, or latest). Empty matches the action ref when pinned to a vX.Y.Z tag, otherwise resolves the latest stable release.'
     required: false
-    default: 'latest'
+    default: ''
   files:
     description: 'SQL file globs relative to the repository root. Supports recursive ** and space- or newline-separated patterns. Wrap a pattern containing spaces in quotes.'
     required: false
@@ -37,6 +37,10 @@ inputs:
     description: 'Path to a deltascope YAML policy config file'
     required: false
     default: ''
+  config-lint:
+    description: 'Validate the YAML config file before auditing when config is set: false | true | strict'
+    required: false
+    default: 'false'
   migration-format:
     description: 'Migration directive framing: auto | none | goose | dbmate'
     required: false
@@ -57,6 +61,10 @@ inputs:
     description: 'Emit GitHub Actions inline annotations using --format github-actions (true | false)'
     required: false
     default: 'true'
+  sarif-file:
+    description: 'Optional output path for a SARIF 2.1.0 report (e.g. deltascope.sarif). Empty disables SARIF output.'
+    required: false
+    default: ''
   token:
     description: 'GitHub token used to upsert a PR summary comment. Set to empty string to disable PR comments.'
     required: false
@@ -69,6 +77,9 @@ outputs:
   result:
     description: 'JSON array of per-file results with file, exit_code, verdict, coverage, summary, and findings.'
     value: '${{ steps.audit.outputs.result }}'
+  sarif-file:
+    description: 'Path to the generated SARIF 2.1.0 file when sarif-file input is set and the audit ran, otherwise empty.'
+    value: '${{ steps.audit.outputs.sarif-file }}'
 
 runs:
   using: 'composite'
@@ -78,13 +89,49 @@ runs:
       shell: bash
       env:
         DS_VERSION: '${{ inputs.version }}'
+        DS_ACTION_REF: '${{ github.action_ref }}'
+        GH_TOKEN: '${{ inputs.token }}'
       run: |
         set -euo pipefail
         rm -f "${RUNNER_TEMP:-/tmp}/deltascope-pr-comment.md"
         tag_pattern='^v[0-9]+\.[0-9]+\.[0-9]+$'
-        tag="$DS_VERSION"
+        bare_semver_pattern='^[0-9]+\.[0-9]+\.[0-9]+$'
+
+        trim_ws() {
+          local value="$1"
+          value="${value#"${value%%[![:space:]]*}"}"
+          value="${value%"${value##*[![:space:]]}"}"
+          printf '%s' "$value"
+        }
+
+        tag=$(trim_ws "${DS_VERSION:-}")
+        if [[ -z "$tag" ]]; then
+          action_ref=$(trim_ws "${DS_ACTION_REF:-${GITHUB_ACTION_REF:-}}")
+          if [[ "$action_ref" =~ $tag_pattern ]]; then
+            tag="$action_ref"
+          else
+            tag='latest'
+          fi
+        elif [[ "$tag" =~ $bare_semver_pattern ]]; then
+          tag="v$tag"
+        fi
+
         if [[ "$tag" == latest ]]; then
-          if ! tag=$(curl -fsSL --connect-timeout 15 --max-time 60 https://api.github.com/repos/Fanduzi/DeltaScope/releases/latest 2>/dev/null \
+          curl_cfg=''
+          trap 'rm -f "${curl_cfg:-}"' EXIT
+          curl_auth=()
+          if [[ -n "${GH_TOKEN:-}" && "$GH_TOKEN" != *[$'\r\n"\\']* ]]; then
+            tmp_root="${RUNNER_TEMP:-/tmp}"
+            mkdir -p "$tmp_root"
+            curl_cfg=$(mktemp "$tmp_root/deltascope-auth.XXXXXX")
+            chmod 600 "$curl_cfg"
+            printf 'header = "Authorization: Bearer %s"\n' "$GH_TOKEN" > "$curl_cfg"
+            curl_auth=(-K "$curl_cfg")
+          fi
+          if ! tag=$(curl -fsSL --connect-timeout 15 --max-time 60 "${curl_auth[@]+"${curl_auth[@]}"}" \
+              -H 'Accept: application/vnd.github+json' \
+              -H 'X-GitHub-Api-Version: 2022-11-28' \
+              https://api.github.com/repos/Fanduzi/DeltaScope/releases/latest 2>/dev/null \
               | python3 -c 'import json, sys; print(json.load(sys.stdin)["tag_name"])' 2>/dev/null) \
               || [[ ! "$tag" =~ $tag_pattern ]]; then
             release_url='https://github.com/Fanduzi/DeltaScope/releases'
@@ -95,6 +142,7 @@ runs:
             esac
           fi
         fi
+
         if [[ ! "$tag" =~ $tag_pattern ]]; then
           echo 'Could not resolve a stable DeltaScope release. Set version to a vX.Y.Z release tag.' >&2
           exit 1
@@ -109,6 +157,12 @@ runs:
         DS_VERSION: '${{ steps.resolve-version.outputs.version }}'
       run: |
         set -euo pipefail
+        tag_pattern='^v[0-9]+\.[0-9]+\.[0-9]+$'
+        if [[ ! "${DS_VERSION:-}" =~ $tag_pattern ]]; then
+          echo "Invalid DeltaScope version: ${DS_VERSION:-}" >&2
+          exit 1
+        fi
+
         os=$(uname -s)
         case "$os" in
           Linux) os=linux ;;
@@ -122,18 +176,35 @@ runs:
           *) echo "Unsupported architecture: $arch" >&2; exit 1 ;;
         esac
 
-        bin_dir="${RUNNER_TEMP:-/tmp}/deltascope-bin"
-        mkdir -p "$bin_dir"
-        archive=$(mktemp "$bin_dir/archive.XXXXXX")
-        trap 'rm -f "$archive" "${checksums:-}"' EXIT
-        checksums=$(mktemp "$bin_dir/checksums.XXXXXX")
+        tool_root="${RUNNER_TOOL_CACHE:-${RUNNER_TEMP:-/tmp}}"
+        version_no_v="${DS_VERSION#v}"
+        install_dir="${tool_root}/deltascope/${version_no_v}/${arch}"
+        marker_file="${install_dir}.complete"
+        binary_path="${install_dir}/deltascope"
+
+        if [[ -f "$marker_file" && -f "$binary_path" && ! -L "$binary_path" && -x "$binary_path" ]]; then
+          echo "Using cached DeltaScope $DS_VERSION for $os/$arch"
+          printf '%s\n' "$install_dir" >> "$GITHUB_PATH"
+          printf 'binary=%s\n' "$binary_path" >> "$GITHUB_OUTPUT"
+          printf 'cache-hit=true\n' >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        tmp_root="${RUNNER_TEMP:-/tmp}"
+        mkdir -p "$tmp_root"
+        stage_dir=$(mktemp -d "$tmp_root/deltascope-install.XXXXXX")
+        tmp_bin=''
+        trap 'rm -rf "${stage_dir:-}" "${tmp_bin:-}"' EXIT
+
+        archive="$stage_dir/archive.tar.gz"
+        checksums="$stage_dir/checksums.txt"
         release_url="https://github.com/Fanduzi/DeltaScope/releases/download/$DS_VERSION"
-        asset="deltascope_${DS_VERSION#v}_${os}_${arch}.tar.gz"
+        asset="deltascope_${version_no_v}_${os}_${arch}.tar.gz"
         echo "Installing DeltaScope $DS_VERSION for $os/$arch"
         curl -fsSL --connect-timeout 15 --max-time 60 "$release_url/$asset" -o "$archive"
         # Older releases may ship only the release-wide manifest.
         if ! curl -fsSL --connect-timeout 15 --max-time 60 "$release_url/${asset%.tar.gz}_checksums.txt" -o "$checksums" 2>/dev/null &&
-           ! curl -fsSL --connect-timeout 15 --max-time 60 "$release_url/deltascope_${DS_VERSION#v}_checksums.txt" -o "$checksums" 2>/dev/null; then
+           ! curl -fsSL --connect-timeout 15 --max-time 60 "$release_url/deltascope_${version_no_v}_checksums.txt" -o "$checksums" 2>/dev/null; then
           echo "Could not download release checksums for $asset" >&2
           exit 1
         fi
@@ -141,6 +212,7 @@ runs:
         import hashlib
         import re
         import sys
+        import tarfile
         from pathlib import Path
 
         archive, checksums, asset = sys.argv[1:]
@@ -155,28 +227,52 @@ runs:
                 digest.update(chunk)
         if digest.hexdigest().encode('ascii') != entries[0][0].lower():
             raise SystemExit(f'SHA-256 checksum mismatch for {asset}')
+        with tarfile.open(archive, 'r:gz') as package:
+            members = [member for member in package.getmembers() if member.name == 'deltascope']
+            if len(members) != 1 or not members[0].isreg():
+                raise SystemExit(f'Archive {asset} must contain a regular deltascope binary')
         PY
-        tar -xzf "$archive" -C "$bin_dir" deltascope
-        chmod +x "$bin_dir/deltascope"
-        printf '%s\n' "$bin_dir" >> "$GITHUB_PATH"
-        printf 'binary=%s\n' "$bin_dir/deltascope" >> "$GITHUB_OUTPUT"
+
+        extract_dir="$stage_dir/extract"
+        mkdir -p "$extract_dir"
+        tar -xzf "$archive" -C "$extract_dir" deltascope
+        if [[ ! -f "$extract_dir/deltascope" || -L "$extract_dir/deltascope" ]]; then
+          echo "Extracted deltascope binary is missing or invalid" >&2
+          exit 1
+        fi
+
+        rm -f "$marker_file"
+        mkdir -p "$install_dir"
+        tmp_bin=$(mktemp "$install_dir/.deltascope.XXXXXX")
+        cp "$extract_dir/deltascope" "$tmp_bin"
+        chmod 0755 "$tmp_bin"
+        mv -f "$tmp_bin" "$binary_path"
+        tmp_bin=''
+        : > "$marker_file"
+
+        printf '%s\n' "$install_dir" >> "$GITHUB_PATH"
+        printf 'binary=%s\n' "$binary_path" >> "$GITHUB_OUTPUT"
+        printf 'cache-hit=false\n' >> "$GITHUB_OUTPUT"
 
     - name: Run DeltaScope audit
       id: audit
       shell: bash
       env:
         DS_BINARY: '${{ steps.install.outputs.binary }}'
+        DS_VERSION: '${{ steps.resolve-version.outputs.version }}'
         DS_FILES: '${{ inputs.files }}'
         DS_DIALECT: '${{ inputs.dialect }}'
         DS_PRESET: '${{ inputs.preset }}'
         DS_TARGET_VERSION: '${{ inputs.target-version }}'
         DS_FAIL_ON: '${{ inputs.fail-on }}'
         DS_CONFIG: '${{ inputs.config }}'
+        DS_CONFIG_LINT: '${{ inputs.config-lint }}'
         DS_MIGRATION_FORMAT: '${{ inputs.migration-format }}'
         DS_ORDER: '${{ inputs.order }}'
         DS_SORT: '${{ inputs.sort }}'
         DS_GIT_DIFF: '${{ inputs.git-diff }}'
         DS_ANNOTATIONS: '${{ inputs.annotations }}'
+        DS_SARIF_FILE: '${{ inputs.sarif-file }}'
       run: |
         python3 - <<'PY'
         import glob
@@ -187,12 +283,14 @@ runs:
         import shlex
         import subprocess
         import sys
+        import tempfile
         from pathlib import Path
 
         MAX_FINDINGS = 15
         MAX_FILE_ROWS = 50
         MAX_COMMENT_CHARS = 60000
         TRUNCATION_NOTICE = 'PR comment truncated. See the job summary for more details.'
+        SARIF_SCHEMA = 'https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json'
 
         def markdown_text(value):
             text = html.escape(' '.join(str(value).split()), quote=False)
@@ -217,6 +315,46 @@ runs:
                     return (parent, 0, val, slash)
             return (parent, 1, 0, slash)
 
+        def write_empty_sarif(target_path, driver_version):
+            path = Path(target_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            driver = {
+                'name': 'DeltaScope',
+                'informationUri': 'https://github.com/Fanduzi/DeltaScope',
+                'rules': [],
+            }
+            if driver_version:
+                driver['version'] = driver_version
+            document = {
+                '$schema': SARIF_SCHEMA,
+                'version': '2.1.0',
+                'runs': [{
+                    'tool': {'driver': driver},
+                    'results': [],
+                }],
+            }
+            fd, tmp_name = tempfile.mkstemp(prefix='.deltascope-sarif-', dir=str(path.parent))
+            try:
+                with os.fdopen(fd, 'w', encoding='utf-8') as handle:
+                    json.dump(document, handle, separators=(',', ':'))
+                    handle.write('\n')
+                os.replace(tmp_name, path)
+            except BaseException:
+                if os.path.exists(tmp_name):
+                    os.unlink(tmp_name)
+                raise
+
+        def write_outputs(has_issues_val, results_val, sarif_val):
+            with open(env['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+                output.write(f'has-issues={str(has_issues_val).lower()}\n')
+                output.write('result=' + json.dumps(results_val, separators=(',', ':')) + '\n')
+                output.write(f'sarif-file={sarif_val}\n')
+
+        def write_comment(lines):
+            comment = Path(env.get('RUNNER_TEMP') or '/tmp') / 'deltascope-pr-comment.md'
+            comment.parent.mkdir(parents=True, exist_ok=True)
+            comment.write_text(render(lines), encoding='utf-8')
+
         def project_findings(raw_findings):
             projected = [{key: finding[key] for key in ('level', 'rule_id', 'message')}
                          for finding in raw_findings]
@@ -226,41 +364,21 @@ runs:
                 raise ValueError('invalid finding')
             return projected
 
-        def audit(file, output_format, threshold):
-            return subprocess.run(
-                [env['DS_BINARY'], 'audit', '--file', file, '--fail-on', threshold,
-                 '--format', output_format, *extra_args],
-                capture_output=True, text=True, encoding='utf-8', errors='replace',
-            )
-
-        def batch_audit(target_files, output_format, threshold):
+        def batch_audit(target_files, threshold, summary_out, annotations_out, sarif_out):
             file_args = [arg for item in target_files for arg in ('--file', item)]
             mode_args = ['--order', order, '--sort', sort_mode]
             if git_diff:
                 mode_args.extend(['--git-diff', git_diff])
+            output_args = ['--output-file', f'github-summary={summary_out}']
+            if annotations_out:
+                output_args.extend(['--output-file', f'github-actions={annotations_out}'])
+            if sarif_out:
+                output_args.extend(['--output-file', f'sarif={sarif_out}'])
             return subprocess.run(
                 [env['DS_BINARY'], 'audit', *file_args, *mode_args,
-                 '--fail-on', threshold, '--format', output_format, *extra_args],
+                 '--fail-on', threshold, '--format', 'json', *output_args, *extra_args],
                 capture_output=True, text=True, encoding='utf-8', errors='replace',
             )
-
-        def parse_result(file, run):
-            try:
-                report = json.loads(run.stdout)
-                verdict, coverage, summary = report['verdict'], report['coverage'], report['summary']
-                findings = list(report.get('global_findings') or [])
-                for statement in (report.get('statements') or []):
-                    findings.extend(statement.get('findings') or [])
-                findings = project_findings(findings)
-                if verdict not in ('pass', 'review', 'reject'):
-                    raise ValueError('invalid verdict')
-                if not isinstance(coverage, dict) or not isinstance(summary, dict):
-                    raise ValueError('invalid coverage or summary')
-            except (ValueError, KeyError, TypeError, AttributeError):
-                # CLI input/internal errors can have only stderr, including SQL or config details.
-                verdict, coverage, summary, findings = None, None, None, []
-            return {'file': file, 'exit_code': run.returncode, 'verdict': verdict,
-                    'coverage': coverage, 'summary': summary, 'findings': findings}
 
         def threshold_triggered(summary, has_gaps, threshold):
             if threshold == 'none':
@@ -286,14 +404,14 @@ runs:
                 if verdict == 'pass' and run.returncode == 0:
                     return []
                 raise ValueError('missing files summary')
+            first_path = raw_files[0]['path']
             by_file = {}
             gaps_by_file = set()
             for statement in (report.get('statements') or []):
-                path = statement.get('file') or ''
+                path = statement.get('file') or (first_path if len(raw_files) == 1 else '')
                 by_file.setdefault(path, []).extend(statement.get('findings') or [])
                 if statement.get('evidence_gaps'):
                     gaps_by_file.add(path)
-            first_path = raw_files[0]['path']
             for finding in (report.get('global_findings') or []):
                 loc = finding.get('location') or {}
                 path = loc.get('file') or first_path
@@ -341,15 +459,41 @@ runs:
         if sort_mode not in ('lexical', 'numeric'):
             sys.stderr.write('Invalid sort input: expected lexical or numeric.\n')
             raise SystemExit(2)
-        git_diff = (env.get('DS_GIT_DIFF') or '').strip()
-        if git_diff and (git_diff.startswith('-') or any(ch in git_diff for ch in ('\x00', '\r', '\n'))):
+        raw_git_diff = env.get('DS_GIT_DIFF') or ''
+        if any(ch in raw_git_diff for ch in ('\x00', '\r', '\n')):
             sys.stderr.write('Invalid git-diff input: unexpected leading dash or control character.\n')
             raise SystemExit(2)
+        git_diff = raw_git_diff.strip()
+        if git_diff and git_diff.startswith('-'):
+            sys.stderr.write('Invalid git-diff input: unexpected leading dash or control character.\n')
+            raise SystemExit(2)
+        config_lint = (env.get('DS_CONFIG_LINT') or 'false').strip().lower()
+        if config_lint not in ('false', 'true', 'strict'):
+            sys.stderr.write('Invalid config-lint input: expected false, true, or strict.\n')
+            raise SystemExit(2)
+        raw_sarif_file = env.get('DS_SARIF_FILE') or ''
+        if any(ch in raw_sarif_file for ch in ('\x00', '\r', '\n')):
+            sys.stderr.write('Invalid sarif-file input: unexpected leading dash or control character.\n')
+            raise SystemExit(2)
+        sarif_file = raw_sarif_file.strip()
+        if sarif_file:
+            if sarif_file.startswith('-'):
+                sys.stderr.write('Invalid sarif-file input: unexpected leading dash or control character.\n')
+                raise SystemExit(2)
+            if sarif_file.endswith('/') or (os.sep != '/' and sarif_file.endswith(os.sep)) or os.path.isdir(sarif_file):
+                sys.stderr.write('Invalid sarif-file input: path must be a file path, not a directory.\n')
+                raise SystemExit(2)
+            for ancestor in Path(sarif_file).parents:
+                if ancestor.exists() and not ancestor.is_dir():
+                    sys.stderr.write('Invalid sarif-file input: parent path is not a directory.\n')
+                    raise SystemExit(2)
 
         dialect, preset, threshold = env['DS_DIALECT'], env['DS_PRESET'], env['DS_FAIL_ON']
+        config_path = (env.get('DS_CONFIG') or '').strip()
+        driver_version = (env.get('DS_VERSION') or '').strip()
         extra_args = ['--dialect', dialect]
         for flag, value in (('--preset', preset), ('--target-version', env['DS_TARGET_VERSION']),
-                            ('--config', env['DS_CONFIG'])):
+                            ('--config', config_path)):
             if value:
                 extra_args.extend([flag, value])
         if migration_format != 'auto':
@@ -358,68 +502,119 @@ runs:
             patterns = shlex.split(env['DS_FILES'])
         except ValueError as error:
             raise SystemExit(f'Invalid files input: {error}')
+
+        if config_lint != 'false':
+            if not config_path:
+                print('No config file specified; skipping config lint.')
+            else:
+                lint_cmd = [env['DS_BINARY'], 'config', 'lint', '--file', config_path]
+                if preset:
+                    lint_cmd.extend(['--preset', preset])
+                if config_lint == 'strict':
+                    lint_cmd.append('--strict')
+                lint_run = subprocess.run(
+                    lint_cmd,
+                    capture_output=True, text=True, encoding='utf-8', errors='replace',
+                )
+                if lint_run.stdout:
+                    sys.stdout.write(lint_run.stdout if lint_run.stdout.endswith('\n') else lint_run.stdout + '\n')
+                if lint_run.stderr:
+                    sys.stderr.write(lint_run.stderr if lint_run.stderr.endswith('\n') else lint_run.stderr + '\n')
+                if lint_run.returncode != 0:
+                    lint_summary = f'Policy config lint failed (CLI exit {lint_run.returncode}). See the job log for details.'
+                    with open(env['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary_file:
+                        summary_file.write(f'## DeltaScope SQL Audit\n\n{lint_summary}\n')
+                    write_outputs(True, [], '')
+                    comment_lines = [
+                        '<!-- deltascope-sql-audit-comment -->',
+                        '## DeltaScope SQL Audit — Failed',
+                        '',
+                        f'- Dialect: {markdown_text(dialect)}',
+                    ]
+                    if preset:
+                        comment_lines.append(f'- Preset: {markdown_text(preset)}')
+                    comment_lines.extend([
+                        f'- Fail Threshold: {markdown_text(threshold)}',
+                        '',
+                        lint_summary,
+                    ])
+                    write_comment(comment_lines)
+                    raise SystemExit(2)
+
         matched = {str(Path(file)) for pattern in patterns
                    for file in glob.iglob(pattern, recursive=True) if os.path.isfile(file)}
         files = sorted(matched, key=numeric_sort_key if sort_mode == 'numeric' else None)
         results = []
         audited_files = files
         batch_exit = 0
+        sarif_output = ''
+
+        if sarif_file:
+            try:
+                Path(sarif_file).parent.mkdir(parents=True, exist_ok=True)
+            except OSError as error:
+                sys.stderr.write(f'Invalid sarif-file input: cannot prepare parent directory: {error}\n')
+                raise SystemExit(2)
+
         with open(env['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary_file:
             if not files:
                 summary_file.write('## DeltaScope SQL Audit\n\nNo files matched.\n')
-            elif git_diff or order == 'ordered':
-                run = batch_audit(files, 'json', threshold)
-                sys.stderr.write(run.stderr)
-                batch_exit = run.returncode
-                try:
-                    results = parse_batch_results(run, threshold)
-                except (ValueError, KeyError, TypeError, AttributeError):
-                    code = run.returncode or 2
-                    batch_exit = max(batch_exit, code)
-                    label = f'git-diff:{git_diff}' if git_diff else (files[0] if len(files) == 1 else '(batch)')
-                    results = [{'file': label, 'exit_code': code, 'verdict': None,
-                                'coverage': None, 'summary': None, 'findings': []}]
-                    audited_files = [] if git_diff else files
-                    summary_file.write(f'Audit summary unavailable (CLI exit {code}).\n\n')
-                else:
-                    audited_files = [item['file'] for item in results]
-                    if not results:
-                        summary_file.write('## DeltaScope SQL Audit\n\nNo changed SQL files matched.\n')
-                    else:
-                        if annotations == 'true':
-                            commands = batch_audit(files, 'github-actions', 'none').stdout.rstrip('\n')
-                            if commands:
-                                print(commands)
-                        summary = batch_audit(files, 'github-summary', 'none').stdout.strip()
-                        if not summary:
-                            summary = f'Audit summary unavailable (CLI exit {run.returncode}).'
-                        summary_file.write(summary + '\n\n')
+                if sarif_file:
+                    try:
+                        write_empty_sarif(sarif_file, driver_version)
+                    except OSError as error:
+                        sys.stderr.write(f'Failed to write sarif-file: {error}\n')
+                        raise SystemExit(2)
+                    sarif_output = sarif_file
             else:
-                for file in files:
-                    run = audit(file, 'json', threshold)
-                    result = parse_result(file, run)
-                    results.append(result)
+                tmp_parent = env.get('RUNNER_TEMP') or None
+                if tmp_parent:
+                    Path(tmp_parent).mkdir(parents=True, exist_ok=True)
+                with tempfile.TemporaryDirectory(prefix='deltascope-audit-', dir=tmp_parent) as tmpdir:
+                    summary_out = os.path.join(tmpdir, 'summary.md')
+                    annotations_out = os.path.join(tmpdir, 'annotations.txt') if annotations == 'true' else ''
+                    run = batch_audit(files, threshold, summary_out, annotations_out, sarif_file)
                     sys.stderr.write(run.stderr)
-                    if len(files) > 1:
-                        summary_file.write(f'## File: {markdown_text(file)}\n\n')
-                    if result['verdict'] is None:
-                        summary_file.write(
-                            f"Audit summary unavailable (CLI exit {result['exit_code']}).\n\n")
-                        continue
-                    if annotations == 'true':
-                        commands = audit(file, 'github-actions', 'none').stdout.rstrip('\n')
-                        if commands:
-                            print(commands)
-                    summary = audit(file, 'github-summary', 'none').stdout.strip()
-                    if not summary:
-                        summary = f"Audit summary unavailable (CLI exit {result['exit_code']})."
-                    summary_file.write(summary + '\n\n')
+                    batch_exit = run.returncode
+                    try:
+                        results = parse_batch_results(run, threshold)
+                    except (ValueError, KeyError, TypeError, AttributeError):
+                        code = run.returncode or 2
+                        batch_exit = max(batch_exit, code)
+                        label = f'git-diff:{git_diff}' if git_diff else (files[0] if len(files) == 1 else '(batch)')
+                        results = [{'file': label, 'exit_code': code, 'verdict': None,
+                                    'coverage': None, 'summary': None, 'findings': []}]
+                        audited_files = [] if git_diff else files
+                        summary_file.write(f'Audit summary unavailable (CLI exit {code}).\n\n')
+                    else:
+                        audited_files = [item['file'] for item in results]
+                        if not results:
+                            summary_file.write('## DeltaScope SQL Audit\n\nNo changed SQL files matched.\n')
+                            if sarif_file:
+                                if not Path(sarif_file).is_file():
+                                    try:
+                                        write_empty_sarif(sarif_file, driver_version)
+                                    except OSError as error:
+                                        sys.stderr.write(f'Failed to write sarif-file: {error}\n')
+                                        raise SystemExit(2)
+                                sarif_output = sarif_file
+                        else:
+                            if annotations_out and os.path.isfile(annotations_out):
+                                commands = Path(annotations_out).read_text(encoding='utf-8', errors='replace').rstrip('\n')
+                                if commands:
+                                    print(commands)
+                            summary = ''
+                            if os.path.isfile(summary_out):
+                                summary = Path(summary_out).read_text(encoding='utf-8', errors='replace').strip()
+                            if not summary:
+                                summary = f'Audit summary unavailable (CLI exit {run.returncode}).'
+                            summary_file.write(summary + '\n\n')
+                            if sarif_file and Path(sarif_file).is_file():
+                                sarif_output = sarif_file
 
         exit_code = max([batch_exit, *(result['exit_code'] for result in results)])
         has_issues = bool(exit_code) or any(result['exit_code'] or result['verdict'] is None for result in results)
-        with open(env['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
-            output.write(f'has-issues={str(has_issues).lower()}\n')
-            output.write('result=' + json.dumps(results, separators=(',', ':')) + '\n')
+        write_outputs(has_issues, results, sarif_output)
 
         status_text = 'Failed' if has_issues else 'Passed'
         lines = ['<!-- deltascope-sql-audit-comment -->', f'## DeltaScope SQL Audit — {status_text}', '',
@@ -473,9 +668,7 @@ runs:
             if len(findings) > MAX_FINDINGS:
                 lines.extend(['', f'Showing {MAX_FINDINGS} of {len(findings)} blockers and warnings.'])
 
-        comment = Path(env.get('RUNNER_TEMP') or '/tmp') / 'deltascope-pr-comment.md'
-        comment.parent.mkdir(parents=True, exist_ok=True)
-        comment.write_text(render(lines), encoding='utf-8')
+        write_comment(lines)
         raise SystemExit(max(exit_code, int(has_issues)))
         PY
 
