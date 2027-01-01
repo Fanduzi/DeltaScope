@@ -2,8 +2,9 @@
 """Hermetic contract tests for action.yml.
 
 The tests never touch the external network: local release fixtures drive the
-install step, a fake deltascope binary supplies audit results, and a loopback
-HTTP server stands in for the GitHub comments API.
+version-resolution and install steps, a fake deltascope binary drives unit
+contract tests, a locally compiled deltascope binary drives real end-to-end
+smoke tests, and a loopback HTTP server stands in for the GitHub comments API.
 """
 
 from __future__ import annotations
@@ -31,21 +32,23 @@ MARKER = "<!-- deltascope-sql-audit-comment -->"
 TOKEN = "test-token"
 
 REQUIRED_INPUTS = {
-    "version": "latest",
+    "version": "",
     "files": "migrations/*.sql",
     "dialect": "mysql",
     "preset": "",
     "target-version": "",
     "fail-on": "blocker",
     "config": "",
+    "config-lint": "false",
     "migration-format": "auto",
     "order": "independent",
     "sort": "lexical",
     "git-diff": "",
     "annotations": "true",
+    "sarif-file": "",
     "token": "${{ github.token }}",
 }
-REQUIRED_OUTPUTS = ("has-issues", "result")
+REQUIRED_OUTPUTS = ("has-issues", "result", "sarif-file")
 
 FAKE_BINARY = '''#!/usr/bin/env python3
 import json
@@ -54,72 +57,277 @@ import sys
 from pathlib import Path
 
 args = sys.argv[1:]
-fmt = args[args.index("--format") + 1]
-fail_on = args[args.index("--fail-on") + 1]
-samples = json.loads(Path(os.environ["FAKE_SAMPLE_PATH"]).read_text())
-is_batch = "--order" in args or "--git-diff" in args
-file = "__batch__" if is_batch and "__batch__" in samples else args[args.index("--file") + 1]
-sample = samples[file]
 with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as log:
     log.write(json.dumps(args) + "\\n")
+
+samples = json.loads(Path(os.environ["FAKE_SAMPLE_PATH"]).read_text(encoding="utf-8"))
+
+if len(args) >= 2 and args[0] == "config" and args[1] == "lint":
+    lint_cfg = samples.get("__config_lint__", {"exit_code": 0, "stdout": "Config OK\\n", "stderr": ""})
+    if lint_cfg.get("stdout"):
+        sys.stdout.write(lint_cfg["stdout"])
+    if lint_cfg.get("stderr"):
+        sys.stderr.write(lint_cfg["stderr"])
+    raise SystemExit(int(lint_cfg.get("exit_code", 0)))
+
+if not args or args[0] != "audit":
+    print("unsupported fake command", file=sys.stderr)
+    raise SystemExit(2)
+
+fmt = args[args.index("--format") + 1]
+fail_on = args[args.index("--fail-on") + 1]
+
+target_files = []
+output_files = []
+i = 1
+while i < len(args):
+    if args[i] == "--file":
+        target_files.append(args[i + 1])
+        i += 2
+    elif args[i] == "--output-file":
+        spec = args[i + 1]
+        out_fmt, out_path = spec.split("=", 1)
+        output_files.append((out_fmt, out_path))
+        i += 2
+    else:
+        i += 1
 
 if fail_on not in ("none", "notice", "warning", "blocker"):
     print("invalid fail-on: private diagnostic", file=sys.stderr)
     raise SystemExit(2)
 
-result = sample.get("report", sample)
-if fmt == "json" and "exit_code" in sample:
-    if result is not None:
-        print(json.dumps(result))
-    print(sample["stderr"], file=sys.stderr)
-    raise SystemExit(sample["exit_code"])
+for out_fmt, out_path in output_files:
+    parent = Path(out_path).parent
+    if not parent.is_dir():
+        print(f"invalid --output-file path {out_path}: parent directory does not exist", file=sys.stderr)
+        raise SystemExit(2)
+
+def combine_samples(file_list):
+    files_meta = []
+    statements = []
+    global_findings = []
+    unsupported = []
+    diagnostics = []
+    stderr_parts = []
+    highest_exit = 0
+    total_stmts = total_blockers = total_warnings = total_notices = 0
+    verdict_rank = {"pass": 0, "review": 1, "reject": 2}
+    coverage_rank = {"complete": 0, "unverified": 1, "incomplete": 2}
+    worst_verdict = "pass"
+    worst_coverage = "complete"
+    stmt_offset = 0
+
+    for path in file_list:
+        sample = samples[path]
+        if "exit_code" in sample:
+            code = int(sample["exit_code"])
+            if sample.get("stderr"):
+                stderr_parts.append(sample["stderr"])
+            report = sample.get("report")
+            if code >= 3 or report is None:
+                return None, code, "".join(
+                    part if part.endswith("\\n") else part + "\\n" for part in stderr_parts
+                )
+            highest_exit = max(highest_exit, code)
+        else:
+            code = 0
+            report = sample
+
+        summary = report["summary"]
+        total_stmts += int(summary.get("statements") or 0)
+        total_blockers += int(summary.get("blockers") or 0)
+        total_warnings += int(summary.get("warnings") or 0)
+        total_notices += int(summary.get("notices") or 0)
+        v = report["verdict"]
+        c = report["coverage"]["status"]
+        if verdict_rank[v] > verdict_rank[worst_verdict]:
+            worst_verdict = v
+        if coverage_rank[c] > coverage_rank[worst_coverage]:
+            worst_coverage = c
+
+        file_entry = {
+            "path": path,
+            "verdict": v,
+            "coverage": report["coverage"],
+            "summary": summary,
+        }
+        if code == 2:
+            file_entry["parse_error"] = True
+            diagnostics.append({
+                "classification": "parser_error",
+                "file": path,
+                "line": 1,
+                "column": 1,
+                "reason": "parse error",
+                "action_hint": "fix syntax",
+                "audited": False,
+            })
+        files_meta.append(file_entry)
+
+        for stmt in (report.get("statements") or []):
+            copied = dict(stmt)
+            copied["index"] = stmt_offset
+            copied.setdefault("file", path)
+            statements.append(copied)
+            stmt_offset += 1
+        for gf in (report.get("global_findings") or []):
+            copied = dict(gf)
+            loc = dict(copied.get("location") or {})
+            loc.setdefault("file", path)
+            copied["location"] = loc
+            global_findings.append(copied)
+        for u in (report.get("unsupported") or []):
+            copied = dict(u)
+            copied.setdefault("file", path)
+            unsupported.append(copied)
+        for d in (report.get("diagnostics") or []):
+            copied = dict(d)
+            copied.setdefault("file", path)
+            diagnostics.append(copied)
+
+    combined = {
+        "verdict": worst_verdict,
+        "coverage": {"status": worst_coverage},
+        "summary": {
+            "statements": total_stmts,
+            "blockers": total_blockers,
+            "warnings": total_warnings,
+            "notices": total_notices,
+        },
+        "files": files_meta,
+        "statements": statements,
+        "global_findings": global_findings,
+        "unsupported": unsupported,
+        "diagnostics": diagnostics,
+    }
+    stderr_text = "".join(part if part.endswith("\\n") else part + "\\n" for part in stderr_parts)
+    return combined, highest_exit, stderr_text
+
+def render_format(target_fmt, report_obj):
+    findings = []
+    for stmt in (report_obj.get("statements") or []):
+        target_file = stmt.get("file") or (target_files[0] if target_files else "")
+        for f in (stmt.get("findings") or []):
+            findings.append((target_file, int(stmt.get("line") or 1), f))
+    for f in (report_obj.get("global_findings") or []):
+        loc = f.get("location") or {}
+        target_file = loc.get("file") or (target_files[0] if target_files else "")
+        findings.append((target_file, int(loc.get("line") or 1), f))
+
+    if target_fmt == "json":
+        return json.dumps(report_obj) + "\\n"
+    if target_fmt == "github-actions":
+        lines = []
+        for target_file, line_no, finding in findings:
+            lvl = {"blocker": "error", "warning": "warning", "notice": "notice"}.get(finding["level"], "notice")
+            lines.append("::%s file=%s,line=%d,col=1,title=[%s] %s::%s" % (
+                lvl, target_file, line_no, finding["level"], finding["rule_id"], finding["message"]))
+        return ("\\n".join(lines) + "\\n") if lines else "\\n"
+    if target_fmt == "github-summary":
+        counts = report_obj["summary"]
+        lines = [
+            "## DeltaScope SQL Review",
+            "",
+            "Verdict: " + report_obj["verdict"].upper(),
+            "",
+            "| Metric | Count |",
+            "| --- | ---: |",
+            f"| Statements | {counts['statements']} |",
+            f"| Blockers | {counts['blockers']} |",
+            f"| Warnings | {counts['warnings']} |",
+            f"| Notices | {counts['notices']} |",
+        ]
+        raw_files = report_obj.get("files") or []
+        if raw_files:
+            lines.append(f"| Files | {len(raw_files)} |")
+            lines.extend(["", "## Files", ""])
+            for entry in raw_files:
+                lines.append(f"- `{entry['path']}`: {entry['verdict']}")
+        lines.append("")
+        if not findings:
+            lines.append("No findings.")
+        else:
+            lines.extend(["## Action Summary", ""])
+            seen = set()
+            for _, _, finding in findings:
+                if finding["rule_id"] not in seen:
+                    seen.add(finding["rule_id"])
+                    lines.append(f"- [{finding['level']}] `{finding['rule_id']}`")
+        return "\\n".join(lines) + "\\n"
+    if target_fmt == "sarif":
+        sarif_results = []
+        rule_ids = sorted({finding["rule_id"] for _, _, finding in findings})
+        for target_file, line_no, finding in findings:
+            lvl = {"blocker": "error", "warning": "warning", "notice": "note"}.get(finding["level"], "none")
+            sarif_results.append({
+                "ruleId": finding["rule_id"],
+                "level": lvl,
+                "message": {"text": finding["message"]},
+                "locations": [{
+                    "physicalLocation": {
+                        "artifactLocation": {"uri": target_file},
+                        "region": {"startLine": line_no, "startColumn": 1},
+                    }
+                }],
+            })
+        doc = {
+            "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+            "version": "2.1.0",
+            "runs": [{
+                "tool": {
+                    "driver": {
+                        "name": "DeltaScope",
+                        "version": "v1.3.0-fake",
+                        "informationUri": "https://github.com/Fanduzi/DeltaScope",
+                        "rules": [{"id": rid} for rid in rule_ids],
+                    }
+                },
+                "results": sarif_results,
+            }],
+        }
+        return json.dumps(doc) + "\\n"
+    raise SystemExit(2)
+
+if "__batch__" in samples:
+    sample = samples["__batch__"]
+    result = sample.get("report", sample) if "exit_code" in sample else sample
+    explicit_exit = sample.get("exit_code")
+    stderr_text = sample.get("stderr", "")
+    if stderr_text and not stderr_text.endswith("\\n"):
+        stderr_text += "\\n"
+    if result is None:
+        if stderr_text:
+            sys.stderr.write(stderr_text)
+        raise SystemExit(int(explicit_exit if explicit_exit is not None else 2))
+else:
+    result, explicit_exit, stderr_text = combine_samples(target_files)
+    if result is None:
+        if stderr_text:
+            sys.stderr.write(stderr_text)
+        raise SystemExit(int(explicit_exit or 2))
+
+for out_fmt, out_path in output_files:
+    Path(out_path).write_text(render_format(out_fmt, result), encoding="utf-8")
+
+sys.stdout.write(render_format(fmt, result))
+if stderr_text:
+    sys.stderr.write(stderr_text)
+
+if explicit_exit:
+    raise SystemExit(int(explicit_exit))
 
 findings = list(result.get("global_findings") or [])
 for statement in (result.get("statements") or []):
     findings.extend(statement.get("findings") or [])
 
-if fmt == "json":
-    print(json.dumps(result))
-    ranks = {"notice": 0, "warning": 1, "blocker": 2}
-    threshold = {"none": None, "notice": 0, "warning": 1, "blocker": 2}[fail_on]
-    worst = max((ranks[finding["level"]] for finding in findings), default=-1)
-    has_gaps = any(statement.get("evidence_gaps") for statement in (result.get("statements") or []))
-    if has_gaps:
-        worst = max(worst, ranks["warning"])
-    has_unsupported = bool(result.get("unsupported"))
-    raise SystemExit(int(has_unsupported or (threshold is not None and worst >= threshold)))
-
-if fmt == "github-actions":
-    for statement in (result.get("statements") or []):
-        target_file = statement.get("file") or file
-        for finding in (statement.get("findings") or []):
-            print("::error file=%s,line=%d,col=1,title=[%s] %s::%s" % (
-                target_file, int(statement.get("line") or 1),
-                finding["level"], finding["rule_id"], finding["message"]))
-    for finding in (result.get("global_findings") or []):
-        loc = finding.get("location") or {}
-        target_file = loc.get("file") or file
-        print("::error file=%s,line=1,col=1,title=[%s] %s::%s" % (
-            target_file, finding["level"], finding["rule_id"], finding["message"]))
-    raise SystemExit(0)
-
-if fmt == "github-summary":
-    print("## DeltaScope SQL Review")
-    print()
-    if not findings:
-        print("No findings.")
-        raise SystemExit(0)
-    counts = result["summary"]
-    print("Verdict: " + result["verdict"].upper())
-    print()
-    print("| Metric | Count |")
-    print("| --- | ---: |")
-    for key, label in (("statements", "Statements"), ("blockers", "Blockers"),
-                       ("warnings", "Warnings"), ("notices", "Notices")):
-        print("| %s | %s |" % (label, counts[key]))
-    raise SystemExit(0)
-
-raise SystemExit(2)
+ranks = {"notice": 0, "warning": 1, "blocker": 2}
+threshold = {"none": None, "notice": 0, "warning": 1, "blocker": 2}[fail_on]
+worst = max((ranks[finding["level"]] for finding in findings), default=-1)
+has_gaps = any(statement.get("evidence_gaps") for statement in (result.get("statements") or []))
+if has_gaps:
+    worst = max(worst, ranks["warning"])
+has_unsupported = bool(result.get("unsupported"))
+raise SystemExit(int(has_unsupported or (threshold is not None and worst >= threshold)))
 '''
 
 
@@ -158,6 +366,31 @@ def extract_run(text, step_id):
     return "\n".join(body).rstrip() + "\n"
 
 
+def extract_step_block(text, step_id):
+    lines = text.splitlines()
+    start = next(i for i, line in enumerate(lines) if line.strip() == "id: " + step_id)
+    block_start = start
+    while block_start > 0 and not lines[block_start].startswith("    - name: "):
+        block_start -= 1
+    end = start + 1
+    while end < len(lines) and not lines[end].startswith("    - name: "):
+        end += 1
+    return "\n".join(lines[block_start:end])
+
+
+def load_numeric_sort_key():
+    body = extract_run(ACTION.read_text(encoding="utf-8"), "audit")
+    match = re.search(
+        r"(def numeric_sort_key\(path\):.*?\n)(?=\ndef |\n        def |\Z)",
+        body,
+        re.DOTALL,
+    )
+    assert match is not None, "numeric_sort_key not found in action.yml"
+    namespace = {"re": re}
+    exec(match.group(1), namespace)
+    return namespace["numeric_sort_key"]
+
+
 def result(verdict, coverage, blockers, warnings, notices, findings):
     return {
         "verdict": verdict,
@@ -189,8 +422,10 @@ class Workspace:
         self.tmp = tempfile.mkdtemp(prefix="deltascope-action-")
         self.root = Path(self.tmp) / "repo"
         self.runner = Path(self.tmp) / "runner"
+        self.tool_cache = Path(self.tmp) / "toolcache"
         self.root.mkdir()
         self.runner.mkdir()
+        self.tool_cache.mkdir()
         self.fake = Path(self.tmp) / "fake"
         self.fake.mkdir()
         binary = self.fake / "deltascope"
@@ -208,9 +443,9 @@ class Workspace:
 
     def env(self, **values):
         env = os.environ.copy()
-        env.update(values)
         for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY",
-                     "http_proxy", "https_proxy", "all_proxy"):
+                     "http_proxy", "https_proxy", "all_proxy",
+                     "RUNNER_TOOL_CACHE", "GITHUB_ACTION_REF", "GH_TOKEN"):
             env.pop(name, None)
         env.update({
             "NO_PROXY": "127.0.0.1,localhost",
@@ -221,19 +456,31 @@ class Workspace:
             "FAKE_SAMPLE_PATH": str(self.sample),
             "FAKE_LOG": str(self.log),
         })
+        for key, value in values.items():
+            if value is None:
+                env.pop(key, None)
+            else:
+                env[key] = value
         return env
 
     def set_sample(self, reports):
         self.sample.write_text(json.dumps(reports), encoding="utf-8")
         for name in reports:
-            if name == "__batch__":
+            if name.startswith("__"):
                 continue
             path = self.root / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("select 1;\n", encoding="utf-8")
 
+    def calls(self):
+        text = self.log.read_text(encoding="utf-8")
+        return [json.loads(line) for line in text.splitlines() if line.strip()]
+
     def audit_calls(self):
-        return [json.loads(line) for line in self.log.read_text(encoding="utf-8").splitlines()]
+        return [args for args in self.calls() if args and args[0] == "audit"]
+
+    def config_lint_calls(self):
+        return [args for args in self.calls() if len(args) >= 2 and args[0] == "config" and args[1] == "lint"]
 
     def run_script(self, body, **values):
         script = Path(self.tmp) / "step.sh"
@@ -254,7 +501,7 @@ class ActionContractTest(unittest.TestCase):
         cls.inputs, cls.outputs = parse_action(cls.text)
 
     def test_structure_inputs_outputs_and_pin(self):
-        self.assertEqual(self.inputs["version"]["default"], REQUIRED_INPUTS["version"])
+        self.assertEqual(set(self.inputs), set(REQUIRED_INPUTS))
         for name, default in REQUIRED_INPUTS.items():
             self.assertIn(name, self.inputs)
             self.assertEqual(self.inputs[name]["default"], default, name)
@@ -268,6 +515,9 @@ class ActionContractTest(unittest.TestCase):
         self.assertIn("independent | ordered", self.inputs["order"]["description"])
         self.assertIn("lexical | numeric", self.inputs["sort"]["description"])
         self.assertIn("origin/main...HEAD", self.inputs["git-diff"]["description"])
+        self.assertIn("false | true | strict", self.inputs["config-lint"]["description"])
+        self.assertIn("SARIF 2.1.0", self.inputs["sarif-file"]["description"])
+        self.assertEqual(set(self.outputs), set(REQUIRED_OUTPUTS))
         for name in REQUIRED_OUTPUTS:
             self.assertEqual(self.outputs[name]["value"],
                              "${{ steps.audit.outputs.%s }}" % name)
@@ -287,20 +537,31 @@ class ActionContractTest(unittest.TestCase):
         self.assertEqual(action_uses, [])
 
     def test_step_contracts(self):
+        resolve_block = extract_step_block(self.text, "resolve-version")
+        self.assertIn("DS_ACTION_REF: '${{ github.action_ref }}'", resolve_block)
+        self.assertIn("GH_TOKEN: '${{ inputs.token }}'", resolve_block)
+
         resolve = extract_run(self.text, "resolve-version")
         self.assertIn("releases/latest", resolve)
         self.assertEqual(resolve.count("curl -fsSL --connect-timeout 15 --max-time 60"), 2)
         self.assertEqual(resolve.count("2>/dev/null"), 3)
         self.assertIn(r"^v[0-9]+\.[0-9]+\.[0-9]+$", resolve)
+        self.assertIn("DS_ACTION_REF", resolve)
 
         install = extract_run(self.text, "install")
-        for token in ("Linux", "Darwin", "x86_64", "aarch64|arm64", "GITHUB_PATH", "binary="):
+        for token in ("Linux", "Darwin", "x86_64", "aarch64|arm64", "GITHUB_PATH",
+                      "binary=", "RUNNER_TOOL_CACHE", ".complete", "cache-hit="):
             self.assertIn(token, install)
-        self.assertIn("deltascope-bin", install)
         self.assertIn("curl -fsSL --connect-timeout 15 --max-time 60", install)
 
+        audit_block = extract_step_block(self.text, "audit")
+        self.assertIn("DS_CONFIG_LINT: '${{ inputs.config-lint }}'", audit_block)
+        self.assertIn("DS_SARIF_FILE: '${{ inputs.sarif-file }}'", audit_block)
+        self.assertIn("DS_VERSION: '${{ steps.resolve-version.outputs.version }}'", audit_block)
+
         audit = extract_run(self.text, "audit")
-        for token in ("github-actions", "github-summary", "GITHUB_STEP_SUMMARY",
+        for token in ("--output-file", "github-actions", "github-summary", "sarif=",
+                      "config", "lint", "GITHUB_STEP_SUMMARY",
                       "shlex.split", "recursive=True", "GITHUB_OUTPUT"):
             self.assertIn(token, audit)
 
@@ -323,52 +584,200 @@ class ActionContractTest(unittest.TestCase):
         self.assertEqual(env["no_proxy"], env["NO_PROXY"])
 
 
+class ResolveVersionStepTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.body = extract_run(ACTION.read_text(encoding="utf-8"), "resolve-version")
+
+    def _install_fake_curl(self, workspace, behavior):
+        state = Path(workspace.tmp) / "curl_behavior.json"
+        state.write_text(json.dumps(behavior), encoding="utf-8")
+        curl = workspace.fake / "curl"
+        curl.write_text('''#!/usr/bin/env python3
+import json
+import os
+import sys
+from pathlib import Path
+
+args = sys.argv[1:]
+cfg_content = None
+if "-K" in args:
+    cfg_path = args[args.index("-K") + 1]
+    cfg_content = Path(cfg_path).read_text(encoding="utf-8")
+url = args[-1]
+with open(os.environ["FAKE_LOG"], "a", encoding="utf-8") as log:
+    log.write(json.dumps({"url": url, "args": args, "cfg": cfg_content}) + "\\n")
+
+behavior = json.loads(Path(os.environ["FAKE_CURL_BEHAVIOR"]).read_text(encoding="utf-8"))
+if "api.github.com" in url:
+    resp = behavior.get("api", {})
+    if resp.get("stderr"):
+        sys.stderr.write(resp["stderr"])
+    if resp.get("exit", 0) != 0:
+        raise SystemExit(int(resp["exit"]))
+    sys.stdout.write(resp.get("stdout", ""))
+    raise SystemExit(0)
+
+if "/releases/latest" in url:
+    resp = behavior.get("redirect", {})
+    if resp.get("stderr"):
+        sys.stderr.write(resp["stderr"])
+    if resp.get("exit", 0) != 0:
+        raise SystemExit(int(resp["exit"]))
+    sys.stdout.write(resp.get("stdout", ""))
+    raise SystemExit(0)
+
+raise SystemExit(22)
+''', encoding="utf-8")
+        curl.chmod(0o755)
+        return state
+
+    def _run_resolve(self, workspace, state, **values):
+        return workspace.run_script(
+            self.body,
+            FAKE_CURL_BEHAVIOR=str(state),
+            PATH=f"{workspace.fake}{os.pathsep}{os.environ['PATH']}",
+            **values,
+        )
+
+    def test_empty_version_auto_pins_from_action_ref_without_api_call(self):
+        for env_key in ("DS_ACTION_REF", "GITHUB_ACTION_REF"):
+            with self.subTest(env_key=env_key):
+                workspace = Workspace()
+                self.addCleanup(workspace.cleanup)
+                state = self._install_fake_curl(workspace, {"api": {"exit": 99}})
+                run = self._run_resolve(workspace, state, DS_VERSION="", **{env_key: "v1.3.0"})
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(workspace.output.read_text(encoding="utf-8"), "version=v1.3.0\n")
+                self.assertEqual(workspace.calls(), [])
+                self.assertIn("Resolved DeltaScope version: v1.3.0", run.stdout)
+
+    def test_explicit_version_variants_and_precedence(self):
+        cases = [
+            ("v1.2.1", "v1.3.0", "v1.2.1"),
+            ("1.3.0", "main", "v1.3.0"),
+            (" 1.4.2 ", "", "v1.4.2"),
+            (" v1.5.0 ", "v1.2.1", "v1.5.0"),
+        ]
+        for ds_version, action_ref, want in cases:
+            with self.subTest(ds_version=ds_version, action_ref=action_ref):
+                workspace = Workspace()
+                self.addCleanup(workspace.cleanup)
+                state = self._install_fake_curl(workspace, {"api": {"exit": 99}})
+                run = self._run_resolve(workspace, state, DS_VERSION=ds_version, DS_ACTION_REF=action_ref)
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(workspace.output.read_text(encoding="utf-8"), f"version={want}\n")
+                self.assertEqual(workspace.calls(), [])
+
+    def test_non_semver_action_refs_and_explicit_latest_resolve_via_api_with_token(self):
+        secret = "ghs_super_secret_token_value_12345"
+        refs = [
+            ("", "main"),
+            ("", "feature/v130"),
+            ("", "v1"),
+            ("", "a7f8403770000000000000000000000000000000"),
+            ("", "./"),
+            ("", ""),
+            ("latest", "v1.2.1"),
+        ]
+        for ds_version, action_ref in refs:
+            with self.subTest(ds_version=ds_version, action_ref=action_ref):
+                workspace = Workspace()
+                self.addCleanup(workspace.cleanup)
+                state = self._install_fake_curl(workspace, {
+                    "api": {"exit": 0, "stdout": json.dumps({"tag_name": "v1.3.0"})},
+                })
+                run = self._run_resolve(
+                    workspace, state,
+                    DS_VERSION=ds_version, DS_ACTION_REF=action_ref, GH_TOKEN=secret,
+                )
+                self.assertEqual(run.returncode, 0, run.stderr)
+                self.assertEqual(workspace.output.read_text(encoding="utf-8"), "version=v1.3.0\n")
+                calls = workspace.calls()
+                self.assertEqual(len(calls), 1)
+                self.assertIn("api.github.com/repos/Fanduzi/DeltaScope/releases/latest", calls[0]["url"])
+                # Token passed via -K config file, never directly in argv or logs.
+                self.assertIn("-K", calls[0]["args"])
+                self.assertNotIn(secret, " ".join(calls[0]["args"]))
+                self.assertIn(f'Authorization: Bearer {secret}', calls[0]["cfg"])
+                self.assertNotIn(secret, run.stdout + run.stderr)
+                # Auth temp file must be cleaned up on exit.
+                self.assertEqual(list(workspace.runner.glob("deltascope-auth.*")), [])
+
+    def test_empty_token_latest_resolution_omits_auth_config(self):
+        workspace = Workspace()
+        self.addCleanup(workspace.cleanup)
+        state = self._install_fake_curl(workspace, {
+            "api": {"exit": 0, "stdout": json.dumps({"tag_name": "v1.3.1"})},
+        })
+        run = self._run_resolve(workspace, state, DS_VERSION="", DS_ACTION_REF="main", GH_TOKEN="")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(workspace.output.read_text(encoding="utf-8"), "version=v1.3.1\n")
+        calls = workspace.calls()
+        self.assertEqual(len(calls), 1)
+        self.assertNotIn("-K", calls[0]["args"])
+        self.assertIsNone(calls[0]["cfg"])
+
+    def test_api_failure_falls_back_to_redirect_without_token_or_leak(self):
+        secret = "ghs_must_never_leak_on_fallback_9876"
+        workspace = Workspace()
+        self.addCleanup(workspace.cleanup)
+        state = self._install_fake_curl(workspace, {
+            "api": {"exit": 22, "stderr": f"curl: 403 rate limited {secret}\n"},
+            "redirect": {"exit": 0, "stdout": "https://github.com/Fanduzi/DeltaScope/releases/tag/v1.3.2"},
+        })
+        run = self._run_resolve(workspace, state, DS_VERSION="", DS_ACTION_REF="main", GH_TOKEN=secret)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(workspace.output.read_text(encoding="utf-8"), "version=v1.3.2\n")
+        calls = workspace.calls()
+        self.assertEqual(len(calls), 2)
+        self.assertIn("api.github.com", calls[0]["url"])
+        self.assertIn("github.com/Fanduzi/DeltaScope/releases/latest", calls[1]["url"])
+        self.assertIsNone(calls[1]["cfg"])
+        self.assertNotIn("-K", calls[1]["args"])
+        self.assertNotIn(secret, run.stdout + run.stderr)
+        self.assertEqual(list(workspace.runner.glob("deltascope-auth.*")), [])
+
+    def test_both_api_and_redirect_failure_exits_without_leaking_token(self):
+        secret = "ghs_secret_on_total_failure_555"
+        workspace = Workspace()
+        self.addCleanup(workspace.cleanup)
+        state = self._install_fake_curl(workspace, {
+            "api": {"exit": 22, "stderr": f"401 {secret}\n"},
+            "redirect": {"exit": 22, "stderr": "network down\n"},
+        })
+        run = self._run_resolve(workspace, state, DS_VERSION="latest", GH_TOKEN=secret)
+        self.assertEqual(run.returncode, 1)
+        self.assertIn("Could not resolve a stable DeltaScope release", run.stderr)
+        self.assertNotIn(secret, run.stdout + run.stderr)
+        self.assertEqual(workspace.output.read_text(encoding="utf-8"), "")
+        self.assertEqual(list(workspace.runner.glob("deltascope-auth.*")), [])
+
+    def test_invalid_explicit_version_rejected_without_network_call(self):
+        for bad in ("main", "v1.2", "v1.3.0-rc.1", "../evil", "v1.2.3/extra"):
+            with self.subTest(bad=bad):
+                workspace = Workspace()
+                self.addCleanup(workspace.cleanup)
+                state = self._install_fake_curl(workspace, {"api": {"exit": 99}})
+                run = self._run_resolve(workspace, state, DS_VERSION=bad, DS_ACTION_REF="v1.3.0")
+                self.assertEqual(run.returncode, 1)
+                self.assertEqual(workspace.calls(), [])
+                self.assertEqual(workspace.output.read_text(encoding="utf-8"), "")
+
+
 class InstallStepTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.body = extract_run(ACTION.read_text(encoding="utf-8"), "install")
 
-    def test_install_verifies_archive_before_extraction(self):
+    def _host_os_arch(self):
         os_name = {"Linux": "linux", "Darwin": "darwin"}[platform.system()]
         arch = {"x86_64": "amd64", "arm64": "arm64", "aarch64": "arm64"}[platform.machine()]
-        tag = "v1.2.3"
-        archive_base = f"deltascope_1.2.3_{os_name}_{arch}"
-        asset = f"{archive_base}.tar.gz"
-        platform_checksums = f"{archive_base}_checksums.txt"
-        generic_checksums = "deltascope_1.2.3_checksums.txt"
-        for mode, error in (
-            ("platform", None),
-            ("generic", None),
-            ("corrupted", "SHA-256 checksum mismatch"),
-            ("missing", "Could not download release checksums"),
-            ("no-entry", "Missing or invalid SHA-256 entry"),
-            ("duplicate", "Missing or invalid SHA-256 entry"),
-        ):
-            with self.subTest(mode=mode):
-                workspace = Workspace()
-                self.addCleanup(workspace.cleanup)
-                release = workspace.root / "release"
-                release.mkdir()
-                archive = release / asset
-                binary = workspace.fake / "deltascope"
-                with tarfile.open(archive, "w:gz") as package:
-                    package.add(binary, arcname="deltascope")
-                digest = hashlib.sha256(archive.read_bytes()).hexdigest()
-                if mode == "corrupted":
-                    with archive.open("ab") as downloaded:
-                        downloaded.write(b"corruption")
-                if mode != "missing":
-                    entry = f"{digest}  {asset}\n"
-                    manifest = f"{digest}  {asset}.other\n"
-                    if mode != "no-entry":
-                        manifest += entry
-                    if mode == "duplicate":
-                        manifest += entry
-                    name = generic_checksums if mode == "generic" else platform_checksums
-                    (release / name).write_text(manifest, encoding="ascii")
+        return os_name, arch
 
-                curl = workspace.fake / "curl"
-                curl.write_text(f'''#!/usr/bin/env python3
+    def _write_fake_curl(self, workspace, tag):
+        curl = workspace.fake / "curl"
+        curl.write_text(f'''#!/usr/bin/env python3
 import os
 import shutil
 import sys
@@ -386,28 +795,266 @@ if not source.is_file():
     raise SystemExit(22)
 shutil.copyfile(source, dest)
 ''', encoding="utf-8")
-                curl.chmod(0o755)
+        curl.chmod(0o755)
+
+    def _parse_kv_output(self, path):
+        return dict(line.split("=", 1) for line in path.read_text(encoding="utf-8").splitlines() if "=" in line)
+
+    def test_install_verifies_archive_before_extraction(self):
+        os_name, arch = self._host_os_arch()
+        tag = "v1.2.3"
+        archive_base = f"deltascope_1.2.3_{os_name}_{arch}"
+        asset = f"{archive_base}.tar.gz"
+        platform_checksums = f"{archive_base}_checksums.txt"
+        generic_checksums = "deltascope_1.2.3_checksums.txt"
+        for mode, error in (
+            ("platform", None),
+            ("multicall-symlinks", None),
+            ("generic", None),
+            ("corrupted", "SHA-256 checksum mismatch"),
+            ("missing", "Could not download release checksums"),
+            ("no-entry", "Missing or invalid SHA-256 entry"),
+            ("duplicate", "Missing or invalid SHA-256 entry"),
+            ("symlink-binary", "must contain a regular deltascope binary"),
+        ):
+            with self.subTest(mode=mode):
+                workspace = Workspace()
+                self.addCleanup(workspace.cleanup)
+                release = workspace.root / "release"
+                release.mkdir()
+                archive = release / asset
+                binary = workspace.fake / "deltascope"
+                with tarfile.open(archive, "w:gz") as package:
+                    if mode == "symlink-binary":
+                        info = tarfile.TarInfo(name="deltascope")
+                        info.type = tarfile.SYMTYPE
+                        info.linkname = "/etc/passwd"
+                        package.addfile(info)
+                    else:
+                        package.add(binary, arcname="deltascope")
+                        if mode == "multicall-symlinks":
+                            for alias in ("deltascope-mcp", "deltascope-server"):
+                                link = tarfile.TarInfo(name=alias)
+                                link.type = tarfile.SYMTYPE
+                                link.linkname = "deltascope"
+                                package.addfile(link)
+                digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+                if mode == "corrupted":
+                    with archive.open("ab") as downloaded:
+                        downloaded.write(b"corruption")
+                if mode != "missing":
+                    entry = f"{digest}  {asset}\n"
+                    manifest = f"{digest}  {asset}.other\n"
+                    if mode != "no-entry":
+                        manifest += entry
+                    if mode == "duplicate":
+                        manifest += entry
+                    name = generic_checksums if mode == "generic" else platform_checksums
+                    (release / name).write_text(manifest, encoding="ascii")
+
+                self._write_fake_curl(workspace, tag)
                 github_path = workspace.runner / "path"
-                run = workspace.run_script(self.body, DS_VERSION=tag, GITHUB_PATH=str(github_path),
-                                           PATH=f"{workspace.fake}{os.pathsep}{os.environ['PATH']}")
+                run = workspace.run_script(
+                    self.body,
+                    DS_VERSION=tag,
+                    RUNNER_TOOL_CACHE=str(workspace.tool_cache),
+                    GITHUB_PATH=str(github_path),
+                    PATH=f"{workspace.fake}{os.pathsep}{os.environ['PATH']}",
+                )
                 downloads = [asset, platform_checksums]
                 if mode in ("generic", "missing"):
                     downloads.append(generic_checksums)
                 self.assertEqual(workspace.log.read_text(encoding="utf-8").splitlines(), downloads)
-                installed = workspace.runner / "deltascope-bin" / "deltascope"
+                install_dir = workspace.tool_cache / "deltascope" / "1.2.3" / arch
+                installed = install_dir / "deltascope"
+                marker = Path(f"{install_dir}.complete")
                 if error is None:
                     self.assertEqual(run.returncode, 0, run.stderr)
                     self.assertEqual(installed.read_bytes(), binary.read_bytes())
-                    self.assertEqual(workspace.output.read_text(encoding="utf-8"), f"binary={installed}\n")
-                    self.assertEqual(github_path.read_text(encoding="utf-8"), f"{installed.parent}\n")
+                    self.assertTrue(marker.is_file())
+                    out_kv = self._parse_kv_output(workspace.output)
+                    self.assertEqual(out_kv, {"binary": str(installed), "cache-hit": "false"})
+                    self.assertEqual(github_path.read_text(encoding="utf-8"), f"{install_dir}\n")
                 else:
                     self.assertNotEqual(run.returncode, 0)
                     self.assertIn(error, run.stderr)
                     self.assertFalse(installed.exists())
+                    self.assertFalse(marker.exists())
                     self.assertFalse(github_path.exists())
                     self.assertEqual(workspace.output.read_text(encoding="utf-8"), "")
-                self.assertEqual(list(installed.parent.glob("archive.*")), [])
-                self.assertEqual(list(installed.parent.glob("checksums.*")), [])
+                self.assertEqual(list(workspace.runner.glob("deltascope-install.*")), [])
+                if install_dir.exists():
+                    self.assertEqual(list(install_dir.glob(".deltascope.*")), [])
+
+    def test_runner_tool_cache_hit_skips_download_and_recovers_missing_marker(self):
+        os_name, arch = self._host_os_arch()
+        tag = "v1.3.0"
+        archive_base = f"deltascope_1.3.0_{os_name}_{arch}"
+        asset = f"{archive_base}.tar.gz"
+        platform_checksums = f"{archive_base}_checksums.txt"
+
+        workspace = Workspace()
+        self.addCleanup(workspace.cleanup)
+        release = workspace.root / "release"
+        release.mkdir()
+        archive = release / asset
+        binary = workspace.fake / "deltascope"
+        with tarfile.open(archive, "w:gz") as package:
+            package.add(binary, arcname="deltascope")
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        (release / platform_checksums).write_text(f"{digest}  {asset}\n", encoding="ascii")
+        self._write_fake_curl(workspace, tag)
+
+        install_dir = workspace.tool_cache / "deltascope" / "1.3.0" / arch
+        installed = install_dir / "deltascope"
+        marker = Path(f"{install_dir}.complete")
+        github_path = workspace.runner / "path"
+
+        # Cold install populates cache and writes .complete marker.
+        run1 = workspace.run_script(
+            self.body,
+            DS_VERSION=tag,
+            RUNNER_TOOL_CACHE=str(workspace.tool_cache),
+            GITHUB_PATH=str(github_path),
+            PATH=f"{workspace.fake}{os.pathsep}{os.environ['PATH']}",
+        )
+        self.assertEqual(run1.returncode, 0, run1.stderr)
+        self.assertEqual(workspace.log.read_text(encoding="utf-8").splitlines(), [asset, platform_checksums])
+        self.assertEqual(self._parse_kv_output(workspace.output), {"binary": str(installed), "cache-hit": "false"})
+        self.assertTrue(marker.is_file())
+
+        # Warm cache hit must not call curl at all.
+        workspace.log.write_text("", encoding="utf-8")
+        workspace.output.write_text("", encoding="utf-8")
+        github_path.write_text("", encoding="utf-8")
+        run2 = workspace.run_script(
+            self.body,
+            DS_VERSION=tag,
+            RUNNER_TOOL_CACHE=str(workspace.tool_cache),
+            GITHUB_PATH=str(github_path),
+            PATH=f"{workspace.fake}{os.pathsep}{os.environ['PATH']}",
+        )
+        self.assertEqual(run2.returncode, 0, run2.stderr)
+        self.assertEqual(workspace.log.read_text(encoding="utf-8").splitlines(), [])
+        self.assertEqual(self._parse_kv_output(workspace.output), {"binary": str(installed), "cache-hit": "true"})
+        self.assertEqual(github_path.read_text(encoding="utf-8"), f"{install_dir}\n")
+        self.assertIn("Using cached DeltaScope v1.3.0", run2.stdout)
+
+        # Removing .complete marker (e.g. crashed prior install) forces fresh download.
+        marker.unlink()
+        installed.write_bytes(b"truncated")
+        workspace.log.write_text("", encoding="utf-8")
+        workspace.output.write_text("", encoding="utf-8")
+        run3 = workspace.run_script(
+            self.body,
+            DS_VERSION=tag,
+            RUNNER_TOOL_CACHE=str(workspace.tool_cache),
+            GITHUB_PATH=str(github_path),
+            PATH=f"{workspace.fake}{os.pathsep}{os.environ['PATH']}",
+        )
+        self.assertEqual(run3.returncode, 0, run3.stderr)
+        self.assertEqual(workspace.log.read_text(encoding="utf-8").splitlines(), [asset, platform_checksums])
+        self.assertEqual(installed.read_bytes(), binary.read_bytes())
+        self.assertTrue(marker.is_file())
+        self.assertEqual(self._parse_kv_output(workspace.output), {"binary": str(installed), "cache-hit": "false"})
+
+    def test_install_falls_back_to_runner_temp_when_tool_cache_unset_and_rejects_bad_version(self):
+        os_name, arch = self._host_os_arch()
+        tag = "v1.3.0"
+        archive_base = f"deltascope_1.3.0_{os_name}_{arch}"
+        asset = f"{archive_base}.tar.gz"
+
+        workspace = Workspace()
+        self.addCleanup(workspace.cleanup)
+        release = workspace.root / "release"
+        release.mkdir()
+        archive = release / asset
+        binary = workspace.fake / "deltascope"
+        with tarfile.open(archive, "w:gz") as package:
+            package.add(binary, arcname="deltascope")
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        (release / f"{archive_base}_checksums.txt").write_text(f"{digest}  {asset}\n", encoding="ascii")
+        self._write_fake_curl(workspace, tag)
+
+        github_path = workspace.runner / "path"
+        run = workspace.run_script(
+            self.body,
+            DS_VERSION=tag,
+            RUNNER_TOOL_CACHE=None,
+            GITHUB_PATH=str(github_path),
+            PATH=f"{workspace.fake}{os.pathsep}{os.environ['PATH']}",
+        )
+        self.assertEqual(run.returncode, 0, run.stderr)
+        expected = workspace.runner / "deltascope" / "1.3.0" / arch / "deltascope"
+        self.assertTrue(expected.is_file())
+        self.assertEqual(self._parse_kv_output(workspace.output)["binary"], str(expected))
+
+        bad_run = workspace.run_script(
+            self.body,
+            DS_VERSION="../evil",
+            GITHUB_PATH=str(github_path),
+            PATH=f"{workspace.fake}{os.pathsep}{os.environ['PATH']}",
+        )
+        self.assertNotEqual(bad_run.returncode, 0)
+        self.assertIn("Invalid DeltaScope version", bad_run.stderr)
+
+
+class NumericSortKeyTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.sort_key = staticmethod(load_numeric_sort_key())
+
+    def test_aligns_with_go_compare_paths_numeric_boundaries(self):
+        # Exact sample aligned with internal/interfaces/cli/audit_sort_git_diff_test.go
+        sample = [
+            "migrations/seed.sql",
+            "migrations/999999999999999999999999_overflow.sql",
+            "migrations/18446744073709551616_uint64_plus_one.sql",
+            "migrations/18446744073709551615_uint64_max.sql",
+            "migrations/00010_ten.sql",
+            "migrations/00009_nine.sql",
+            "migrations/0008_eight.sql",
+            "migrations/0001_one_b.sql",
+            "migrations/00001_one_a.sql",
+            "migrations/1.up.sql",
+            "migrations/10-dash-not-numeric.sql",
+            "migrations/002_two.sql",
+            "migrations/\u0662_arabic_digit.sql",
+            "alpha/10_tenth.sql",
+            "alpha/002_second.sql",
+            "0010_root.sql",
+            "0002_root.sql",
+            "seed_root.sql",
+        ]
+        ordered = sorted(sample, key=self.sort_key)
+        self.assertEqual(ordered, [
+            "0002_root.sql",
+            "0010_root.sql",
+            "seed_root.sql",
+            "alpha/002_second.sql",
+            "alpha/10_tenth.sql",
+            "migrations/00001_one_a.sql",
+            "migrations/0001_one_b.sql",
+            "migrations/1.up.sql",
+            "migrations/002_two.sql",
+            "migrations/0008_eight.sql",
+            "migrations/00009_nine.sql",
+            "migrations/00010_ten.sql",
+            "migrations/18446744073709551615_uint64_max.sql",
+            "migrations/10-dash-not-numeric.sql",
+            "migrations/18446744073709551616_uint64_plus_one.sql",
+            "migrations/999999999999999999999999_overflow.sql",
+            "migrations/seed.sql",
+            "migrations/\u0662_arabic_digit.sql",
+        ])
+
+    def test_backslashes_and_root_slash_paths(self):
+        self.assertEqual(
+            self.sort_key(r"db\migrations\0009_a.sql"),
+            self.sort_key("db/migrations/0009_a.sql"),
+        )
+        self.assertLess(self.sort_key("/0002_a.sql"), self.sort_key("/0010_b.sql"))
+        self.assertLess(self.sort_key("/0010_b.sql"), self.sort_key("/seed.sql"))
 
 
 class AuditStepTest(unittest.TestCase):
@@ -423,25 +1070,45 @@ class AuditStepTest(unittest.TestCase):
     def run_audit(self, **values):
         base = {
             "DS_BINARY": str(self.workspace.fake / "deltascope"),
-            "DS_FILES": "*.sql", "DS_DIALECT": "mysql", "DS_PRESET": "",
-            "DS_TARGET_VERSION": "", "DS_FAIL_ON": "blocker", "DS_CONFIG": "",
+            "DS_VERSION": "v1.3.0",
+            "DS_FILES": "*.sql",
+            "DS_DIALECT": "mysql",
+            "DS_PRESET": "",
+            "DS_TARGET_VERSION": "",
+            "DS_FAIL_ON": "blocker",
+            "DS_CONFIG": "",
+            "DS_CONFIG_LINT": "false",
             "DS_ANNOTATIONS": "true",
+            "DS_SARIF_FILE": "",
         }
         base.update(values)
         return self.workspace.run_script(self.body, **base)
 
     def outputs(self):
         lines = self.workspace.output.read_text(encoding="utf-8").splitlines()
-        self.assertEqual(len(lines), 2)
+        self.assertEqual(len(lines), 3, f"unexpected GITHUB_OUTPUT lines: {lines}")
         self.assertRegex(lines[0], r"^has-issues=(true|false)$")
         self.assertTrue(lines[1].startswith("result="))
-        return lines[0].split("=", 1)[1], json.loads(lines[1].split("=", 1)[1])
+        self.assertTrue(lines[2].startswith("sarif-file="))
+        return (
+            lines[0].split("=", 1)[1],
+            json.loads(lines[1].split("=", 1)[1]),
+            lines[2].split("=", 1)[1],
+        )
 
-    def test_blocker_space_filename_annotations_and_comment(self):
+    def _output_file_formats(self, args):
+        formats = []
+        for idx, token in enumerate(args):
+            if token == "--output-file":
+                formats.append(args[idx + 1].split("=", 1)[0])
+        return formats
+
+    def test_blocker_space_filename_annotations_single_pass_and_comment(self):
         run = self.run_audit(DS_FILES="'blocked file.sql'\nok.sql", DS_ANNOTATIONS="True")
         self.assertEqual(run.returncode, 1, run.stderr)
-        has_issues, results = self.outputs()
+        has_issues, results, sarif_out = self.outputs()
         self.assertEqual(has_issues, "true")
+        self.assertEqual(sarif_out, "")
         self.assertEqual([item["file"] for item in results], ["blocked file.sql", "ok.sql"])
         self.assertEqual(results[0]["exit_code"], 1)
         self.assertEqual(results[0]["verdict"], "reject")
@@ -457,10 +1124,23 @@ class AuditStepTest(unittest.TestCase):
         self.assertIn("::error file=blocked file.sql", run.stdout)
         self.assertNotIn("::error file=ok.sql", run.stdout)
 
+        # Single-pass invariant: independent multi-file mode calls deltascope audit ONCE.
+        calls = self.workspace.audit_calls()
+        self.assertEqual(len(calls), 1)
+        call = calls[0]
+        self.assertEqual(call[call.index("--format") + 1], "json")
+        self.assertEqual(call[call.index("--order") + 1], "independent")
+        self.assertEqual(call[call.index("--sort") + 1], "lexical")
+        self.assertEqual(self._output_file_formats(call), ["github-summary", "github-actions"])
+        file_values = [call[i + 1] for i, token in enumerate(call) if token == "--file"]
+        self.assertEqual(file_values, ["blocked file.sql", "ok.sql"])
+
         summary = self.workspace.summary.read_text(encoding="utf-8")
-        self.assertIn("## File: blocked file.sql", summary)
-        self.assertIn("## File: ok.sql", summary)
         self.assertIn("## DeltaScope SQL Review", summary)
+        self.assertIn("## Files", summary)
+        self.assertIn("blocked file.sql", summary)
+        self.assertIn("ok.sql", summary)
+        self.assertIn("## Action Summary", summary)
 
         comment = self.workspace.comment.read_text(encoding="utf-8")
         self.assertTrue(comment.startswith(MARKER))
@@ -477,18 +1157,19 @@ class AuditStepTest(unittest.TestCase):
             DS_TARGET_VERSION="17.0.0", DS_ANNOTATIONS=" FALSE ",
         )
         self.assertEqual(run.returncode, 0, run.stderr)
-        has_issues, results = self.outputs()
+        has_issues, results, sarif_out = self.outputs()
         self.assertEqual(has_issues, "false")
+        self.assertEqual(sarif_out, "")
         self.assertEqual([item["file"] for item in results], ["migrations/2026 add index.sql"])
         self.assertEqual(run.stdout.strip(), "")
         calls = self.workspace.audit_calls()
-        for args in calls:
-            self.assertIn("--dialect", args)
-            self.assertEqual(args[args.index("--dialect") + 1], "postgresql")
-            self.assertEqual(args[args.index("--preset") + 1], "safety")
-            self.assertEqual(args[args.index("--target-version") + 1], "17.0.0")
-        formats = [args[args.index("--format") + 1] for args in calls]
-        self.assertEqual(formats, ["json", "github-summary"])
+        self.assertEqual(len(calls), 1)
+        args = calls[0]
+        self.assertEqual(args[args.index("--dialect") + 1], "postgresql")
+        self.assertEqual(args[args.index("--preset") + 1], "safety")
+        self.assertEqual(args[args.index("--target-version") + 1], "17.0.0")
+        self.assertEqual(args[args.index("--format") + 1], "json")
+        self.assertEqual(self._output_file_formats(args), ["github-summary"])
 
     def test_warning_threshold_and_config(self):
         self.workspace.set_sample({
@@ -500,11 +1181,14 @@ class AuditStepTest(unittest.TestCase):
         run = self.run_audit(DS_FILES="warn.sql", DS_FAIL_ON="warning",
                              DS_CONFIG="deltascope.yaml", DS_ANNOTATIONS="false")
         self.assertEqual(run.returncode, 1, run.stderr)
-        has_issues, results = self.outputs()
+        has_issues, results, _ = self.outputs()
         self.assertEqual(has_issues, "true")
         self.assertEqual(results[0]["verdict"], "review")
-        call = self.workspace.audit_calls()[0]
+        calls = self.workspace.audit_calls()
+        self.assertEqual(len(calls), 1)
+        call = calls[0]
         self.assertEqual(call[call.index("--config") + 1], "deltascope.yaml")
+        self.assertEqual(self.workspace.config_lint_calls(), [])
         comment = self.workspace.comment.read_text(encoding="utf-8")
         self.assertIn("- [warning] ddl.index.key&#95;length.max&#95;bytes.require: index key length", comment)
 
@@ -513,33 +1197,52 @@ class AuditStepTest(unittest.TestCase):
         self.assertEqual(run.returncode, 1)
         self.assertIn("Invalid files input", run.stderr)
 
-    def test_no_matches_is_clean(self):
-        run = self.run_audit(DS_FILES="missing/*.sql")
+    def test_no_matches_is_clean_and_writes_minimal_sarif_when_configured(self):
+        run = self.run_audit(DS_FILES="missing/*.sql", DS_SARIF_FILE="reports/empty.sarif")
         self.assertEqual(run.returncode, 0, run.stderr)
-        has_issues, results = self.outputs()
-        self.assertEqual((has_issues, results), ("false", []))
+        has_issues, results, sarif_out = self.outputs()
+        self.assertEqual((has_issues, results, sarif_out), ("false", [], "reports/empty.sarif"))
+        self.assertEqual(self.workspace.audit_calls(), [])
         self.assertIn("No files matched", self.workspace.summary.read_text(encoding="utf-8"))
         comment = self.workspace.comment.read_text(encoding="utf-8")
         self.assertIn("Audited files: 0", comment)
+        sarif_path = self.workspace.root / "reports/empty.sarif"
+        self.assertTrue(sarif_path.is_file())
+        sarif_doc = json.loads(sarif_path.read_text(encoding="utf-8"))
+        self.assertEqual(sarif_doc["version"], "2.1.0")
+        self.assertEqual(len(sarif_doc["runs"]), 1)
+        self.assertEqual(sarif_doc["runs"][0]["tool"]["driver"]["name"], "DeltaScope")
+        self.assertEqual(sarif_doc["runs"][0]["tool"]["driver"]["version"], "v1.3.0")
+        self.assertEqual(sarif_doc["runs"][0]["tool"]["driver"]["rules"], [])
+        self.assertEqual(sarif_doc["runs"][0]["results"], [])
+
+    def test_no_matches_without_sarif_leaves_sarif_output_empty(self):
+        run = self.run_audit(DS_FILES="missing/*.sql")
+        self.assertEqual(run.returncode, 0, run.stderr)
+        has_issues, results, sarif_out = self.outputs()
+        self.assertEqual((has_issues, results, sarif_out), ("false", [], ""))
 
     def test_invalid_annotations_fail_before_auditing(self):
         run = self.run_audit(DS_ANNOTATIONS="yes")
         self.assertEqual(run.returncode, 2)
         self.assertIn("annotations", run.stderr)
         self.assertEqual(run.stdout, "")
-        self.assertEqual(self.workspace.audit_calls(), [])
+        self.assertEqual(self.workspace.calls(), [])
         self.assertEqual(self.workspace.output.read_text(encoding="utf-8"), "")
         self.assertEqual(self.workspace.summary.read_text(encoding="utf-8"), "")
         self.assertFalse(self.workspace.comment.exists())
 
-    def test_invalid_fail_on_skips_renderers_and_logs_stderr_only(self):
-        run = self.run_audit(DS_FILES="ok.sql", DS_FAIL_ON="invalid")
+    def test_invalid_fail_on_skips_renderers_and_sarif_and_logs_stderr_only(self):
+        run = self.run_audit(DS_FILES="ok.sql", DS_FAIL_ON="invalid", DS_SARIF_FILE="reports/fail.sarif")
         self.assertEqual(run.returncode, 2)
         self.assertEqual(run.stderr, "invalid fail-on: private diagnostic\n")
         calls = self.workspace.audit_calls()
-        self.assertEqual([call[call.index("--format") + 1] for call in calls], ["json"])
-        has_issues, results = self.outputs()
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][calls[0].index("--format") + 1], "json")
+        has_issues, results, sarif_out = self.outputs()
         self.assertEqual(has_issues, "true")
+        self.assertEqual(sarif_out, "")
+        self.assertFalse((self.workspace.root / "reports/fail.sarif").exists())
         self.assertEqual(results, [{"file": "ok.sql", "exit_code": 2, "verdict": None,
                                     "coverage": None, "summary": None, "findings": []}])
         summary = self.workspace.summary.read_text(encoding="utf-8")
@@ -550,7 +1253,7 @@ class AuditStepTest(unittest.TestCase):
             self.assertNotIn("No findings.", surface)
             self.assertNotIn("private diagnostic", surface)
 
-    def test_exit_code_precedence_and_partial_result(self):
+    def test_exit_code_precedence_partial_and_internal_abort(self):
         self.workspace.set_sample({
             "a-internal.sql": {"exit_code": 3, "stderr": "internal diagnostic", "report": None},
             "z-partial.sql": {"exit_code": 2, "stderr": "partial diagnostic",
@@ -558,30 +1261,41 @@ class AuditStepTest(unittest.TestCase):
             "blocked file.sql": SAMPLE["blocked file.sql"],
             "ok.sql": SAMPLE["ok.sql"],
         })
-        for files, expected, codes in (
-            ("z-partial.sql 'blocked file.sql' ok.sql", 2, [1, 0, 2]),
-            ("*.sql", 3, [3, 1, 0, 2]),
-        ):
-            with self.subTest(expected=expected):
-                self.workspace.output.write_text("", encoding="utf-8")
-                self.workspace.log.write_text("", encoding="utf-8")
-                run = self.run_audit(DS_FILES=files)
-                self.assertEqual(run.returncode, expected)
-                self.assertIn("partial diagnostic", run.stderr)
-                has_issues, results = self.outputs()
-                self.assertEqual(has_issues, "true")
-                self.assertEqual([item["exit_code"] for item in results], codes)
-                comment = self.workspace.comment.read_text(encoding="utf-8")
-                self.assertIn("| z-partial.sql | review (exit 2) | 0 | 1 | 0 | incomplete |", comment)
-                if expected == 3:
-                    self.assertIn("internal diagnostic", run.stderr)
-                    self.assertIn("| a-internal.sql | Error (exit 3) |", comment)
-                    self.assertEqual([call[call.index("--format") + 1]
-                                      for call in self.workspace.audit_calls()
-                                      if call[call.index("--file") + 1] == "a-internal.sql"], ["json"])
-                for surface in (run.stdout, comment, json.dumps(results),
-                                self.workspace.summary.read_text(encoding="utf-8")):
-                    self.assertNotIn("diagnostic", surface)
+        # Renderable parse error preserves sibling files in a single pass.
+        run = self.run_audit(DS_FILES="z-partial.sql 'blocked file.sql' ok.sql", DS_SARIF_FILE="out/partial.sarif")
+        self.assertEqual(run.returncode, 2)
+        self.assertEqual(len(self.workspace.audit_calls()), 1)
+        self.assertIn("partial diagnostic", run.stderr)
+        has_issues, results, sarif_out = self.outputs()
+        self.assertEqual(has_issues, "true")
+        self.assertEqual(sarif_out, "out/partial.sarif")
+        self.assertTrue((self.workspace.root / "out/partial.sarif").is_file())
+        self.assertEqual([item["exit_code"] for item in results], [1, 0, 2])
+        comment = self.workspace.comment.read_text(encoding="utf-8")
+        self.assertIn("| z-partial.sql | review (exit 2) | 0 | 1 | 0 | incomplete |", comment)
+        for surface in (run.stdout, comment, json.dumps(results),
+                        self.workspace.summary.read_text(encoding="utf-8")):
+            self.assertNotIn("diagnostic", surface)
+
+        # Runtime exit 3 aborts batch fail-closed without writing SARIF or leaking stderr.
+        self.workspace.output.write_text("", encoding="utf-8")
+        self.workspace.summary.write_text("", encoding="utf-8")
+        self.workspace.log.write_text("", encoding="utf-8")
+        run3 = self.run_audit(DS_FILES="*.sql", DS_SARIF_FILE="out/internal.sarif")
+        self.assertEqual(run3.returncode, 3)
+        self.assertEqual(len(self.workspace.audit_calls()), 1)
+        self.assertIn("internal diagnostic", run3.stderr)
+        has_issues3, results3, sarif_out3 = self.outputs()
+        self.assertEqual(has_issues3, "true")
+        self.assertEqual(sarif_out3, "")
+        self.assertFalse((self.workspace.root / "out/internal.sarif").exists())
+        self.assertEqual(results3, [{"file": "(batch)", "exit_code": 3, "verdict": None,
+                                     "coverage": None, "summary": None, "findings": []}])
+        comment3 = self.workspace.comment.read_text(encoding="utf-8")
+        self.assertIn("| (batch) | Error (exit 3) |", comment3)
+        for surface in (run3.stdout, comment3, json.dumps(results3),
+                        self.workspace.summary.read_text(encoding="utf-8")):
+            self.assertNotIn("diagnostic", surface)
 
     def test_nullable_findings_escaped_markdown_and_finding_limits(self):
         file = "review | <b>_x.sql"
@@ -594,6 +1308,7 @@ class AuditStepTest(unittest.TestCase):
         self.workspace.set_sample({file: report, "ok.sql": clean})
         run = self.run_audit(DS_FILES=f"ok.sql\n'{file}'", DS_ANNOTATIONS="false")
         self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(len(self.workspace.audit_calls()), 1)
         self.assertEqual(self.outputs()[1][1]["findings"], report["global_findings"])
         comment = self.workspace.comment.read_text(encoding="utf-8")
         escaped_file = "review &#124; &lt;b&gt;&#95;x.sql"
@@ -606,16 +1321,19 @@ class AuditStepTest(unittest.TestCase):
         self.assertEqual(comment.count("- [warning]"), 15)
         self.assertIn("Showing 15 of 16 blockers and warnings.", comment)
 
-    def test_file_table_cap_prioritizes_problem_files(self):
+    def test_file_table_cap_prioritizes_problem_files_in_single_pass(self):
         sample = {f"clean-{i:02}.sql": SAMPLE["ok.sql"] for i in range(51)}
         sample.update({
             "z-review.sql": result("review", "unverified", 0, 0, 0, []),
             "z-reject.sql": SAMPLE["blocked file.sql"],
-            "z-error.sql": {"exit_code": 2, "stderr": "parse failure", "report": None},
+            "z-error.sql": {"exit_code": 2, "stderr": "parse failure",
+                            "report": result("review", "incomplete", 0, 0, 0, [])},
         })
         self.workspace.set_sample(sample)
         run = self.run_audit(DS_FILES="clean-*.sql z-*.sql", DS_ANNOTATIONS="false")
         self.assertEqual(run.returncode, 2, run.stderr)
+        # 54 files audited in ONE CLI invocation instead of 3*54=162!
+        self.assertEqual(len(self.workspace.audit_calls()), 1)
         self.assertEqual(len(self.outputs()[1]), 54)
         comment = self.workspace.comment.read_text(encoding="utf-8")
         rows = [line for line in comment.splitlines() if line.startswith("| ")][2:]
@@ -630,6 +1348,7 @@ class AuditStepTest(unittest.TestCase):
         self.workspace.set_sample({"large.sql": result("reject", "complete", 15, 0, 0, findings)})
         run = self.run_audit(DS_FILES="large.sql", DS_ANNOTATIONS="false")
         self.assertEqual(run.returncode, 1, run.stderr)
+        self.assertEqual(len(self.workspace.audit_calls()), 1)
         self.assertEqual(self.outputs()[1][0]["findings"], findings)
         comment = self.workspace.comment.read_text(encoding="utf-8")
         self.assertLessEqual(len(comment), 60_000)
@@ -642,12 +1361,23 @@ class AuditStepTest(unittest.TestCase):
         self.assertTrue(all(line.endswith("&#42;...") for line in bullets))
 
     def test_invalid_new_inputs_fail_before_auditing(self):
+        existing_dir = self.workspace.root / "existing-dir"
+        existing_dir.mkdir()
         for key, bad_value, expected_token in (
             ("DS_MIGRATION_FORMAT", "liquibase", "migration-format"),
             ("DS_ORDER", "parallel", "order"),
             ("DS_SORT", "natural", "sort"),
             ("DS_GIT_DIFF", "--output=/tmp/x", "git-diff"),
             ("DS_GIT_DIFF", "main\nHEAD", "git-diff"),
+            ("DS_GIT_DIFF", "main\r", "git-diff"),
+            ("DS_CONFIG_LINT", "warn", "config-lint"),
+            ("DS_CONFIG_LINT", "yes", "config-lint"),
+            ("DS_SARIF_FILE", "-leading-dash.sarif", "sarif-file"),
+            ("DS_SARIF_FILE", "bad\npath.sarif", "sarif-file"),
+            ("DS_SARIF_FILE", "bad\rpath.sarif", "sarif-file"),
+            ("DS_SARIF_FILE", "reports/", "sarif-file"),
+            ("DS_SARIF_FILE", "existing-dir", "sarif-file"),
+            ("DS_SARIF_FILE", "ok.sql/out.sarif", "sarif-file"),
         ):
             with self.subTest(key=key, bad_value=bad_value):
                 self.workspace.output.write_text("", encoding="utf-8")
@@ -658,12 +1388,12 @@ class AuditStepTest(unittest.TestCase):
                 run = self.run_audit(**{key: bad_value})
                 self.assertEqual(run.returncode, 2)
                 self.assertIn(expected_token, run.stderr)
-                self.assertEqual(self.workspace.audit_calls(), [])
+                self.assertEqual(self.workspace.calls(), [])
                 self.assertEqual(self.workspace.output.read_text(encoding="utf-8"), "")
                 self.assertEqual(self.workspace.summary.read_text(encoding="utf-8"), "")
                 self.assertFalse(self.workspace.comment.exists())
 
-    def test_migration_format_and_numeric_sort_in_independent_mode(self):
+    def test_migration_format_and_numeric_sort_in_independent_single_pass(self):
         names = [
             "db/migrations/00009_ninth.sql",
             "db/migrations/00010_tenth.sql",
@@ -678,7 +1408,7 @@ class AuditStepTest(unittest.TestCase):
             DS_ANNOTATIONS="false",
         )
         self.assertEqual(run.returncode, 0, run.stderr)
-        has_issues, results = self.outputs()
+        has_issues, results, _ = self.outputs()
         self.assertEqual(has_issues, "false")
         self.assertEqual([item["file"] for item in results], [
             "db/migrations/0001_first.sql",
@@ -687,11 +1417,13 @@ class AuditStepTest(unittest.TestCase):
             "db/migrations/00010_tenth.sql",
         ])
         calls = self.workspace.audit_calls()
-        for args in calls:
-            self.assertIn("--migration-format", args)
-            self.assertEqual(args[args.index("--migration-format") + 1], "goose")
+        self.assertEqual(len(calls), 1)
+        args = calls[0]
+        self.assertEqual(args[args.index("--order") + 1], "independent")
+        self.assertEqual(args[args.index("--sort") + 1], "numeric")
+        self.assertEqual(args[args.index("--migration-format") + 1], "goose")
 
-    def test_ordered_git_diff_batch_mode_maps_per_file_results_and_annotations(self):
+    def test_ordered_git_diff_batch_mode_single_pass_with_sarif(self):
         batch_report = {
             "verdict": "reject",
             "coverage": {"status": "complete"},
@@ -746,10 +1478,12 @@ class AuditStepTest(unittest.TestCase):
             DS_SORT="numeric",
             DS_GIT_DIFF="origin/main...HEAD",
             DS_MIGRATION_FORMAT="dbmate",
+            DS_SARIF_FILE="artifacts/security/deltascope.sarif",
         )
         self.assertEqual(run.returncode, 1, run.stderr)
-        has_issues, results = self.outputs()
+        has_issues, results, sarif_out = self.outputs()
         self.assertEqual(has_issues, "true")
+        self.assertEqual(sarif_out, "artifacts/security/deltascope.sarif")
         self.assertEqual([item["file"] for item in results], [
             "db/migrations/00009_add_col.sql",
             "db/migrations/00010_bad_delete.sql",
@@ -758,10 +1492,13 @@ class AuditStepTest(unittest.TestCase):
         self.assertNotIn("secret_users", json.dumps(results))
         self.assertIn("::error file=db/migrations/00010_bad_delete.sql,line=7,col=1", run.stdout)
 
+        # Single-pass invariant: ordered + git-diff + annotations + summary + sarif in ONE call.
         calls = self.workspace.audit_calls()
-        self.assertEqual([args[args.index("--format") + 1] for args in calls],
-                         ["json", "github-actions", "github-summary"])
+        self.assertEqual(len(calls), 1)
         json_args = calls[0]
+        self.assertEqual(json_args[json_args.index("--format") + 1], "json")
+        self.assertEqual(self._output_file_formats(json_args),
+                         ["github-summary", "github-actions", "sarif"])
         file_values = [json_args[i + 1] for i, token in enumerate(json_args) if token == "--file"]
         self.assertEqual(file_values, [
             "db/migrations/0001_init.sql",
@@ -772,6 +1509,13 @@ class AuditStepTest(unittest.TestCase):
         self.assertEqual(json_args[json_args.index("--sort") + 1], "numeric")
         self.assertEqual(json_args[json_args.index("--git-diff") + 1], "origin/main...HEAD")
         self.assertEqual(json_args[json_args.index("--migration-format") + 1], "dbmate")
+
+        sarif_path = self.workspace.root / "artifacts/security/deltascope.sarif"
+        self.assertTrue(sarif_path.is_file())
+        sarif_doc = json.loads(sarif_path.read_text(encoding="utf-8"))
+        self.assertEqual(sarif_doc["version"], "2.1.0")
+        self.assertEqual(len(sarif_doc["runs"][0]["results"]), 1)
+        self.assertEqual(sarif_doc["runs"][0]["results"][0]["ruleId"], "dml.where.require")
 
         comment = self.workspace.comment.read_text(encoding="utf-8")
         self.assertIn("- Order: ordered", comment)
@@ -824,7 +1568,7 @@ class AuditStepTest(unittest.TestCase):
             comment,
         )
 
-    def test_git_diff_zero_changed_sql_passes_cleanly(self):
+    def test_git_diff_zero_changed_sql_passes_cleanly_with_sarif(self):
         self.workspace.set_sample({
             "db/migrations/0001_init.sql": SAMPLE["ok.sql"],
             "__batch__": {
@@ -835,28 +1579,38 @@ class AuditStepTest(unittest.TestCase):
                 "global_findings": [],
             },
         })
-        run = self.run_audit(DS_FILES="db/migrations/*.sql", DS_ORDER="ordered",
-                             DS_GIT_DIFF="origin/main...HEAD")
+        run = self.run_audit(
+            DS_FILES="db/migrations/*.sql", DS_ORDER="ordered",
+            DS_GIT_DIFF="origin/main...HEAD", DS_SARIF_FILE="reports/zero.sarif",
+        )
         self.assertEqual(run.returncode, 0, run.stderr)
-        has_issues, results = self.outputs()
-        self.assertEqual((has_issues, results), ("false", []))
-        self.assertEqual([args[args.index("--format") + 1] for args in self.workspace.audit_calls()], ["json"])
+        has_issues, results, sarif_out = self.outputs()
+        self.assertEqual((has_issues, results, sarif_out), ("false", [], "reports/zero.sarif"))
+        self.assertEqual(len(self.workspace.audit_calls()), 1)
+        sarif_doc = json.loads((self.workspace.root / "reports/zero.sarif").read_text(encoding="utf-8"))
+        self.assertEqual(sarif_doc["version"], "2.1.0")
+        self.assertEqual(sarif_doc["runs"][0]["results"], [])
         self.assertIn("No changed SQL files matched", self.workspace.summary.read_text(encoding="utf-8"))
         comment = self.workspace.comment.read_text(encoding="utf-8")
         self.assertIn("## DeltaScope SQL Audit — Passed", comment)
         self.assertIn("- Audited files: 0", comment)
         self.assertIn("| No changed SQL files matched | — | — | — | — | — |", comment)
 
-    def test_git_diff_cli_error_fails_closed_without_leaking_stderr(self):
+    def test_git_diff_cli_error_fails_closed_without_sarif_or_leaking_stderr(self):
         self.workspace.set_sample({
             "db/migrations/0001_init.sql": SAMPLE["ok.sql"],
             "__batch__": {"exit_code": 2, "stderr": "git diff failed: private rev", "report": None},
         })
-        run = self.run_audit(DS_FILES="db/migrations/*.sql", DS_GIT_DIFF="bad..range")
+        run = self.run_audit(
+            DS_FILES="db/migrations/*.sql", DS_GIT_DIFF="bad..range",
+            DS_SARIF_FILE="reports/bad-diff.sarif",
+        )
         self.assertEqual(run.returncode, 2)
         self.assertIn("git diff failed: private rev", run.stderr)
-        has_issues, results = self.outputs()
+        has_issues, results, sarif_out = self.outputs()
         self.assertEqual(has_issues, "true")
+        self.assertEqual(sarif_out, "")
+        self.assertFalse((self.workspace.root / "reports/bad-diff.sarif").exists())
         self.assertEqual(results[0]["exit_code"], 2)
         self.assertIsNone(results[0]["verdict"])
         summary = self.workspace.summary.read_text(encoding="utf-8")
@@ -865,6 +1619,353 @@ class AuditStepTest(unittest.TestCase):
         self.assertIn("| git-diff:bad..range | Error (exit 2) |", comment)
         for surface in (run.stdout, summary, comment, json.dumps(results)):
             self.assertNotIn("private rev", surface)
+
+    def test_config_lint_modes_and_skip_without_config(self):
+        # 1. config-lint=true without config prints skip note and continues audit.
+        run_skip = self.run_audit(DS_FILES="ok.sql", DS_CONFIG="", DS_CONFIG_LINT="true")
+        self.assertEqual(run_skip.returncode, 0, run_skip.stderr)
+        self.assertIn("No config file specified; skipping config lint.", run_skip.stdout)
+        self.assertEqual(self.workspace.config_lint_calls(), [])
+        self.assertEqual(len(self.workspace.audit_calls()), 1)
+
+        # 2. config-lint=true with config and preset passes --file and --preset without --strict.
+        self.workspace.output.write_text("", encoding="utf-8")
+        self.workspace.summary.write_text("", encoding="utf-8")
+        self.workspace.log.write_text("", encoding="utf-8")
+        run_true = self.run_audit(
+            DS_FILES="ok.sql", DS_CONFIG="deltascope.yaml",
+            DS_PRESET="safety", DS_CONFIG_LINT=" True ",
+        )
+        self.assertEqual(run_true.returncode, 0, run_true.stderr)
+        lint_calls = self.workspace.config_lint_calls()
+        self.assertEqual(lint_calls, [["config", "lint", "--file", "deltascope.yaml", "--preset", "safety"]])
+        self.assertEqual(len(self.workspace.audit_calls()), 1)
+
+        # 3. config-lint=strict passes --strict and runs audit when lint passes.
+        self.workspace.output.write_text("", encoding="utf-8")
+        self.workspace.summary.write_text("", encoding="utf-8")
+        self.workspace.log.write_text("", encoding="utf-8")
+        run_strict = self.run_audit(
+            DS_FILES="ok.sql", DS_CONFIG="deltascope.yaml",
+            DS_CONFIG_LINT=" STRICT ",
+        )
+        self.assertEqual(run_strict.returncode, 0, run_strict.stderr)
+        self.assertEqual(self.workspace.config_lint_calls(),
+                         [["config", "lint", "--file", "deltascope.yaml", "--strict"]])
+        self.assertEqual(len(self.workspace.audit_calls()), 1)
+
+    def test_config_lint_failure_aborts_audit_without_leaking_config_details(self):
+        sample = dict(SAMPLE)
+        sample["__config_lint__"] = {
+            "exit_code": 2,
+            "stdout": "Config OK with warnings\n- secret_rule_name replaces the whole rule policy\n",
+            "stderr": "private local yaml path /etc/internal/secret-policy.yaml invalid param\n",
+        }
+        self.workspace.set_sample(sample)
+        run = self.run_audit(
+            DS_FILES="ok.sql",
+            DS_CONFIG="internal-secret-config.yaml",
+            DS_PRESET="standard",
+            DS_CONFIG_LINT="strict",
+            DS_SARIF_FILE="reports/lint-failed.sarif",
+        )
+        self.assertEqual(run.returncode, 2)
+        # Job log gets CLI output for operator debugging.
+        self.assertIn("secret_rule_name", run.stdout)
+        self.assertIn("secret-policy.yaml", run.stderr)
+        # SQL audit must NOT run and SARIF must NOT be written.
+        self.assertEqual(len(self.workspace.config_lint_calls()), 1)
+        self.assertEqual(self.workspace.audit_calls(), [])
+        self.assertFalse((self.workspace.root / "reports/lint-failed.sarif").exists())
+
+        has_issues, results, sarif_out = self.outputs()
+        self.assertEqual((has_issues, results, sarif_out), ("true", [], ""))
+
+        expected_msg = "Policy config lint failed (CLI exit 2). See the job log for details."
+        summary = self.workspace.summary.read_text(encoding="utf-8")
+        comment = self.workspace.comment.read_text(encoding="utf-8")
+        self.assertIn(expected_msg, summary)
+        self.assertTrue(comment.startswith(MARKER))
+        self.assertIn("## DeltaScope SQL Audit — Failed", comment)
+        self.assertIn("- Preset: standard", comment)
+        self.assertIn(expected_msg, comment)
+
+        # Neither summary, PR comment, nor outputs may leak local config details or paths.
+        for surface in (summary, comment, json.dumps(results)):
+            for secret_text in ("secret_rule_name", "secret-policy.yaml", "internal-secret-config.yaml", "invalid param"):
+                self.assertNotIn(secret_text, surface)
+
+
+class RealCLISmokeTest(unittest.TestCase):
+    """End-to-end smoke tests executing action.yml's audit step with a real compiled deltascope binary."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.audit_body = extract_run(ACTION.read_text(encoding="utf-8"), "audit")
+        cls.build_tmp = tempfile.mkdtemp(prefix="deltascope-action-real-cli-")
+        cls.binary = Path(cls.build_tmp) / "deltascope"
+        env = os.environ.copy()
+        env["CGO_ENABLED"] = "0"
+        build = subprocess.run(
+            [
+                "go", "build",
+                "-ldflags", "-X github.com/Fanduzi/DeltaScope/internal/interfaces/cli.Version=v1.3.0-smoke",
+                "-o", str(cls.binary),
+                "./cmd/deltascope",
+            ],
+            cwd=ROOT,
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if build.returncode != 0:
+            shutil.rmtree(cls.build_tmp, ignore_errors=True)
+            raise AssertionError(f"failed to build real deltascope CLI:\n{build.stdout}\n{build.stderr}")
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.build_tmp, ignore_errors=True)
+
+    def _run_real(self, workspace, **values):
+        base = {
+            "DS_BINARY": str(self.binary),
+            "DS_VERSION": "v1.3.0-smoke",
+            "DS_FILES": "migrations/*.sql",
+            "DS_DIALECT": "mysql",
+            "DS_PRESET": "",
+            "DS_TARGET_VERSION": "",
+            "DS_FAIL_ON": "blocker",
+            "DS_CONFIG": "",
+            "DS_CONFIG_LINT": "false",
+            "DS_ORDER": "independent",
+            "DS_SORT": "numeric",
+            "DS_GIT_DIFF": "",
+            "DS_ANNOTATIONS": "true",
+            "DS_SARIF_FILE": "",
+        }
+        base.update(values)
+        return workspace.run_script(self.audit_body, **base)
+
+    def _parse_outputs(self, workspace):
+        lines = workspace.output.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 3, lines)
+        return (
+            lines[0].split("=", 1)[1],
+            json.loads(lines[1].split("=", 1)[1]),
+            lines[2].split("=", 1)[1],
+        )
+
+    def test_real_cli_independent_multi_file_single_pass_with_sarif(self):
+        workspace = Workspace()
+        self.addCleanup(workspace.cleanup)
+        mig = workspace.root / "migrations"
+        mig.mkdir()
+        (mig / "0001_init.sql").write_text(
+            "CREATE TABLE users (\n"
+            "  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT 'id',\n"
+            "  name VARCHAR(64) NOT NULL COMMENT 'name'\n"
+            ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='users';\n",
+            encoding="utf-8",
+        )
+        (mig / "0002_bad_delete.sql").write_text(
+            "DELETE FROM users;\n",
+            encoding="utf-8",
+        )
+
+        run = self._run_real(workspace, DS_SARIF_FILE="reports/independent.sarif")
+        self.assertEqual(run.returncode, 1, run.stderr)
+        has_issues, results, sarif_out = self._parse_outputs(workspace)
+        self.assertEqual(has_issues, "true")
+        self.assertEqual(sarif_out, "reports/independent.sarif")
+        self.assertEqual([r["file"] for r in results], [
+            "migrations/0001_init.sql",
+            "migrations/0002_bad_delete.sql",
+        ])
+        self.assertEqual(results[0]["exit_code"], 0)
+        self.assertEqual(results[1]["exit_code"], 1)
+        self.assertEqual(results[1]["verdict"], "reject")
+        self.assertTrue(any(f["rule_id"] == "dml.where.require" for f in results[1]["findings"]))
+        self.assertNotIn("DELETE FROM users", json.dumps(results))
+
+        self.assertIn("::error file=migrations/0002_bad_delete.sql", run.stdout)
+        summary = workspace.summary.read_text(encoding="utf-8")
+        self.assertIn("## DeltaScope SQL Review", summary)
+        self.assertIn("## Files", summary)
+        self.assertIn("## Action Summary", summary)
+        self.assertIn("dml.where.require", summary)
+
+        sarif_doc = json.loads((workspace.root / "reports/independent.sarif").read_text(encoding="utf-8"))
+        self.assertEqual(sarif_doc["version"], "2.1.0")
+        self.assertEqual(sarif_doc["runs"][0]["tool"]["driver"]["name"], "DeltaScope")
+        self.assertEqual(sarif_doc["runs"][0]["tool"]["driver"]["version"], "v1.3.0-smoke")
+        self.assertTrue(any(r["ruleId"] == "dml.where.require" for r in sarif_doc["runs"][0]["results"]))
+
+        comment = workspace.comment.read_text(encoding="utf-8")
+        self.assertIn("## DeltaScope SQL Audit — Failed", comment)
+        self.assertIn("migrations/0002&#95;bad&#95;delete.sql", comment)
+        self.assertNotIn("DELETE FROM users", comment)
+
+    def test_real_cli_ordered_numeric_shrink_and_sarif(self):
+        workspace = Workspace()
+        self.addCleanup(workspace.cleanup)
+        mig = workspace.root / "migrations"
+        mig.mkdir()
+        (mig / "0001_init.sql").write_text(
+            "CREATE TABLE users (\n"
+            "  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY COMMENT 'id',\n"
+            "  name VARCHAR(20) NOT NULL COMMENT 'name'\n"
+            ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='users';\n",
+            encoding="utf-8",
+        )
+        (mig / "0008_widen.sql").write_text(
+            "ALTER TABLE users MODIFY COLUMN name VARCHAR(30) NOT NULL COMMENT 'name';\n",
+            encoding="utf-8",
+        )
+        (mig / "00009_shrink.sql").write_text(
+            "ALTER TABLE users MODIFY COLUMN name VARCHAR(15) NOT NULL COMMENT 'name';\n",
+            encoding="utf-8",
+        )
+
+        run = self._run_real(
+            workspace,
+            DS_ORDER="ordered",
+            DS_SORT="numeric",
+            DS_SARIF_FILE="out/ordered.sarif",
+        )
+        self.assertEqual(run.returncode, 1, run.stderr)
+        has_issues, results, sarif_out = self._parse_outputs(workspace)
+        self.assertEqual(has_issues, "true")
+        self.assertEqual(sarif_out, "out/ordered.sarif")
+        self.assertEqual([r["file"] for r in results], [
+            "migrations/0001_init.sql",
+            "migrations/0008_widen.sql",
+            "migrations/00009_shrink.sql",
+        ])
+        self.assertTrue(any(
+            f["rule_id"] == "ddl.alter.modify_column.compatibility.require"
+            for f in results[2]["findings"]
+        ))
+        sarif_doc = json.loads((workspace.root / "out/ordered.sarif").read_text(encoding="utf-8"))
+        self.assertTrue(any(
+            r["ruleId"] == "ddl.alter.modify_column.compatibility.require"
+            for r in sarif_doc["runs"][0]["results"]
+        ))
+
+    def test_real_cli_config_lint_true_and_strict_no_leak(self):
+        workspace = Workspace()
+        self.addCleanup(workspace.cleanup)
+        mig = workspace.root / "migrations"
+        mig.mkdir()
+        (mig / "0001_ok.sql").write_text("SELECT 1;\n", encoding="utf-8")
+        # Omitting `level` on a rule override triggers a replacement-hazard lint warning.
+        (workspace.root / "deltascope.yaml").write_text(
+            "rules:\n"
+            "  dml.where.require:\n"
+            "    enabled: true\n",
+            encoding="utf-8",
+        )
+
+        # config-lint=true warns in log (exit 0) and continues auditing.
+        run_true = self._run_real(
+            workspace,
+            DS_CONFIG="deltascope.yaml",
+            DS_CONFIG_LINT="true",
+            DS_SARIF_FILE="out/lint-ok.sarif",
+        )
+        self.assertEqual(run_true.returncode, 0, run_true.stderr)
+        self.assertIn("Config OK with warnings", run_true.stdout)
+        has_issues, results, sarif_out = self._parse_outputs(workspace)
+        self.assertEqual((has_issues, len(results), sarif_out), ("false", 1, "out/lint-ok.sarif"))
+        self.assertTrue((workspace.root / "out/lint-ok.sarif").is_file())
+
+        # config-lint=strict fails (exit 2), aborts audit, writes no SARIF, and hides details from PR comment.
+        workspace.output.write_text("", encoding="utf-8")
+        workspace.summary.write_text("", encoding="utf-8")
+        run_strict = self._run_real(
+            workspace,
+            DS_CONFIG="deltascope.yaml",
+            DS_CONFIG_LINT="strict",
+            DS_SARIF_FILE="out/lint-strict.sarif",
+        )
+        self.assertEqual(run_strict.returncode, 2)
+        self.assertIn("dml.where.require", run_strict.stdout)
+        has_issues_s, results_s, sarif_out_s = self._parse_outputs(workspace)
+        self.assertEqual((has_issues_s, results_s, sarif_out_s), ("true", [], ""))
+        self.assertFalse((workspace.root / "out/lint-strict.sarif").exists())
+        comment = workspace.comment.read_text(encoding="utf-8")
+        summary = workspace.summary.read_text(encoding="utf-8")
+        self.assertIn("Policy config lint failed (CLI exit 2). See the job log for details.", comment)
+        self.assertIn("Policy config lint failed (CLI exit 2). See the job log for details.", summary)
+        self.assertNotIn("dml.where.require", comment)
+        self.assertNotIn("replaces the whole rule policy", comment)
+        self.assertNotIn("dml.where.require", summary)
+
+    def test_real_cli_git_diff_zero_changed_and_parse_error_and_invalid_flag(self):
+        workspace = Workspace()
+        self.addCleanup(workspace.cleanup)
+
+        def git(*args):
+            subprocess.run(["git", *args], cwd=workspace.root, check=True, capture_output=True, text=True)
+
+        git("init", "-b", "main")
+        git("config", "user.email", "test@example.com")
+        git("config", "user.name", "DeltaScope Test")
+        git("config", "commit.gpgsign", "false")
+        mig = workspace.root / "migrations"
+        mig.mkdir()
+        (mig / "0001_init.sql").write_text("SELECT 1;\n", encoding="utf-8")
+        (workspace.root / "README.md").write_text("# v1\n", encoding="utf-8")
+        git("add", ".")
+        git("commit", "-m", "init")
+        (workspace.root / "README.md").write_text("# v2\n", encoding="utf-8")
+        git("add", ".")
+        git("commit", "-m", "docs only")
+
+        run_zero = self._run_real(
+            workspace,
+            DS_ORDER="ordered",
+            DS_GIT_DIFF="HEAD~1..HEAD",
+            DS_SARIF_FILE="reports/zero-diff.sarif",
+        )
+        self.assertEqual(run_zero.returncode, 0, run_zero.stderr)
+        has_issues, results, sarif_out = self._parse_outputs(workspace)
+        self.assertEqual((has_issues, results, sarif_out), ("false", [], "reports/zero-diff.sarif"))
+        sarif_doc = json.loads((workspace.root / "reports/zero-diff.sarif").read_text(encoding="utf-8"))
+        self.assertEqual(sarif_doc["version"], "2.1.0")
+        self.assertEqual(sarif_doc["runs"][0]["tool"]["driver"]["version"], "v1.3.0-smoke")
+        self.assertEqual(sarif_doc["runs"][0]["results"], [])
+        self.assertIn("No changed SQL files matched", workspace.summary.read_text(encoding="utf-8"))
+
+        # Renderable parse error writes SARIF with parser_error and preserves sibling file.
+        workspace.output.write_text("", encoding="utf-8")
+        workspace.summary.write_text("", encoding="utf-8")
+        (mig / "0002_bad.sql").write_text("SELECT FROM ;\n", encoding="utf-8")
+        run_parse = self._run_real(
+            workspace,
+            DS_GIT_DIFF="",
+            DS_SARIF_FILE="reports/parse-error.sarif",
+        )
+        self.assertEqual(run_parse.returncode, 2)
+        has_issues_p, results_p, sarif_out_p = self._parse_outputs(workspace)
+        self.assertEqual(has_issues_p, "true")
+        self.assertEqual(sarif_out_p, "reports/parse-error.sarif")
+        self.assertEqual([r["exit_code"] for r in results_p], [0, 2])
+        sarif_parse = json.loads((workspace.root / "reports/parse-error.sarif").read_text(encoding="utf-8"))
+        self.assertTrue(any(r["ruleId"] == "parser_error" for r in sarif_parse["runs"][0]["results"]))
+
+        # Unrenderable CLI failure (missing config) must NOT write SARIF and keeps sarif-file output empty.
+        workspace.output.write_text("", encoding="utf-8")
+        workspace.summary.write_text("", encoding="utf-8")
+        run_bad_cfg = self._run_real(
+            workspace,
+            DS_CONFIG="does-not-exist.yaml",
+            DS_SARIF_FILE="reports/should-not-exist.sarif",
+        )
+        self.assertEqual(run_bad_cfg.returncode, 2)
+        has_issues_b, _, sarif_out_b = self._parse_outputs(workspace)
+        self.assertEqual((has_issues_b, sarif_out_b), ("true", ""))
+        self.assertFalse((workspace.root / "reports/should-not-exist.sarif").exists())
 
 
 class CommentUpsertTest(unittest.TestCase):
