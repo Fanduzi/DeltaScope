@@ -269,3 +269,54 @@ func TestParseConnectTimeoutTreatsZeroAsUnset(t *testing.T) {
 		t.Errorf("expected 0, got %v", d)
 	}
 }
+
+func TestValidateConnectionInputAcceptsTLSFieldsWithHostUser(t *testing.T) {
+	t.Parallel()
+
+	err := ValidateConnectionInput(ConnectionInput{
+		Host:      "db.example.com",
+		User:      "audit",
+		TLSMode:   "enabled",
+		TLSCAFile: "/etc/ssl/ca.pem",
+	})
+	if err != nil {
+		t.Fatalf("expected valid connection with host/user and TLS fields, got: %v", err)
+	}
+}
+
+func TestValidateConnectionInputRejectsTLSOnlyAsIncompleteNotEmpty(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name  string
+		input ConnectionInput
+	}{
+		{
+			name:  "tls_mode_only",
+			input: ConnectionInput{TLSMode: "enabled"},
+		},
+		{
+			name:  "tls_ca_file_only",
+			input: ConnectionInput{TLSCAFile: "/etc/ssl/ca.pem"},
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			err := ValidateConnectionInput(tc.input)
+			if err == nil {
+				t.Fatal("expected incomplete connection validation error")
+			}
+			if got := err.Error(); got != "connection must include host/user, socket/user, or connection_ref" {
+				t.Fatalf("unexpected error: %q", got)
+			}
+			var inputErr *ConnectionInputError
+			if !errors.As(err, &inputErr) || inputErr.Kind != ErrorKindValidation {
+				t.Fatalf("expected typed validation error, got %#v", err)
+			}
+		})
+	}
+}

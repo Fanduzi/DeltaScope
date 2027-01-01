@@ -62,6 +62,7 @@ func auditToolDiagnosticFailure(err error, result AuditSQLResult) *sdkmcp.CallTo
 func mapAuditToolErrorMessage(err error, code string) string {
 	var pgCapability *appaudit.PostgreSQLCapabilityBoundaryError
 	var prepErr *auditmeta.Error
+	var resolveErr *connresolve.Error
 	switch {
 	case errors.Is(err, appaudit.ErrEmptySQL):
 		return "audit SQL must not be empty"
@@ -97,7 +98,15 @@ func mapAuditToolErrorMessage(err error, code string) string {
 			return "connection.database is required when connection.schema is set for PostgreSQL"
 		case auditmeta.ErrorMySQLDatabaseSchemaConflict:
 			return "connection.database and connection.schema must match for MySQL and TiDB"
+		case auditmeta.ErrorConnectionOpen:
+			if msg := mapTLSOpenErrorMessage(prepErr); msg != "" {
+				return msg
+			}
 		}
+	case errors.As(err, &resolveErr):
+		return mapConnresolveToolMessage(resolveErr)
+	case errors.Is(err, errConnectionTLSNoSocket):
+		return errConnectionTLSNoSocket.Error()
 	}
 
 	switch code {
@@ -124,6 +133,48 @@ func mapAuditToolErrorMessage(err error, code string) string {
 	}
 }
 
+func mapConnresolveToolMessage(err *connresolve.Error) string {
+	switch err.Code {
+	case connresolve.CodeSocketTCPConflict:
+		return "connection socket cannot be combined with host/port TCP options"
+	case connresolve.CodeTimeout:
+		return "connection connect_timeout must be a valid positive duration such as 5s"
+	case connresolve.CodePasswordSource:
+		return "connection password sources are mutually exclusive"
+	case connresolve.CodeTLSMode:
+		return "invalid connection tls_mode: must be disabled or enabled"
+	case connresolve.CodeTLSCARequiresEnabled:
+		return "connection tls_ca_file requires tls_mode=enabled"
+	case connresolve.CodeTLSRequiresHost, connresolve.CodeTLSRequiresUser:
+		return "connection tls_mode=enabled requires host and user"
+	case connresolve.CodeTLSNoSocket:
+		return "connection tls_mode=enabled cannot be used with socket"
+	case connresolve.CodeTLSCAPath, connresolve.CodeTLSCARead:
+		return "connection tls_ca_file cannot be read"
+	case connresolve.CodeTLSCAPEM:
+		return "connection tls_ca_file is not a valid PEM certificate"
+	default:
+		return "invalid connection settings"
+	}
+}
+
+func mapTLSOpenErrorMessage(err error) string {
+	switch connresolve.Classify(err) {
+	case connresolve.ClassTLSHostname:
+		return "TLS hostname mismatch"
+	case connresolve.ClassTLSUnknownCA:
+		return "TLS unknown certificate authority"
+	case connresolve.ClassTLSNotOffered:
+		return "TLS server did not offer TLS"
+	case connresolve.ClassTLSCertificate:
+		return "TLS certificate verification failed"
+	case connresolve.ClassTLSHandshake:
+		return "TLS handshake failed"
+	default:
+		return ""
+	}
+}
+
 func mapAuditToolError(err error) string {
 	var prepErr *auditmeta.Error
 	if errors.As(err, &prepErr) {
@@ -142,6 +193,11 @@ func mapAuditToolError(err error) string {
 		case auditmeta.ErrorSchemaLookupFailed, auditmeta.ErrorDialectDetect:
 			return "connection_failed"
 		}
+	}
+
+	var resolveErr *connresolve.Error
+	if errors.As(err, &resolveErr) || errors.Is(err, errConnectionTLSNoSocket) {
+		return "connection_invalid"
 	}
 
 	switch {
