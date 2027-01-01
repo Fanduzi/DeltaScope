@@ -42,7 +42,7 @@ func NewServer(config Config) *sdkmcp.Server {
 	}, recoverTool(describeRuleTool, panicLog))
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
 		Name:         "list_rules",
-		Description:  "List shipped DeltaScope rules as compact catalog rows. Use describe_rule for the full body of one rule.",
+		Description:  "List shipped DeltaScope rules as compact catalog rows. Filter with dialect, level, kind, category, preset, query, or paginate with limit/offset to keep responses small. Use describe_rule for the full body of one rule.",
 		OutputSchema: listRulesOutputSchema,
 	}, recoverTool(listRulesTool, panicLog))
 	sdkmcp.AddTool(server, &sdkmcp.Tool{
@@ -59,7 +59,14 @@ type describeRuleInput struct {
 }
 
 type listRulesInput struct {
-	Query string `json:"query,omitempty" jsonschema:"Optional keyword query for shipped rules"`
+	Query    string `json:"query,omitempty" jsonschema:"Optional keyword query across rule ID, summary, description, and statement kinds"`
+	Dialect  string `json:"dialect,omitempty" jsonschema:"Optional catalog dialect filter: mysql, tidb, postgresql, clickhouse, or common (common rules apply across dialects)"`
+	Level    string `json:"level,omitempty" jsonschema:"Optional default finding level filter: blocker, warning, or notice"`
+	Kind     string `json:"kind,omitempty" jsonschema:"Optional statement kind filter: ddl or dml"`
+	Category string `json:"category,omitempty" jsonschema:"Optional case-insensitive category substring filter"`
+	Preset   string `json:"preset,omitempty" jsonschema:"Optional built-in policy preset filter (returns rules enabled in that preset): safety, standard, or strict"`
+	Limit    int    `json:"limit,omitempty" jsonschema:"Optional maximum number of rules to return (0 means no limit)"`
+	Offset   int    `json:"offset,omitempty" jsonschema:"Optional 0-based pagination offset (default 0)"`
 }
 
 type getCapabilitiesInput struct{}
@@ -74,7 +81,11 @@ func describeRuleTool(_ context.Context, _ *sdkmcp.CallToolRequest, input descri
 }
 
 func listRulesTool(_ context.Context, _ *sdkmcp.CallToolRequest, input listRulesInput) (*sdkmcp.CallToolResult, any, error) {
-	payload := listRulesPayload(input.Query)
+	payload, err := listRulesPayload(input)
+	if err != nil {
+		toolResult, toolErr := toolError("bad_request", err.Error())
+		return toolResult, nil, toolErr
+	}
 	return &sdkmcp.CallToolResult{
 		Content: []sdkmcp.Content{
 			&sdkmcp.TextContent{Text: renderListRulesText(payload)},

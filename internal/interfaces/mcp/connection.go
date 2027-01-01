@@ -2,14 +2,21 @@
 package mcpapi
 
 import (
+	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"strings"
 
+	"github.com/Fanduzi/DeltaScope/internal/application/connresolve"
 	ifaceconn "github.com/Fanduzi/DeltaScope/internal/interfaces/metadata"
 	"go.yaml.in/yaml/v3"
 )
+
+const maxTLSCAFileBytes int64 = 1 << 20 // 1 MiB cap to guard against DoS reads.
+
+var errConnectionTLSNoSocket = errors.New("connection tls_mode=enabled cannot be used with socket")
 
 // MetadataSource identifies how one metadata-aware audit connection was selected.
 type MetadataSource string
@@ -55,6 +62,8 @@ type ResolvedConnection struct {
 	Dialect        string
 	Password       string
 	ConnectTimeout string
+	TLSMode        string
+	CACert         *x509.CertPool
 }
 
 // ResolveConnectionOptions configures connection resolution dependencies.
@@ -98,12 +107,33 @@ func buildResolvedConnection(input ConnectionInput, source MetadataSource, refNa
 	if err := ifaceconn.ValidateConnectionInput(input); err != nil {
 		return ResolvedConnection{}, err
 	}
+	if strings.TrimSpace(input.Socket) != "" && strings.TrimSpace(input.TLSMode) == "enabled" {
+		return ResolvedConnection{}, errConnectionTLSNoSocket
+	}
 
-	password, err := ifaceconn.ResolvePassword(input, ifaceconn.ResolveConnectionOptions{
+	resolvedCfg, err := connresolve.Resolve(connresolve.Request{
+		Host:           input.Host,
+		Port:           input.Port,
+		PortExplicit:   input.Port != 0,
+		User:           input.User,
+		Socket:         input.Socket,
+		Database:       input.Database,
+		Schema:         input.Schema,
+		Password:       input.Password,
+		PasswordEnv:    input.PasswordEnv,
+		PasswordFile:   input.PasswordFile,
+		ConnectTimeout: input.ConnectTimeout,
+		TLSMode:        input.TLSMode,
+		TLSCAFile:      input.TLSCAFile,
+	}, connresolve.Options{
 		LookupEnv: options.LookupEnv,
-		ReadFile:  options.ReadFile,
+		ReadFile:  boundedConnectionFileReader(options.ReadFile),
 	})
 	if err != nil {
+		var resolveErr *connresolve.Error
+		if errors.As(err, &resolveErr) && resolveErr.Code == connresolve.CodePasswordSource {
+			return ResolvedConnection{}, fmt.Errorf("connection %w", resolveErr)
+		}
 		return ResolvedConnection{}, err
 	}
 
@@ -112,16 +142,72 @@ func buildResolvedConnection(input ConnectionInput, source MetadataSource, refNa
 		Source:         source,
 		RefName:        refName,
 		RefPath:        refPath,
-		Host:           strings.TrimSpace(input.Host),
-		Port:           input.Port,
-		Socket:         strings.TrimSpace(input.Socket),
-		User:           strings.TrimSpace(input.User),
-		Database:       strings.TrimSpace(input.Database),
-		Schema:         strings.TrimSpace(input.Schema),
+		Host:           resolvedCfg.Host,
+		Port:           resolvedCfg.Port,
+		Socket:         resolvedCfg.Socket,
+		User:           resolvedCfg.User,
+		Database:       resolvedCfg.Database,
+		Schema:         resolvedCfg.Schema,
 		Dialect:        strings.TrimSpace(input.Dialect),
-		Password:       password,
+		Password:       resolvedCfg.Password,
 		ConnectTimeout: strings.TrimSpace(input.ConnectTimeout),
+		TLSMode:        resolvedCfg.TLSMode,
+		CACert:         resolvedCfg.CACert,
 	}, nil
+}
+
+func boundedConnectionFileReader(customRead func(string) ([]byte, error)) func(string) ([]byte, error) {
+	if customRead != nil {
+		return func(path string) ([]byte, error) {
+			data, err := customRead(path)
+			if err != nil {
+				return nil, err
+			}
+			if int64(len(data)) > maxTLSCAFileBytes {
+				return nil, errors.New("file exceeds maximum allowed size")
+			}
+			return data, nil
+		}
+	}
+	return func(path string) ([]byte, error) {
+		return readBoundedRegularFile(path, maxTLSCAFileBytes)
+	}
+}
+
+func readBoundedRegularFile(path string, maxBytes int64) ([]byte, error) {
+	info, err := os.Stat(path)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() {
+		return nil, errors.New("file must be a regular file")
+	}
+	if info.Size() > maxBytes {
+		return nil, errors.New("file exceeds maximum allowed size")
+	}
+
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+
+	openedInfo, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !openedInfo.Mode().IsRegular() {
+		return nil, errors.New("file must be a regular file")
+	}
+
+	data, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, errors.New("file exceeds maximum allowed size")
+	}
+	return data, nil
 }
 
 func loadConnectionConfig(name string, options ResolveConnectionOptions) (ConnectionInput, error) {

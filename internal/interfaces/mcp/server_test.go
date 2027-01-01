@@ -60,7 +60,7 @@ func TestNewServerPublishesOutputSchemasForCoreTools(t *testing.T) {
 	required := map[string][]string{
 		"audit_sql":        {"verdict", "context"},
 		"describe_rule":    {"rule_id", "summary"},
-		"list_rules":       {"count", "rules"},
+		"list_rules":       {"count", "total", "rules", "dialect", "level", "kind", "category", "preset", "offset", "limit", "has_more"},
 		"get_capabilities": {"dialects", "audit_modes", "query_access"},
 	}
 
@@ -195,6 +195,27 @@ func TestAuditSQLInputSchemaIncludesConnectionDatabase(t *testing.T) {
 	}
 	if !strings.Contains(string(schema), `"database"`) || !strings.Contains(string(schema), `"schema"`) {
 		t.Fatalf("audit_sql input schema must advertise separate database/schema fields: %s", schema)
+	}
+	if !strings.Contains(string(schema), `"tls_mode"`) || !strings.Contains(string(schema), `"tls_ca_file"`) {
+		t.Fatalf("audit_sql input schema must advertise tls_mode and tls_ca_file fields: %s", schema)
+	}
+
+	listTool := tools["list_rules"]
+	if !strings.Contains(listTool.Description, "dialect") || !strings.Contains(listTool.Description, "limit/offset") {
+		t.Fatalf("list_rules description should guide filtering and pagination, got %q", listTool.Description)
+	}
+	listInputSchema, ok := listTool.InputSchema.(map[string]any)
+	if !ok {
+		t.Fatalf("list_rules input schema type = %T", listTool.InputSchema)
+	}
+	listProps, ok := listInputSchema["properties"].(map[string]any)
+	if !ok {
+		t.Fatalf("list_rules input schema missing properties: %#v", listInputSchema)
+	}
+	for _, field := range []string{"query", "dialect", "level", "kind", "category", "preset", "limit", "offset"} {
+		if _, ok := listProps[field]; !ok {
+			t.Fatalf("list_rules input schema missing %q: %#v", field, listProps)
+		}
 	}
 }
 

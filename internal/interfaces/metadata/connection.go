@@ -55,6 +55,8 @@ type ConnectionInput struct {
 	PasswordEnv    string `json:"password_env,omitempty" yaml:"password_env"`
 	PasswordFile   string `json:"password_file,omitempty" yaml:"password_file"`
 	ConnectTimeout string `json:"connect_timeout,omitempty" yaml:"connect_timeout"`
+	TLSMode        string `json:"tls_mode,omitempty" yaml:"tls_mode" jsonschema:"TLS mode for database connection: disabled (default) or enabled"`
+	TLSCAFile      string `json:"tls_ca_file,omitempty" yaml:"tls_ca_file" jsonschema:"Path to PEM CA certificate file (requires tls_mode=enabled)"`
 }
 
 // ResolveConnectionOptions configures shared connection helper dependencies.
@@ -71,7 +73,9 @@ func ValidateConnectionInput(input ConnectionInput) error {
 		strings.TrimSpace(input.User) == "" &&
 		strings.TrimSpace(input.Schema) == "" &&
 		strings.TrimSpace(input.Dialect) == "" &&
-		strings.TrimSpace(input.ConnectTimeout) == "" {
+		strings.TrimSpace(input.ConnectTimeout) == "" &&
+		strings.TrimSpace(input.TLSMode) == "" &&
+		strings.TrimSpace(input.TLSCAFile) == "" {
 		return newConnectionInputError(ErrorKindValidation, "connection must include at least one non-password field", nil)
 	}
 	if strings.TrimSpace(input.Socket) == "" && (strings.TrimSpace(input.Host) == "" || strings.TrimSpace(input.User) == "") {

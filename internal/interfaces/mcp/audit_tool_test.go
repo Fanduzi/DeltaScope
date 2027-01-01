@@ -2,7 +2,10 @@
 package mcpapi
 
 import (
+	"bytes"
 	"context"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,7 +17,10 @@ import (
 	"testing"
 
 	"github.com/Fanduzi/DeltaScope/internal/application/auditmeta"
+	"github.com/Fanduzi/DeltaScope/internal/application/connresolve"
 	"github.com/Fanduzi/DeltaScope/internal/domain/policy"
+	"github.com/Fanduzi/DeltaScope/internal/domain/spec"
+	gomysql "github.com/go-sql-driver/mysql"
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -503,4 +509,420 @@ func t05MCPFourRulePolicy(t *testing.T) string {
 		t.Fatalf("write policy: %v", err)
 	}
 	return path
+}
+
+func TestAuditSQLForwardsTLSConfigForDirectAndNamedConnectionsAcrossDialects(t *testing.T) {
+	caPEM, leafCert := generateTestCAPEMAndLeaf(t, "cloud.db.example")
+	dir := t.TempDir()
+	caPath := filepath.Join(dir, "cloud-ca.pem")
+	if err := os.WriteFile(caPath, caPEM, 0o600); err != nil {
+		t.Fatalf("write ca pem: %v", err)
+	}
+	connectionsPath := filepath.Join(dir, "connections.yaml")
+	if err := os.WriteFile(connectionsPath, []byte(`
+connections:
+  cloud_mysql:
+    host: cloud.db.example
+    port: 3306
+    user: audit
+    password: secret
+    schema: app
+    dialect: mysql
+    tls_mode: enabled
+    tls_ca_file: `+caPath+`
+`), 0o600); err != nil {
+		t.Fatalf("write connections.yaml: %v", err)
+	}
+
+	previous := prepareMetadataAudit
+	t.Cleanup(func() { prepareMetadataAudit = previous })
+
+	var captured auditmeta.ConnectionConfig
+	prepareMetadataAudit = func(_ context.Context, request auditmeta.Request) (*auditmeta.PreparedAudit, error) {
+		captured = request.Connection
+		d := request.RequestedDialect
+		if d == "" {
+			d = spec.DialectMySQL
+		}
+		return &auditmeta.PreparedAudit{
+			Client:        metadataOnlyClientWithDialect{dialect: d},
+			Dialect:       d,
+			Schema:        "app",
+			DialectSource: "detected",
+			SchemaSource:  request.ExplicitSchemaSource,
+		}, nil
+	}
+
+	session, err := connectClientSession(context.Background(), NewServer(Config{
+		Version:         "test-version",
+		ConnectionsPath: connectionsPath,
+	}))
+	if err != nil {
+		t.Fatalf("connect session: %v", err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+
+	for _, tc := range []struct {
+		name      string
+		arguments map[string]any
+		wantMode  string
+		wantCA    bool
+	}{
+		{
+			name: "direct_mysql_tls_with_ca",
+			arguments: map[string]any{
+				"sql":     "delete from users where id = 1",
+				"dialect": "mysql",
+				"connection": map[string]any{
+					"host":        "cloud.db.example",
+					"port":        3306,
+					"user":        "audit",
+					"password":    "secret",
+					"schema":      "app",
+					"tls_mode":    "enabled",
+					"tls_ca_file": caPath,
+				},
+			},
+			wantMode: "enabled",
+			wantCA:   true,
+		},
+		{
+			name: "direct_tidb_tls_system_ca",
+			arguments: map[string]any{
+				"sql":     "delete from users where id = 1",
+				"dialect": "tidb",
+				"connection": map[string]any{
+					"host":     "cloud.db.example",
+					"port":     4000,
+					"user":     "audit",
+					"password": "secret",
+					"schema":   "app",
+					"tls_mode": "enabled",
+				},
+			},
+			wantMode: "enabled",
+			wantCA:   false,
+		},
+		{
+			name: "direct_clickhouse_tls_with_ca",
+			arguments: map[string]any{
+				"sql":     "ALTER TABLE events ADD COLUMN tag String",
+				"dialect": "clickhouse",
+				"connection": map[string]any{
+					"host":        "cloud.db.example",
+					"port":        9440,
+					"user":        "audit",
+					"password":    "secret",
+					"database":    "app",
+					"tls_mode":    "enabled",
+					"tls_ca_file": caPath,
+				},
+			},
+			wantMode: "enabled",
+			wantCA:   true,
+		},
+		{
+			name: "connection_ref_tls_with_ca",
+			arguments: map[string]any{
+				"sql":            "delete from users where id = 1",
+				"connection_ref": "cloud_mysql",
+			},
+			wantMode: "enabled",
+			wantCA:   true,
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			captured = auditmeta.ConnectionConfig{}
+			result, err := session.CallTool(context.Background(), &sdkmcp.CallToolParams{
+				Name:      "audit_sql",
+				Arguments: tc.arguments,
+			})
+			if err != nil {
+				t.Fatalf("call audit_sql: %v", err)
+			}
+			if result.IsError {
+				t.Fatalf("expected success, got error: %#v", result)
+			}
+			if captured.TLSMode != tc.wantMode {
+				t.Fatalf("forwarded TLSMode = %q, want %q", captured.TLSMode, tc.wantMode)
+			}
+			if tc.wantCA {
+				if captured.CACert == nil {
+					t.Fatal("expected non-nil forwarded CACert pool")
+				}
+				if _, err := leafCert.Verify(x509.VerifyOptions{DNSName: "cloud.db.example", Roots: captured.CACert}); err != nil {
+					t.Fatalf("forwarded CACert failed verification: %v", err)
+				}
+			} else if captured.CACert != nil {
+				t.Fatalf("expected nil CACert when tls_ca_file unset")
+			}
+		})
+	}
+}
+
+func TestAuditSQLClassifiesTLSOpensAndRedactsSensitiveDetails(t *testing.T) {
+	previous := prepareMetadataAudit
+	t.Cleanup(func() { prepareMetadataAudit = previous })
+
+	session, err := connectClientSession(context.Background(), NewServer(Config{Version: "test-version"}))
+	if err != nil {
+		t.Fatalf("connect session: %v", err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+
+	cert := &x509.Certificate{
+		Subject:  pkix.Name{CommonName: "private-cert.internal"},
+		DNSNames: []string{"private-cert.internal"},
+	}
+
+	for _, tc := range []struct {
+		name        string
+		openErr     error
+		wantMessage string
+	}{
+		{
+			name:        "tls_hostname_mismatch",
+			openErr:     fmt.Errorf("dial private-host:3306 failed with password=top-secret: %w", x509.HostnameError{Certificate: cert, Host: "private-host.internal"}),
+			wantMessage: "TLS hostname mismatch",
+		},
+		{
+			name:        "tls_unknown_ca",
+			openErr:     fmt.Errorf("mysql://audit:top-secret@private-host:3306 /private/ca.pem: %w", x509.UnknownAuthorityError{Cert: cert}),
+			wantMessage: "TLS unknown certificate authority",
+		},
+		{
+			name:        "tls_not_offered_mysql",
+			openErr:     fmt.Errorf("open private-host:3306: %w", gomysql.ErrNoTLS),
+			wantMessage: "TLS server did not offer TLS",
+		},
+		{
+			name:        "tls_not_offered_pg",
+			openErr:     errors.New("failed to connect to host=private-host: server refused TLS connection using /private/ca.pem"),
+			wantMessage: "TLS server did not offer TLS",
+		},
+		{
+			name:        "tls_certificate_verification_failed",
+			openErr:     errors.New("x509: certificate has expired for private-host using -----BEGIN CERTIFICATE-----"),
+			wantMessage: "TLS certificate verification failed",
+		},
+		{
+			name:        "tls_handshake_failed",
+			openErr:     errors.New("tls: handshake failure against private-host:5432 password=top-secret"),
+			wantMessage: "TLS handshake failed",
+		},
+		{
+			name:        "non_tls_connection_failed_unchanged",
+			openErr:     errors.New("dial tcp private-host:3306: no route to host with top-secret"),
+			wantMessage: "connection failed",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			prepareMetadataAudit = func(context.Context, auditmeta.Request) (*auditmeta.PreparedAudit, error) {
+				return nil, &auditmeta.Error{
+					Kind:    auditmeta.ErrorConnectionOpen,
+					Message: tc.openErr.Error(),
+					Err:     tc.openErr,
+				}
+			}
+
+			result, err := session.CallTool(context.Background(), &sdkmcp.CallToolParams{
+				Name: "audit_sql",
+				Arguments: map[string]any{
+					"sql": "SELECT 1",
+					"connection": map[string]any{
+						"host":     "private-host.internal",
+						"port":     3306,
+						"user":     "audit",
+						"password": "top-secret",
+						"tls_mode": "enabled",
+					},
+				},
+			})
+			if err != nil {
+				t.Fatalf("call audit_sql: %v", err)
+			}
+			body := requireAuditStructuredMap(t, result)
+			text := requireAuditToolText(t, result)
+			if !result.IsError || body["code"] != "connection_failed" {
+				t.Fatalf("expected connection_failed error, got %#v", body)
+			}
+			if body["message"] != tc.wantMessage || text != tc.wantMessage {
+				t.Fatalf("message mismatch: structured=%q text=%q want=%q", body["message"], text, tc.wantMessage)
+			}
+			serialized := marshalAuditStructuredJSON(t, result) + text
+			for _, secret := range []string{"private-host", "private-cert", "top-secret", "/private/ca.pem", "BEGIN CERTIFICATE", "3306", "5432"} {
+				if strings.Contains(serialized, secret) {
+					t.Fatalf("sensitive detail %q leaked into MCP response: %s", secret, serialized)
+				}
+			}
+		})
+	}
+}
+
+func TestAuditSQLMapsAndRedactsTLSValidationErrors(t *testing.T) {
+	dir := t.TempDir()
+	missingCA := filepath.Join(dir, "secret-missing-ca.pem")
+	invalidPEM := filepath.Join(dir, "secret-invalid-ca.pem")
+	if err := os.WriteFile(invalidPEM, []byte("-----BEGIN PRIVATE KEY-----\nsuper-secret-key-body\n-----END PRIVATE KEY-----\n"), 0o600); err != nil {
+		t.Fatalf("write invalid pem: %v", err)
+	}
+	oversizedCA := filepath.Join(dir, "secret-oversized-ca.pem")
+	if err := os.WriteFile(oversizedCA, bytes.Repeat([]byte("X"), int(maxTLSCAFileBytes)+1), 0o600); err != nil {
+		t.Fatalf("write oversized ca: %v", err)
+	}
+
+	previous := prepareMetadataAudit
+	prepareMetadataAudit = func(context.Context, auditmeta.Request) (*auditmeta.PreparedAudit, error) {
+		t.Fatal("prepareMetadataAudit must not run for invalid TLS settings")
+		return nil, nil
+	}
+	t.Cleanup(func() { prepareMetadataAudit = previous })
+
+	session, err := connectClientSession(context.Background(), NewServer(Config{Version: "test-version"}))
+	if err != nil {
+		t.Fatalf("connect session: %v", err)
+	}
+	t.Cleanup(func() { _ = session.Close() })
+
+	for _, tc := range []struct {
+		name        string
+		conn        map[string]any
+		wantMessage string
+	}{
+		{
+			name: "invalid_tls_mode",
+			conn: map[string]any{
+				"host":     "private-host.internal",
+				"user":     "audit",
+				"password": "top-secret",
+				"tls_mode": "skip-verify",
+			},
+			wantMessage: "invalid connection tls_mode: must be disabled or enabled",
+		},
+		{
+			name: "ca_file_without_enabled",
+			conn: map[string]any{
+				"host":        "private-host.internal",
+				"user":        "audit",
+				"password":    "top-secret",
+				"tls_ca_file": missingCA,
+			},
+			wantMessage: "connection tls_ca_file requires tls_mode=enabled",
+		},
+		{
+			name: "tls_with_socket",
+			conn: map[string]any{
+				"socket":   "/private/mysql.sock",
+				"user":     "audit",
+				"password": "top-secret",
+				"tls_mode": "enabled",
+			},
+			wantMessage: "connection tls_mode=enabled cannot be used with socket",
+		},
+		{
+			name: "missing_ca_file",
+			conn: map[string]any{
+				"host":        "private-host.internal",
+				"user":        "audit",
+				"password":    "top-secret",
+				"tls_mode":    "enabled",
+				"tls_ca_file": missingCA,
+			},
+			wantMessage: "connection tls_ca_file cannot be read",
+		},
+		{
+			name: "directory_as_ca_file",
+			conn: map[string]any{
+				"host":        "private-host.internal",
+				"user":        "audit",
+				"password":    "top-secret",
+				"tls_mode":    "enabled",
+				"tls_ca_file": dir,
+			},
+			wantMessage: "connection tls_ca_file cannot be read",
+		},
+		{
+			name: "oversized_ca_file",
+			conn: map[string]any{
+				"host":        "private-host.internal",
+				"user":        "audit",
+				"password":    "top-secret",
+				"tls_mode":    "enabled",
+				"tls_ca_file": oversizedCA,
+			},
+			wantMessage: "connection tls_ca_file cannot be read",
+		},
+		{
+			name: "invalid_pem_ca_file",
+			conn: map[string]any{
+				"host":        "private-host.internal",
+				"user":        "audit",
+				"password":    "top-secret",
+				"tls_mode":    "enabled",
+				"tls_ca_file": invalidPEM,
+			},
+			wantMessage: "connection tls_ca_file is not a valid PEM certificate",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			result, err := session.CallTool(context.Background(), &sdkmcp.CallToolParams{
+				Name: "audit_sql",
+				Arguments: map[string]any{
+					"sql":        "SELECT 1",
+					"connection": tc.conn,
+				},
+			})
+			if err != nil {
+				t.Fatalf("call audit_sql: %v", err)
+			}
+			body := requireAuditStructuredMap(t, result)
+			text := requireAuditToolText(t, result)
+			if !result.IsError || body["code"] != "connection_invalid" {
+				t.Fatalf("expected connection_invalid error, got %#v", body)
+			}
+			if body["message"] != tc.wantMessage || text != tc.wantMessage {
+				t.Fatalf("message mismatch: structured=%q text=%q want=%q", body["message"], text, tc.wantMessage)
+			}
+			serialized := marshalAuditStructuredJSON(t, result) + text
+			for _, leaked := range []string{dir, "secret-missing-ca.pem", "secret-invalid-ca.pem", "secret-oversized-ca.pem", "super-secret-key-body", "BEGIN PRIVATE KEY", "private-host", "top-secret", "no such file", "permission denied", "/private/mysql.sock"} {
+				if strings.Contains(serialized, leaked) {
+					t.Fatalf("sensitive detail %q leaked into MCP response: %s", leaked, serialized)
+				}
+			}
+		})
+	}
+}
+
+func TestMapConnresolveToolErrorCoversAllTLSCodes(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		code string
+		want string
+	}{
+		{connresolve.CodeTLSMode, "invalid connection tls_mode: must be disabled or enabled"},
+		{connresolve.CodeTLSCARequiresEnabled, "connection tls_ca_file requires tls_mode=enabled"},
+		{connresolve.CodeTLSRequiresHost, "connection tls_mode=enabled requires host and user"},
+		{connresolve.CodeTLSRequiresUser, "connection tls_mode=enabled requires host and user"},
+		{connresolve.CodeTLSNoSocket, "connection tls_mode=enabled cannot be used with socket"},
+		{connresolve.CodeTLSCAPath, "connection tls_ca_file cannot be read"},
+		{connresolve.CodeTLSCARead, "connection tls_ca_file cannot be read"},
+		{connresolve.CodeTLSCAPEM, "connection tls_ca_file is not a valid PEM certificate"},
+		{connresolve.CodePasswordLookup, "invalid connection settings"},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.code, func(t *testing.T) {
+			t.Parallel()
+			err := &connresolve.Error{Class: connresolve.ClassValidation, Code: tc.code}
+			code := mapAuditToolError(err)
+			if code != "connection_invalid" {
+				t.Fatalf("mapAuditToolError(%q) = %q, want connection_invalid", tc.code, code)
+			}
+			if got := mapAuditToolErrorMessage(err, code); got != tc.want {
+				t.Fatalf("mapAuditToolErrorMessage(%q) = %q, want %q", tc.code, got, tc.want)
+			}
+		})
+	}
 }

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	domainpolicy "github.com/Fanduzi/DeltaScope/internal/domain/policy"
 	"github.com/Fanduzi/DeltaScope/internal/domain/rule"
 	rulecatalog "github.com/Fanduzi/DeltaScope/internal/domain/rule/catalog"
 )
@@ -40,9 +41,18 @@ type ruleListItem struct {
 }
 
 type listRulesResponse struct {
-	Query string         `json:"query,omitempty"`
-	Count int            `json:"count"`
-	Rules []ruleListItem `json:"rules"`
+	Query    string         `json:"query,omitempty"`
+	Dialect  string         `json:"dialect,omitempty"`
+	Level    string         `json:"level,omitempty"`
+	Kind     string         `json:"kind,omitempty"`
+	Category string         `json:"category,omitempty"`
+	Preset   string         `json:"preset,omitempty"`
+	Count    int            `json:"count"`
+	Total    int            `json:"total"`
+	Offset   int            `json:"offset,omitempty"`
+	Limit    int            `json:"limit,omitempty"`
+	HasMore  bool           `json:"has_more,omitempty"`
+	Rules    []ruleListItem `json:"rules"`
 }
 
 // queryAccessCapability is the get_capabilities Query Access discovery object.
@@ -79,17 +89,86 @@ func describeRulePayload(ruleID string) (ruleDescription, error) {
 	return toRuleDescription(entry), nil
 }
 
-func listRulesPayload(query string) listRulesResponse {
+func listRulesPayload(input listRulesInput) (listRulesResponse, error) {
+	query := strings.TrimSpace(input.Query)
+	dialect := strings.ToLower(strings.TrimSpace(input.Dialect))
+	level := strings.ToLower(strings.TrimSpace(input.Level))
+	kind := strings.ToLower(strings.TrimSpace(input.Kind))
+	category := strings.TrimSpace(input.Category)
+
+	if input.Offset < 0 {
+		return listRulesResponse{}, fmt.Errorf("invalid offset %d: must be non-negative", input.Offset)
+	}
+
+	preset, err := domainpolicy.ParsePreset(input.Preset)
+	if err != nil {
+		return listRulesResponse{}, err
+	}
+
+	catalogQuery := rulecatalog.Query{
+		Dialect:  dialect,
+		Level:    level,
+		Kind:     kind,
+		Category: category,
+		Limit:    input.Limit,
+	}
+	if err := catalogQuery.Validate(); err != nil {
+		return listRulesResponse{}, err
+	}
+
 	entries := rulecatalog.Search(query)
-	rules := make([]ruleListItem, 0, len(entries))
-	for _, entry := range entries {
+
+	catalogQuery.Limit = 0
+	filtered, err := rulecatalog.QueryEntries(entries, catalogQuery)
+	if err != nil {
+		return listRulesResponse{}, err
+	}
+	matched := filtered.Entries
+
+	if preset != "" {
+		policyCfg, err := domainpolicy.ForPreset(preset)
+		if err != nil {
+			return listRulesResponse{}, err
+		}
+		presetMatched := make([]rulecatalog.Entry, 0, len(matched))
+		for _, entry := range matched {
+			if rp, ok := policyCfg.Rules[entry.RuleID]; ok && rp.Enabled {
+				presetMatched = append(presetMatched, entry)
+			}
+		}
+		matched = presetMatched
+	}
+
+	total := len(matched)
+	start := input.Offset
+	if start > total {
+		start = total
+	}
+	end := total
+	if input.Limit > 0 && input.Limit < total-start {
+		end = start + input.Limit
+	}
+	page := matched[start:end]
+
+	rules := make([]ruleListItem, 0, len(page))
+	for _, entry := range page {
 		rules = append(rules, toRuleListItem(entry))
 	}
+
 	return listRulesResponse{
-		Query: query,
-		Count: len(rules),
-		Rules: rules,
-	}
+		Query:    query,
+		Dialect:  dialect,
+		Level:    level,
+		Kind:     kind,
+		Category: category,
+		Preset:   string(preset),
+		Count:    len(rules),
+		Total:    total,
+		Offset:   input.Offset,
+		Limit:    input.Limit,
+		HasMore:  end < total,
+		Rules:    rules,
+	}, nil
 }
 
 func toRuleListItem(entry rulecatalog.Entry) ruleListItem {
@@ -104,11 +183,51 @@ func toRuleListItem(entry rulecatalog.Entry) ruleListItem {
 
 func renderListRulesText(resp listRulesResponse) string {
 	var b strings.Builder
-	if resp.Query != "" {
-		fmt.Fprintf(&b, "%d rules matching %q\n", resp.Count, resp.Query)
+	paginated := resp.HasMore || resp.Offset > 0
+	if paginated {
+		fmt.Fprintf(&b, "%d of %d rules", resp.Count, resp.Total)
 	} else {
-		fmt.Fprintf(&b, "%d rules\n", resp.Count)
+		fmt.Fprintf(&b, "%d rules", resp.Count)
 	}
+	if resp.Query != "" {
+		fmt.Fprintf(&b, " matching %q", resp.Query)
+	}
+
+	meta := make([]string, 0, 7)
+	if resp.Dialect != "" {
+		meta = append(meta, "dialect="+resp.Dialect)
+	}
+	if resp.Level != "" {
+		meta = append(meta, "level="+resp.Level)
+	}
+	if resp.Kind != "" {
+		meta = append(meta, "kind="+resp.Kind)
+	}
+	if resp.Category != "" {
+		meta = append(meta, "category="+resp.Category)
+	}
+	if resp.Preset != "" {
+		meta = append(meta, "preset="+resp.Preset)
+	}
+	if paginated {
+		meta = append(meta, fmt.Sprintf("offset=%d", resp.Offset))
+		if resp.Limit > 0 {
+			meta = append(meta, fmt.Sprintf("limit=%d", resp.Limit))
+		}
+	}
+	if len(meta) > 0 || resp.HasMore {
+		b.WriteString(" (")
+		b.WriteString(strings.Join(meta, ", "))
+		if resp.HasMore {
+			remaining := resp.Total - (resp.Offset + resp.Count)
+			if len(meta) > 0 {
+				b.WriteString("; ")
+			}
+			fmt.Fprintf(&b, "%d more available", remaining)
+		}
+		b.WriteByte(')')
+	}
+	b.WriteByte('\n')
 	if len(resp.Rules) == 0 {
 		return b.String()
 	}
@@ -200,6 +319,8 @@ func capabilitiesPayload(connectionsPath string) capabilitiesResponse {
 			"connection.password_env",
 			"connection.password_file",
 			"connection.connect_timeout",
+			"connection.tls_mode",
+			"connection.tls_ca_file",
 		},
 		InputRules:                []string{"connection_ref and connection are mutually exclusive", "top-level dialect overrides connection.dialect when both are set", "connection inputs support mysql, tidb, postgresql, and clickhouse metadata-aware audit"},
 		ConnectionRefPath:         connectionsPath,

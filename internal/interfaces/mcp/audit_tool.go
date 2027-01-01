@@ -159,6 +159,8 @@ func auditSQLWithMetadata(ctx context.Context, input AuditSQLParams, connection 
 			Password:       connection.Password,
 			Database:       connection.Database,
 			ConnectTimeout: connectTimeout,
+			TLSMode:        connection.TLSMode,
+			CACert:         connection.CACert,
 			Dialect: func() spec.Dialect {
 				if explicitDialectValue != "" {
 					return toDomainDialect(dialect)

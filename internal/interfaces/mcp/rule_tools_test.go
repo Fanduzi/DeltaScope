@@ -4,10 +4,12 @@ package mcpapi
 import (
 	"context"
 	"encoding/json"
+	"math"
 	"reflect"
 	"strings"
 	"testing"
 
+	domainpolicy "github.com/Fanduzi/DeltaScope/internal/domain/policy"
 	"github.com/Fanduzi/DeltaScope/internal/domain/rule"
 	rulecatalog "github.com/Fanduzi/DeltaScope/internal/domain/rule/catalog"
 	sdkmcp "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -297,7 +299,7 @@ func TestGetCapabilitiesToolReturnsKnownSummary(t *testing.T) {
 		AuditModes:                []string{"offline", "metadata-aware"},
 		Dialects:                  []string{"mysql", "tidb", "postgresql", "clickhouse"},
 		TopLevelInputs:            []string{"sql", "dialect", "config_path", "preset", "target_version", "migration_format", "connection_ref", "connection"},
-		ConnectionInputs:          []string{"connection.host", "connection.port", "connection.socket", "connection.user", "connection.database", "connection.schema", "connection.dialect", "connection.password", "connection.password_env", "connection.password_file", "connection.connect_timeout"},
+		ConnectionInputs:          []string{"connection.host", "connection.port", "connection.socket", "connection.user", "connection.database", "connection.schema", "connection.dialect", "connection.password", "connection.password_env", "connection.password_file", "connection.connect_timeout", "connection.tls_mode", "connection.tls_ca_file"},
 		InputRules:                []string{"connection_ref and connection are mutually exclusive", "top-level dialect overrides connection.dialect when both are set", "connection inputs support mysql, tidb, postgresql, and clickhouse metadata-aware audit"},
 		ConnectionRefPath:         "~/.config/deltascope/connections.yaml",
 		ConnectionRefOverrideFlag: "-connections-path",
@@ -383,6 +385,319 @@ func TestGetCapabilitiesToolReflectsConfiguredConnectionsPath(t *testing.T) {
 	resp := requireCapabilitiesResponse(t, got)
 	if resp.ConnectionRefPath != "/tmp/custom-connections.yaml" {
 		t.Fatalf("unexpected connection_ref_path: %q", resp.ConnectionRefPath)
+	}
+}
+
+func TestListRulesCallBackwardCompatibleNoParams(t *testing.T) {
+	t.Parallel()
+
+	session := newRuleToolSession(t)
+	result := callRuleTool(t, session, "list_rules", map[string]any{})
+	body := requireStructuredMap(t, result)
+
+	wantTotal := len(rulecatalog.All())
+	if int(body["count"].(float64)) != wantTotal || int(body["total"].(float64)) != wantTotal {
+		t.Fatalf("count=%v total=%v, want %d", body["count"], body["total"], wantTotal)
+	}
+	for _, omitted := range []string{"query", "dialect", "level", "kind", "category", "preset", "offset", "limit", "has_more"} {
+		if _, exists := body[omitted]; exists {
+			t.Fatalf("no-param list_rules must omit %q, got %#v", omitted, body[omitted])
+		}
+	}
+	text := requireToolText(t, result)
+	firstLine := strings.SplitN(text, "\n", 2)[0]
+	if firstLine != strings.TrimSpace(firstLine) || !strings.HasSuffix(firstLine, " rules") {
+		t.Fatalf("unexpected no-param text header: %q", firstLine)
+	}
+}
+
+func TestListRulesCallFiltersSingleAndCombined(t *testing.T) {
+	t.Parallel()
+
+	session := newRuleToolSession(t)
+
+	t.Run("dialect_filter", func(t *testing.T) {
+		t.Parallel()
+		for _, dialect := range []string{"mysql", "tidb", "postgresql", "clickhouse", "common"} {
+			result := callRuleTool(t, session, "list_rules", map[string]any{"dialect": strings.ToUpper(dialect)})
+			body := requireStructuredMap(t, result)
+			if body["dialect"] != dialect {
+				t.Fatalf("dialect = %#v, want canonical %q", body["dialect"], dialect)
+			}
+			rules := body["rules"].([]any)
+			if len(rules) == 0 {
+				t.Fatalf("expected non-empty rules for dialect %q", dialect)
+			}
+			if int(body["count"].(float64)) != len(rules) || int(body["total"].(float64)) != len(rules) {
+				t.Fatalf("count/total mismatch for dialect %q: count=%v total=%v len=%d", dialect, body["count"], body["total"], len(rules))
+			}
+			for _, raw := range rules {
+				row := raw.(map[string]any)
+				assertCompactListRuleMap(t, row)
+				dialects := strings.Split(row["dialect"].(string), ",")
+				matched := false
+				for _, d := range dialects {
+					if d == dialect {
+						matched = true
+						break
+					}
+				}
+				if !matched {
+					t.Fatalf("rule %q dialect %q does not match filter %q", row["rule_id"], row["dialect"], dialect)
+				}
+			}
+		}
+	})
+
+	t.Run("level_and_kind_filters", func(t *testing.T) {
+		t.Parallel()
+		result := callRuleTool(t, session, "list_rules", map[string]any{
+			"level": "blocker",
+			"kind":  "dml",
+		})
+		body := requireStructuredMap(t, result)
+		if body["level"] != "blocker" || body["kind"] != "dml" {
+			t.Fatalf("filters not echoed: %#v", body)
+		}
+		rules := body["rules"].([]any)
+		if len(rules) == 0 {
+			t.Fatal("expected non-empty blocker dml rules")
+		}
+		for _, raw := range rules {
+			row := raw.(map[string]any)
+			assertCompactListRuleMap(t, row)
+			if row["level"] != "blocker" {
+				t.Fatalf("rule %q level = %q, want blocker", row["rule_id"], row["level"])
+			}
+			if !strings.Contains(row["kind"].(string), "dml") {
+				t.Fatalf("rule %q kind = %q, want dml", row["rule_id"], row["kind"])
+			}
+		}
+	})
+
+	t.Run("category_filter_case_insensitive", func(t *testing.T) {
+		t.Parallel()
+		result := callRuleTool(t, session, "list_rules", map[string]any{
+			"category": "INDEX",
+		})
+		body := requireStructuredMap(t, result)
+		if body["category"] != "INDEX" {
+			t.Fatalf("category = %#v, want INDEX", body["category"])
+		}
+		rules := body["rules"].([]any)
+		if len(rules) == 0 {
+			t.Fatal("expected non-empty index category rules")
+		}
+		for _, raw := range rules {
+			row := raw.(map[string]any)
+			entry, ok := rulecatalog.Lookup(row["rule_id"].(string))
+			if !ok || !strings.Contains(strings.ToLower(entry.Category), "index") {
+				t.Fatalf("rule %q category %q does not match INDEX", row["rule_id"], entry.Category)
+			}
+		}
+	})
+
+	t.Run("preset_filter_only_enabled_rules", func(t *testing.T) {
+		t.Parallel()
+		counts := map[string]int{}
+		for _, presetName := range []string{"safety", "standard", "strict"} {
+			result := callRuleTool(t, session, "list_rules", map[string]any{"preset": presetName})
+			body := requireStructuredMap(t, result)
+			if body["preset"] != presetName {
+				t.Fatalf("preset = %#v, want %q", body["preset"], presetName)
+			}
+			policyCfg, err := domainpolicy.ForPreset(domainpolicy.Preset(presetName))
+			if err != nil {
+				t.Fatalf("ForPreset(%q): %v", presetName, err)
+			}
+			rules := body["rules"].([]any)
+			counts[presetName] = len(rules)
+			for _, raw := range rules {
+				row := raw.(map[string]any)
+				id := row["rule_id"].(string)
+				rp, ok := policyCfg.Rules[id]
+				if !ok || !rp.Enabled {
+					t.Fatalf("preset %q returned disabled or absent rule %q", presetName, id)
+				}
+				if id == "dml.impact.estimate" {
+					t.Fatalf("preset %q must exclude default-disabled opt-in rule %q", presetName, id)
+				}
+			}
+		}
+		if !(counts["safety"] < counts["standard"] && counts["standard"] < counts["strict"] && counts["strict"] < len(rulecatalog.All())) {
+			t.Fatalf("expected safety < standard < strict < catalog, got %v (catalog=%d)", counts, len(rulecatalog.All()))
+		}
+	})
+
+	t.Run("combined_query_dialect_kind_preset", func(t *testing.T) {
+		t.Parallel()
+		result := callRuleTool(t, session, "list_rules", map[string]any{
+			"query":   "where",
+			"dialect": "clickhouse",
+			"kind":    "dml",
+			"preset":  "safety",
+		})
+		body := requireStructuredMap(t, result)
+		rules := body["rules"].([]any)
+		if len(rules) != 1 || int(body["total"].(float64)) != 1 || int(body["count"].(float64)) != 1 {
+			t.Fatalf("expected exactly 1 combined match, got count=%v total=%v rules=%#v", body["count"], body["total"], rules)
+		}
+		row := rules[0].(map[string]any)
+		if row["rule_id"] != "dml.ch.delete.where.require" {
+			t.Fatalf("unexpected combined rule match: %#v", row)
+		}
+	})
+}
+
+func TestListRulesCallPaginationAndTextSummary(t *testing.T) {
+	t.Parallel()
+
+	session := newRuleToolSession(t)
+
+	full := requireStructuredMap(t, callRuleTool(t, session, "list_rules", map[string]any{
+		"dialect": "clickhouse",
+	}))
+	fullRules := full["rules"].([]any)
+	total := len(fullRules)
+	if total < 25 {
+		t.Fatalf("expected at least 25 clickhouse rules for pagination test, got %d", total)
+	}
+
+	const pageSize = 15
+	collected := make([]string, 0, total)
+	for offset := 0; offset < total; offset += pageSize {
+		res := callRuleTool(t, session, "list_rules", map[string]any{
+			"dialect": "clickhouse",
+			"limit":   pageSize,
+			"offset":  offset,
+		})
+		body := requireStructuredMap(t, res)
+		rules := body["rules"].([]any)
+		if int(body["total"].(float64)) != total {
+			t.Fatalf("offset=%d total=%v, want %d", offset, body["total"], total)
+		}
+		if int(body["count"].(float64)) != len(rules) {
+			t.Fatalf("offset=%d count=%v != len(rules)=%d", offset, body["count"], len(rules))
+		}
+		if int(body["limit"].(float64)) != pageSize {
+			t.Fatalf("offset=%d limit=%v, want %d", offset, body["limit"], pageSize)
+		}
+		wantHasMore := offset+len(rules) < total
+		gotHasMore, _ := body["has_more"].(bool)
+		if gotHasMore != wantHasMore {
+			t.Fatalf("offset=%d has_more=%v, want %v", offset, gotHasMore, wantHasMore)
+		}
+		if offset == 0 {
+			if _, ok := body["offset"]; ok {
+				t.Fatalf("offset=0 should be omitted, got %#v", body["offset"])
+			}
+		} else if int(body["offset"].(float64)) != offset {
+			t.Fatalf("offset=%v, want %d", body["offset"], offset)
+		}
+
+		text := requireToolText(t, res)
+		firstLine := strings.SplitN(text, "\n", 2)[0]
+		if !strings.Contains(firstLine, " of ") || !strings.Contains(firstLine, "dialect=clickhouse") {
+			t.Fatalf("expected pagination summary in first line, got %q", firstLine)
+		}
+		if wantHasMore && !strings.Contains(firstLine, "more available") {
+			t.Fatalf("expected 'more available' in first line, got %q", firstLine)
+		}
+		if !wantHasMore && strings.Contains(firstLine, "more available") {
+			t.Fatalf("did not expect 'more available' on final page, got %q", firstLine)
+		}
+
+		for _, raw := range rules {
+			collected = append(collected, raw.(map[string]any)["rule_id"].(string))
+		}
+	}
+
+	wantIDs := make([]string, 0, total)
+	for _, raw := range fullRules {
+		wantIDs = append(wantIDs, raw.(map[string]any)["rule_id"].(string))
+	}
+	if !reflect.DeepEqual(collected, wantIDs) {
+		t.Fatalf("paginated IDs do not match full filtered list: got %d want %d", len(collected), len(wantIDs))
+	}
+
+	t.Run("offset_beyond_total_returns_empty_slice", func(t *testing.T) {
+		t.Parallel()
+		res := callRuleTool(t, session, "list_rules", map[string]any{
+			"dialect": "clickhouse",
+			"offset":  total + 10,
+			"limit":   10,
+		})
+		body := requireStructuredMap(t, res)
+		if int(body["count"].(float64)) != 0 || int(body["total"].(float64)) != total {
+			t.Fatalf("unexpected count/total: %#v", body)
+		}
+		if _, ok := body["has_more"]; ok {
+			t.Fatalf("has_more must be omitted when offset >= total, got %#v", body["has_more"])
+		}
+		rules, ok := body["rules"].([]any)
+		if !ok || len(rules) != 0 {
+			t.Fatalf("expected empty rules slice, got %#v", body["rules"])
+		}
+		text := requireToolText(t, res)
+		if !strings.HasPrefix(text, "0 of ") {
+			t.Fatalf("expected '0 of <total>' pagination header, got %q", text)
+		}
+	})
+
+	t.Run("large_limit_with_offset_does_not_overflow", func(t *testing.T) {
+		t.Parallel()
+		resp, err := listRulesPayload(listRulesInput{
+			Dialect: "clickhouse",
+			Offset:  5,
+			Limit:   math.MaxInt,
+		})
+		if err != nil {
+			t.Fatalf("listRulesPayload: %v", err)
+		}
+		if resp.Count != total-5 || resp.Total != total || resp.HasMore {
+			t.Fatalf("unexpected overflow-guarded response: count=%d total=%d has_more=%v", resp.Count, resp.Total, resp.HasMore)
+		}
+	})
+}
+
+func TestListRulesCallRejectsInvalidArguments(t *testing.T) {
+	t.Parallel()
+
+	session := newRuleToolSession(t)
+	cases := []struct {
+		name string
+		args map[string]any
+	}{
+		{name: "invalid_dialect", args: map[string]any{"dialect": "postgres"}},
+		{name: "invalid_level", args: map[string]any{"level": "critical"}},
+		{name: "invalid_kind", args: map[string]any{"kind": "dcl"}},
+		{name: "invalid_preset", args: map[string]any{"preset": "enterprise"}},
+		{name: "negative_limit", args: map[string]any{"limit": -1}},
+		{name: "negative_offset", args: map[string]any{"offset": -5}},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			result, err := session.CallTool(context.Background(), &sdkmcp.CallToolParams{
+				Name:      "list_rules",
+				Arguments: tc.args,
+			})
+			if err != nil {
+				t.Fatalf("expected tool error result, got protocol error: %v", err)
+			}
+			if !result.IsError {
+				t.Fatalf("expected IsError=true for %s, got %#v", tc.name, result)
+			}
+			body := requireToolErrorBody(t, result)
+			if body["code"] != "bad_request" {
+				t.Fatalf("expected code bad_request, got %#v", body)
+			}
+			if msg, _ := body["message"].(string); msg == "" {
+				t.Fatalf("expected non-empty error message, got %#v", body)
+			}
+		})
 	}
 }
 
