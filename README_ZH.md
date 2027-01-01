@@ -55,11 +55,11 @@ brew install --cask deltascope
 固定版本安装：
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v1.2.1/install.sh | \
-  DELTASCOPE_VERSION=v1.2.1 sh
+curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v1.3.0/install.sh | \
+  DELTASCOPE_VERSION=v1.3.0 sh
 ```
 
-在 Linux amd64 上手动下载时，请使用 [v1.2.1 安装包](https://github.com/Fanduzi/DeltaScope/releases/download/v1.2.1/deltascope_1.2.1_linux_amd64.tar.gz)及其校验清单 [`deltascope_1.2.1_linux_amd64_checksums.txt`](https://github.com/Fanduzi/DeltaScope/releases/download/v1.2.1/deltascope_1.2.1_linux_amd64_checksums.txt)。其他平台的安装包见 [v1.2.1 发布页面](https://github.com/Fanduzi/DeltaScope/releases/tag/v1.2.1)。
+在 Linux amd64 上手动下载时，请使用 [v1.3.0 安装包](https://github.com/Fanduzi/DeltaScope/releases/download/v1.3.0/deltascope_1.3.0_linux_amd64.tar.gz)及其校验清单 [`deltascope_1.3.0_linux_amd64_checksums.txt`](https://github.com/Fanduzi/DeltaScope/releases/download/v1.3.0/deltascope_1.3.0_linux_amd64_checksums.txt)。其他平台的安装包见 [v1.3.0 发布页面](https://github.com/Fanduzi/DeltaScope/releases/tag/v1.3.0)。
 
 ### 稳定性与维护策略
 
@@ -272,7 +272,7 @@ deltascope audit --file ./migrations.sql \
 单步单次 CLI 调用完成审核、内联注解、任务摘要、可选 SARIF 2.1.0 报告（`sarif-file`）与策略配置门禁（`config-lint: true | strict`），通过 `RUNNER_TOOL_CACHE` 复用二进制（零外部 `uses:` 依赖），并在解压前验证发布包的 SHA-256 校验值。省略 `version` 时会自动锁定为 `uses: Fanduzi/deltascope@vX.Y.Z` 对应的精确版本标签，零 GitHub API 请求。
 
 ```yaml
-- uses: Fanduzi/deltascope@v1.2.1
+- uses: Fanduzi/deltascope@v1.3.0
   with:
     dialect: postgresql
     preset: safety
@@ -442,7 +442,7 @@ connections:
     connect_timeout: 5s
 ```
 
-命名连接（`connections.yaml`）和直接连接（inline `connection`）都支持 `connect_timeout`、`tls_mode`（默认 `disabled`，设为 `enabled` 时启用严格主机名与 CA 证书校验）以及 `tls_ca_file`（仅在 `tls_mode: enabled` 下可用，与 `socket` 互斥），覆盖 MySQL、TiDB、PostgreSQL 和 ClickHouse。`connect_timeout` 留空或 `0s` 使用 runtime config 默认值。`list_rules` 同时支持可选过滤参数（`query`、`dialect`、`level`、`kind`、`category`、`preset`）与分页参数（`limit`、`offset`），在显著压缩 Agent 上下文体积的同时，无参 `{}` 调用保持 100% 全量目录向后兼容。
+命名连接（`connections.yaml`）和直接连接（inline `connection`）都支持 `connect_timeout`、`tls_mode`（默认 `disabled`，设为 `enabled` 时启用严格主机名与 CA 证书校验）以及 `tls_ca_file`（仅在 `tls_mode: enabled` 下可用，与 `socket` 互斥），覆盖 MySQL、TiDB、PostgreSQL 和 ClickHouse。`connect_timeout` 留空或 `0s` 使用 runtime config 默认值。`list_rules` 支持可选过滤参数（`query`、`dialect`、`level`、`kind`、`category`、`preset`）与分页参数（`limit`、`offset`），可将单次响应从 662 条规则（约 197.7 KiB）缩减到所需子集，同时保持无参 `{}` 调用返回完整目录。
 
 ## AI Agent Skill
 

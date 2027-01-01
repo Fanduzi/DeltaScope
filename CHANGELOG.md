@@ -6,6 +6,23 @@ The format follows Keep a Changelog and the project uses semantic versioning for
 
 ## [Unreleased]
 
+## [v1.3.0] - 2027-01-02
+
+### Added
+
+- CLI `deltascope audit` repeatable `--output-file <format>=<path>` option to emit multiple native formats (`markdown`, `json`, `github-actions`, `github-summary`, `sarif`, `gitlab-codequality`) atomically from one audit run, unaffected by `--quiet` and validated fail-closed before reading SQL or opening database connections; populated SARIF `tool.driver.version` from the CLI version.
+- GitHub Action `sarif-file` input/output (writing a valid empty SARIF 2.1.0 report on zero-file matches) and pre-audit `config-lint` gate (`false` | `true` | `strict`), plus `RUNNER_TOOL_CACHE` binary reuse with zero external `uses:` dependencies.
+- Four-dialect MCP cloud TLS (`tls_mode`, `tls_ca_file`) for inline `connection` and `connections.yaml` (`connection_ref`) profiles via shared `connresolve.Resolve`, with strict hostname/CA verification, regular-file and `1 MiB` CA read limits, `get_capabilities` advertisement, and bounded no-leak TLS error classifications (`TLS hostname mismatch`, `TLS unknown certificate authority`, `TLS server did not offer TLS`, `TLS certificate verification failed`, `TLS handshake failed`).
+- Backward-compatible MCP `list_rules` filtering (`dialect`, `level`, `kind`, `category`, `preset`, alongside `query`) and pagination (`limit`, `offset`, `total`, `has_more`) while keeping empty `{}` calls returning the complete 662-rule catalog.
+
+### Changed
+
+- Official distribution archives now package a single `-s -w -trimpath` multi-call `deltascope` binary with relative symlinks `deltascope-server -> deltascope` and `deltascope-mcp -> deltascope` (plus explicit `deltascope server` / `deltascope mcp` subcommands), shrinking `darwin/arm64` archives from `85.41 MiB` to `16.53 MiB` (-80.6%) and `linux/amd64` archives to `18.17 MiB` while preserving the exact 9-asset release contract. `install.sh` requires `readlink`, deduplicates multi-binary installs with symlinks, dereferences standalone subset installs, and rejects unexpected or chained symlinks fail-closed.
+- `action.yml` now executes a single batch CLI pass in both `ordered` (`3× -> 1×`) and `independent` (`3N× -> 1×`) modes and defaults `inputs.version` to empty so pinned `@vX.Y.Z` tags resolve with zero GitHub API calls (requires CLI `>= v1.3.0`; incompatible with explicit `version: <= v1.2.1`).
+- `@fanduzi/deltascope-mcp` streams release archives directly to disk while computing SHA-256 and extracts only `deltascope-mcp` on demand, supporting both `<= v1.2.1` standalone binaries and `>= v1.3.0` multi-call symlinks targeting `deltascope` (Node.js `>= 24` unchanged).
+
+[Release notes](docs/releases/release-notes-v1.3.0.md) · [中文发行说明](docs/releases/release-notes-v1.3.0.zh-CN.md)
+
 ## [v1.2.1] - 2026-12-26
 
 ### Fixed
