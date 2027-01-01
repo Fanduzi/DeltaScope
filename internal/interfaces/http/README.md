@@ -61,10 +61,18 @@ HTTP exposes DeltaScope audit and metadata-aware review capabilities as a JSON s
 | query_access_e2e_mixed_literal_test.go | Docker-backed HTTP smoke for admitted and fail-closed MySQL 8.4 and TiDB 8.5 routes, including unqualified seeded-table schema-only resolution through named connections, with response and access-log scans that keep registered DSN credential markers out of admitted paths, plus HTTP default/offline and bounded credential-failure no-leak coverage |
 | query_access_probe_boundary_no_leak_test.go | No-leak regression for the MySQL/TiDB builtin-identity probe boundary on the HTTP surface: asserts injected markers, identity facts, candidates, session/context, manifest, raw SQL, and `severity` are absent from the response body (including the error boundary) |
 | query_access_postgresql_no_leak_test.go | PostgreSQL 17 integration no-leak coverage for online `COUNT(1)`, excluded shapes, missing `connection_id`, and unauthorized HTTP paths |
+| run.go | Implements process-level HTTP server flag parsing, runtime-config/logging merge, and graceful shutdown (`Run`) shared by `cmd/deltascope-server` and the `cmd/deltascope` multi-call entrypoint |
 | server.go | Assembles the HTTP handler and long-running server wiring |
 
 ## Exports
 
+- `Run(args, stdout, stderr, version) int`
+- `LoggingFlagSet`
+- `LoggerConfigFromFlags(...)`
+- `LoggerConfigFromRuntimeAndFlags(...)`
+- `ParseCSV(raw)`
+- `ValidateRotateFlags(...)`
+- `ParseMetadataConnectTimeout(runtime)`
 - `NewHandler(configPath, version, opts ...HandlerOption) (http.Handler, error)`
 - `WithAuthConfig(AuthConfig) HandlerOption`
 - `WithMiddlewareConfig(MiddlewareConfig) HandlerOption`
@@ -90,7 +98,7 @@ HTTP exposes DeltaScope audit and metadata-aware review capabilities as a JSON s
 - Direct connection input accepts `connect_timeout` (duration string like `5s`); empty/omitted/`0s` falls back to runtime config default, invalid/negative values return 400.
 
 ## Dependencies
-- Upstream: `cmd/deltascope-server`
+- Upstream: `cmd/deltascope-server`, `cmd/deltascope` (multi-call dispatch)
 - Downstream: `pkg/deltascope`, `internal/application/policy`, `internal/application/queryaccess`, `internal/domain/policy`, `internal/domain/rule/catalog`, `internal/interfaces/metadata`
 
 ## Update Rule

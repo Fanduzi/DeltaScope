@@ -17,6 +17,8 @@
 
 Cobra 还会为每个命令提供内建的 `-h` / `--help` 标志。主机使用 `--host` 和 `-H`；单独的 `-h` 打印帮助并以退出码 0 退出。
 
+官方发行包采用 Multi-Call 单二进制分发：通过压缩包内相对软链以 `deltascope-server` 或 `deltascope-mcp` 名称调用，或显式运行 `deltascope server ...` / `deltascope mcp ...` 子命令时，原生标志会原样透传给 HTTP 或 MCP 运行时；其他调用名（含自定义软链如 `ds -> deltascope`）均进入 CLI。
+
 ---
 
 ## deltascope audit
@@ -92,6 +94,7 @@ deltascope audit --config ./deltascope.yaml --format json --file ./migrations/v2
 | 标志 | 类型 | 默认值 | 描述 |
 |------|------|--------|------|
 | `--format` | string | `markdown` | 输出格式：`markdown`（人类可读的本地报告）、`json`（稳定的机器可读契约）、`github-actions`（GitHub Actions 内联注解）、`github-summary`（写入 `$GITHUB_STEP_SUMMARY` 的 Markdown）、`sarif`（SARIF 2.1.0，用于 GitHub Code Scanning 和 SARIF 消费方）、或 `gitlab-codequality`（GitLab Code Quality 报告）。 |
+| `--output-file` | string（可重复） | （无） | 在同一次审计中按 `<format>=<path>` 额外输出其他格式到文件（支持 `markdown`、`json`、`github-actions`、`github-summary`、`sarif`、`gitlab-codequality`）。在读取 SQL 或连接数据库之前执行 fail-closed 预检（拒绝未知/重复格式、空路径/含 NUL/目录路径、父目录不存在及规范化重复路径，均以退出码 2 失败）。附加输出文件不受 `--quiet` 影响、采用原子写盘、在 `--git-diff` 命中 0 文件时同样写出合法空报告；当未产出可渲染审计结果时不写入任何文件。 |
 | `--preset` | string | （无） | 内置策略预设：`safety`、`standard` 或 `strict`。未指定时使用配置文件中的 `preset:`，两者都未设置时默认 `strict`（Default Policy）。与配置文件中的 `preset:` 冲突时以退出码 2 失败。 |
 | `--include-skipped-rules` | bool | false | 仅 JSON：在 `rule_summary.skipped_rules` 中加入完整的逐规则跳过列表；聚合后的 `rule_summary.skipped` 字段保持不变。其他格式不变。 |
 | `--fail-on` | string | `blocker` | 进程退出的 Fail Threshold：`blocker`、`warning`、`notice` 或 `none`。只控制退出码，不改变 Verdict。 |
@@ -381,7 +384,16 @@ deltascope audit --file ./migrations.sql --format github-summary --fail-on none 
 deltascope audit --file ./migrations.sql --dialect postgresql --format sarif > deltascope.sarif
 ```
 
-输出包含规则元数据（来自 explanation suggestion 的帮助文本）放在 `tool.driver.rules` 下，严重级别映射：`blocker` → `error`、`warning` → `warning`、`notice` → `note`。当提供 `--file` 时，每个结果包含 `artifactLocation.uri`、`startLine` 和 `startColumn`，指向具体语句。
+也可在单次审计中通过 `--output-file` 同时产出 SARIF 与其他格式：
+
+```bash
+deltascope audit --file ./migrations.sql --dialect postgresql \
+  --format github-actions \
+  --output-file github-summary="$RUNNER_TEMP/deltascope-summary.md" \
+  --output-file sarif=deltascope.sarif
+```
+
+输出会在 `tool.driver.version` 中填充 CLI 构建版本，在 `tool.driver.rules` 下包含规则元数据（来自 explanation suggestion 的帮助文本），并将 DeltaScope Finding Level 映射为 SARIF 级别：`blocker` → `error`、`warning` → `warning`、`notice` → `note`。当提供 `--file` 时，每个结果包含 `artifactLocation.uri`、`startLine` 和 `startColumn`，指向具体语句。
 
 #### GitLab Code Quality 输出
 

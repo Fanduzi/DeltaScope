@@ -6,10 +6,11 @@ Native stdio runtime for the official DeltaScope MCP server. For client onboardi
 
 | File | Responsibility |
 |------|---------------|
-| `main.go` | Parses process flags and sole positional meta invocations, loads runtime config, merges logging settings, and starts the MCP stdio service |
+| `main.go` | Thin standalone entrypoint delegating process startup and flag/runtime-config parsing to `internal/interfaces/mcp.Run` |
 | `main_test.go` | Verifies command bootstrap, dashed/positional meta-invocation parity, `-version` ldflags vs `ReportedVersion()` fallback, logging config, runtime config merge, and stdio smoke behavior |
 | `main_e2e_test.go` | Verifies tagged Docker-backed metadata-aware MCP smoke against real MySQL/TiDB fixtures for direct and connection_ref flows, including DML target-table existence cases |
 | `main_e2e_postgresql_test.go` | Verifies tagged Docker-backed PostgreSQL MCP metadata audits with separate database and schema selections |
+| `main_e2e_tls_test.go` | Verifies tagged (`e2e && tls`) stdio MCP TLS handshake failure classifications (PG/ClickHouse loopback + no-leak config checks) and Docker-backed MySQL 8.4 / PostgreSQL 17 TLS audits |
 
 ## Notes
 

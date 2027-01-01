@@ -14,7 +14,7 @@ Shared helpers for metadata-aware and offline interface adapters.
 
 ## Exports
 
-- `ConnectionInput` — includes separate `database`/`schema` fields and `connect_timeout` for metadata connection selection
+- `ConnectionInput` — includes separate `database`/`schema` fields, `connect_timeout`, `tls_mode`, and `tls_ca_file` for metadata connection selection
 - `ErrorKind`
 - `ConnectionInputError`
 - `ResolveConnectionOptions`

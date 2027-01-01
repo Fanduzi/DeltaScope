@@ -12,6 +12,12 @@
 
 ClickHouse（`--dialect clickhouse`）为纯 Go 实现，在所有构建中均可用（无需 CGo）。内置 48 条独立于 OLTP 规则的 ClickHouse 治理规则（`ddl.ch.*` 与 `dml.ch.*`），覆盖 MergeTree 引擎与排序/分区键、`Nullable`/`LowCardinality`/`CODEC`/浮点/注释/命名约束、物化视图与 `Distributed` 表（含本地表存在性校验）、变更 mutation/`OPTIMIZE FINAL`/破坏性 DDL、实时 `system.*` 目录校验以及 `SELECT *`/`FINAL`/外部表函数安全检查。元数据感知模式通过原生 TCP（默认端口 `9000`）只读查询 `system.tables`、`system.columns`、`system.clusters`、`system.databases` 与 `system.parts`。支持 ClickHouse 离线基础 Query Access；在线 ClickHouse Query Access 保持显式 fail-closed 暂缓。详见 [ClickHouse 方言设计决策](../decisions/2026-12-18-clickhouse-dialect-foundation.md)。
 
+### 分发形态、单次 CI 渲染与 MCP 云端 TLS / 规则过滤
+
+- **Multi-Call 官方分发与流式 MCP 启动器**：发行压缩包打包单个经 `-s -w -trimpath` 裁剪的 `deltascope` 可执行文件及相对软链 `deltascope-server -> deltascope`、`deltascope-mcp -> deltascope`（同时支持 `deltascope server` / `deltascope mcp` 子命令），保持精确 9 资产发布契约；`@fanduzi/deltascope-mcp` 边流式写盘边校验 SHA-256 并按白名单（仅允许指向 `deltascope`）按需提取二进制。
+- **CLI 单次多格式输出与 Action 单次执行**：`deltascope audit --output-file <format>=<path>` 可从单次审计内存结果原子输出多种原生格式（并在 SARIF 中填充 `tool.driver.version`）；`action.yml` 在 `ordered` 与 `independent` 模式下均收口为单次批量调用，省略 `version` 时按 `vX.Y.Z` `action_ref` 自动锁定，基于 `RUNNER_TOOL_CACHE` 复用二进制（零外部 `uses:`），并支持 `sarif-file` 与 `config-lint`（`false|true|strict`）。
+- **MCP 四方言云端 TLS 与 `list_rules` 过滤分页**：MCP 内联 `connection` 与 `connections.yaml` 支持 `tls_mode`（`disabled|enabled`）与 `tls_ca_file`，复用共享 `connresolve.Resolve` 实现严格主机名/CA 校验与无泄漏有界错误分类（覆盖 MySQL、TiDB、PostgreSQL、ClickHouse）；`list_rules` 支持可选 `query`、`dialect`、`level`、`kind`、`category`、`preset`、`limit`、`offset`，无参 `{}` 保持全量目录兼容。详见 [v1.3.0 设计决策](../decisions/2027-01-01-v1-3-0-distribution-action-and-mcp-upgrade.md)。
+
 <a id="ordered-audit-statement-quota"></a>
 ### 有序审计语句配额（MySQL/TiDB）
 

@@ -19,6 +19,8 @@ These flags apply to all subcommands.
 
 Cobra also exposes built-in `-h` / `--help` flags on every command. Host uses `--host` and `-H`; bare `-h` prints help and exits 0.
 
+Official distribution binaries are multi-call executables: invoking the binary as `deltascope-server` or `deltascope-mcp` (via relative symlinks packaged in release archives), or running explicit `deltascope server ...` / `deltascope mcp ...` subcommands, forwards native flags verbatim to the HTTP or MCP runtime. Any other invocation name (including custom symlinks such as `ds -> deltascope`) runs the CLI.
+
 ---
 
 ## deltascope audit
@@ -161,6 +163,7 @@ These flags belong to `audit` only. Their canonical placement is after `audit`; 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--format` | string | `markdown` | Output format: `markdown` (human-readable local report), `json` (stable machine-readable contract), `github-actions` (inline GitHub Actions annotations), `github-summary` (Markdown for `$GITHUB_STEP_SUMMARY`), `sarif` (SARIF 2.1.0 for GitHub Code Scanning and SARIF consumers), or `gitlab-codequality` (GitLab Code Quality artifact). |
+| `--output-file` | string (repeatable) | (none) | Emit an additional format to a file in the same audit pass using `<format>=<path>` (supports `markdown`, `json`, `github-actions`, `github-summary`, `sarif`, `gitlab-codequality`). Validated fail-closed before reading SQL or connecting (rejects unknown/duplicate formats, empty/NUL/directory paths, missing parent directories, and canonical duplicate paths with exit 2). Additional files render independently of `--quiet`, write atomically, emit valid empty reports on zero-changed `--git-diff` runs, and are not written when no renderable audit result is produced. |
 | `--preset` | string | (none) | Built-in policy preset: `safety`, `standard`, or `strict`. Empty uses the config file's `preset:` if set, otherwise `strict` (Default Policy). Conflicting with a config file's `preset:` exits 2. |
 | `--include-skipped-rules` | bool | false | JSON only: add the complete per-rule skipped list as `rule_summary.skipped_rules`; the aggregate `rule_summary.skipped` field remains unchanged. Other formats are unchanged. |
 | `--fail-on` | string | `blocker` | Fail Threshold for process exit: `blocker`, `warning`, `notice`, or `none`. Controls exit code only; it does not change Verdict. |
@@ -515,7 +518,16 @@ Use `--format sarif` to produce valid SARIF 2.1.0 JSON for GitHub Code Scanning,
 deltascope audit --file ./migrations.sql --dialect postgresql --format sarif > deltascope.sarif
 ```
 
-The output includes rule metadata (help text from explanation suggestions) under `tool.driver.rules` and maps DeltaScope finding levels to SARIF levels: `blocker` → `error`, `warning` → `warning`, `notice` → `note`. When `--file` is provided, each result includes `artifactLocation.uri`, `startLine`, and `startColumn` pointing at the exact statement.
+You can also emit SARIF alongside another primary format in one pass via `--output-file`:
+
+```bash
+deltascope audit --file ./migrations.sql --dialect postgresql \
+  --format github-actions \
+  --output-file github-summary="$RUNNER_TEMP/deltascope-summary.md" \
+  --output-file sarif=deltascope.sarif
+```
+
+The output populates `tool.driver.version` with the CLI build version, includes rule metadata (help text from explanation suggestions) under `tool.driver.rules`, and maps DeltaScope Finding Levels to SARIF levels: `blocker` → `error`, `warning` → `warning`, `notice` → `note`. When `--file` is provided, each result includes `artifactLocation.uri`, `startLine`, and `startColumn` pointing at the exact statement.
 
 #### GitLab Code Quality Output
 

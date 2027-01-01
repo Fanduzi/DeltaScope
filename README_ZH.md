@@ -256,11 +256,20 @@ deltascope audit --dialect postgresql --file ./migrations/20260409_add_index.sql
 deltascope audit --file ./migrations.sql --format github-summary --fail-on none >> "$GITHUB_STEP_SUMMARY"
 ```
 
+在单次审核中同时输出多种格式，可重复传入 `--output-file <format>=<path>`（各附加文件原子落盘且不受 `--quiet` 影响）：
+
+```bash
+deltascope audit --file ./migrations.sql \
+  --format github-actions \
+  --output-file github-summary="$RUNNER_TEMP/deltascope-summary.md" \
+  --output-file sarif=deltascope.sarif
+```
+
 审核输出格式包括 `markdown`（默认）、`json`、`github-actions`、`github-summary`、`sarif` 和 `gitlab-codequality`。
 
 ### GitHub Actions Composite Action
 
-单步完成审核、内联注解和任务摘要。从 v1.0.1 起，安装步骤会在解压前验证发布包的 SHA-256 校验值。
+单步单次 CLI 调用完成审核、内联注解、任务摘要、可选 SARIF 2.1.0 报告（`sarif-file`）与策略配置门禁（`config-lint: true | strict`），通过 `RUNNER_TOOL_CACHE` 复用二进制（零外部 `uses:` 依赖），并在解压前验证发布包的 SHA-256 校验值。省略 `version` 时会自动锁定为 `uses: Fanduzi/deltascope@vX.Y.Z` 对应的精确版本标签，零 GitHub API 请求。
 
 ```yaml
 - uses: Fanduzi/deltascope@v1.2.1
@@ -271,9 +280,10 @@ deltascope audit --file ./migrations.sql --format github-summary --fail-on none 
     order: ordered
     sort: numeric
     git-diff: ${{ github.event.pull_request.base.sha }}...${{ github.sha }}
+    sarif-file: deltascope.sarif
 ```
 
-启用 `git-diff` 时，请在 `actions/checkout` 中设置 `fetch-depth: 0` 以拉取基线提交。Composite Action 同时支持可选输入 `migration-format`（`auto` | `none` | `goose` | `dbmate`，默认 `auto`）、`order`（`independent` | `ordered`）和 `sort`（`lexical` | `numeric`）；当 PR 未改动任何 `.sql` 文件时，`git-diff` 会干净通过并以退出码 `0` 结束。
+启用 `git-diff` 时，请在 `actions/checkout` 中设置 `fetch-depth: 0` 以拉取基线提交。Composite Action 同时支持可选输入 `migration-format`（`auto` | `none` | `goose` | `dbmate`，默认 `auto`）、`order`（`independent` | `ordered`）、`sort`（`lexical` | `numeric`）、`config-lint`（`false` | `true` | `strict`，默认 `false`）以及 `sarif-file`（输出到 `outputs.sarif-file` 供后续 Code Scanning 上传）；当 PR 未命中任何 `.sql` 文件时，步骤会干净通过（设置 `sarif-file` 时输出合法空 SARIF 文档）并以退出码 `0` 结束。
 
 如果只需要只读 CLI 工作流来运行 `config lint --strict`、生成内联注解和任务摘要（不发 PR 评论），见 [docs/examples/github-actions.yml](docs/examples/github-actions.yml)。
 
@@ -297,7 +307,7 @@ deltascope config lint --file ./deltascope.yaml --strict
 
 ## 方言选择 & 发布产物
 
-每个 tag 都会产出 archive `deltascope_<version>_<os>_<arch>.tar.gz`，包含 `deltascope`、`deltascope-server` 和 `deltascope-mcp`。所有 archive 均支持 MySQL、TiDB、PostgreSQL 和 ClickHouse 离线审核，通过 `--dialect mysql|tidb|postgresql|clickhouse` 选择方言。installer script、Homebrew Cask 和 npm MCP launcher 都从 GitHub Release 解析对应平台的 archive。详见 [审核能力矩阵](docs/reference/audit-capability-matrix.zh-CN.md) 了解各方言覆盖面，[发行说明](docs/releases/README.md) 了解版本演进。
+每个 tag 都会产出 archive `deltascope_<version>_<os>_<arch>.tar.gz`，包含经符号裁剪的 Multi-Call 单二进制 `deltascope` 以及相对软链 `deltascope-server -> deltascope` 和 `deltascope-mcp -> deltascope`（也可直接运行 `deltascope server ...` 或 `deltascope mcp ...` 子命令）。所有 archive 均支持 MySQL、TiDB、PostgreSQL 和 ClickHouse 离线审核，通过 `--dialect mysql|tidb|postgresql|clickhouse` 选择方言。installer script（一次安装多个二进制时自动以相对软链去重，单独安装子集时解引用拷贝实体文件）、Homebrew Cask 和 npm MCP launcher 都从 GitHub Release 解析对应平台的 archive。若手动解压使用，请保持三个文件在同一目录、使用 `cp -L`，或改用 `install.sh` / `deltascope mcp` 以避免相对软链断开。详见 [审核能力矩阵](docs/reference/audit-capability-matrix.zh-CN.md) 了解各方言覆盖面，[发行说明](docs/releases/README.md) 了解版本演进。
 
 ## DML 影响估算
 
@@ -414,22 +424,25 @@ deltascope-mcp -runtime-config /etc/deltascope/runtime.yaml
 
 MCP 禁止 stdout 日志输出以保护 stdio 协议。Runtime config 可以设置 `output: file` 或 `output: stderr`，不能设置 `stdout`。
 
-### MCP 命名连接带 connect_timeout
+### MCP 命名连接带 TLS 与 connect_timeout
 
 ```yaml
 # ~/.config/deltascope/connections.yaml
 connections:
-  local_mysql:
-    host: 127.0.0.1
-    port: 3306
-    user: root
-    password_env: MYSQL_PASSWORD
-    schema: app
-    dialect: mysql
+  cloud_pg:
+    host: pg.example.com
+    port: 5432
+    user: audit_bot
+    password_env: PG_DB_PASSWORD
+    database: app
+    schema: public
+    dialect: postgresql
+    tls_mode: enabled
+    tls_ca_file: /etc/ssl/certs/pg-ca.pem
     connect_timeout: 5s
 ```
 
-命名连接和直接连接输入都支持 `connect_timeout`。留空或 `0s` 使用 runtime config 默认值。MySQL、TiDB、PostgreSQL 和 ClickHouse 都支持 metadata connect timeout。
+命名连接（`connections.yaml`）和直接连接（inline `connection`）都支持 `connect_timeout`、`tls_mode`（默认 `disabled`，设为 `enabled` 时启用严格主机名与 CA 证书校验）以及 `tls_ca_file`（仅在 `tls_mode: enabled` 下可用，与 `socket` 互斥），覆盖 MySQL、TiDB、PostgreSQL 和 ClickHouse。`connect_timeout` 留空或 `0s` 使用 runtime config 默认值。`list_rules` 同时支持可选过滤参数（`query`、`dialect`、`level`、`kind`、`category`、`preset`）与分页参数（`limit`、`offset`），在显著压缩 Agent 上下文体积的同时，无参 `{}` 调用保持 100% 全量目录向后兼容。
 
 ## AI Agent Skill
 

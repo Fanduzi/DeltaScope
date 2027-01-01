@@ -8,7 +8,7 @@ Use the launcher when you want a copy-and-use setup. Use the native binary when 
 
 - Node.js 24 or newer for the npm launcher
 - supported native targets: `darwin` or `linux`, `amd64` or `arm64`
-- launcher downloads are verified against the official DeltaScope release checksums before execution
+- launcher downloads stream the archive directly to disk while computing SHA-256, verify the digest against official DeltaScope release checksums before extracting, and extract only `deltascope-mcp` on demand (compatible with both `<= v1.2.1` standalone binaries and `>= v1.3.0` multi-call archives where `deltascope-mcp` is a relative symlink to `deltascope`, strictly allowlisting only the `deltascope` target)
 
 ## What The Server Exposes
 
@@ -16,12 +16,12 @@ DeltaScope MCP exposes four official tools:
 
 - `audit_sql`
 - `describe_rule` — full body of one shipped rule
-- `list_rules` — compact catalog rows (`rule_id`, `level`, `dialect`, `kind`, `summary`) with an optional `query`
+- `list_rules` — compact catalog rows (`rule_id`, `level`, `dialect`, `kind`, `summary`) with optional filters (`query`, `dialect`, `level`, `kind`, `category`, `preset`) and pagination (`limit`, `offset`)
 - `get_capabilities`
 
 `audit_sql` puts a compact finding summary in `content[0].text`: verdict, counts, each `[level] rule_id: message`, and the suggestion when present. The full result stays in `structuredContent`. The text is not a second JSON copy of that object and does not dump skipped rules or echo the audited SQL. `audit_sql` also accepts an optional `migration_format` (`"auto"`, `"none"`, `"goose"`, or `"dbmate"`, default `"auto"`) so single-file Goose and dbmate migrations audit only the forward `Up` section while keeping exact 1-based physical line numbers.
 
-`list_rules` is the catalog index. Use `describe_rule` when you need why / risk / suggestion / examples for one `rule_id`. The text-only `content[0].text` surface is a compact table, not a second JSON copy of `structuredContent`.
+`list_rules` is the catalog index. Filter by `dialect` (`mysql`, `tidb`, `postgresql`, `clickhouse`, `common`), `level` (`blocker`, `warning`, `notice`), `kind` (`ddl`, `dml`), `category` (substring), `preset` (`safety`, `standard`, `strict`), or `query`, and paginate with `limit` / `offset` to keep agent context small (`structuredContent` reports `count`, `total`, `has_more`, and echoed active filters; calling `list_rules` with `{}` remains 100% backward-compatible and returns the full Rule Catalog). Use `describe_rule` when you need why / risk / suggestion / examples for one `rule_id`. The text-only `content[0].text` surface is a compact table, not a second JSON copy of `structuredContent`.
 
 ## Discovery Files
 
@@ -79,6 +79,8 @@ args = ["-connections-path", "/path/to/connections.yaml"]
 startup_timeout_sec = 20
 ```
 
+In `v1.3.0+` multi-call archives, `deltascope-mcp` is a relative symlink to `deltascope`. You can also invoke `deltascope mcp` directly (for example `command = "deltascope"`, `args = ["mcp", "-connections-path", "/path/to/connections.yaml"]`). If unpacking an archive manually without `install.sh`, keep `deltascope` alongside `deltascope-mcp` or copy with `cp -L`.
+
 ## Proxy Setup
 
 The npm launcher currently uses Node's `fetch()` to download the DeltaScope release archive. In proxy-restricted networks, set the normal proxy variables and enable Node's environment-proxy support:
@@ -115,18 +117,20 @@ Use direct connection when the client can send metadata inline with the request 
 }
 ```
 
-### PostgreSQL Direct Connection
+### PostgreSQL Direct Connection (with Cloud TLS)
 
 ```json
 {
   "sql": "delete from users where id = 1",
   "connection": {
-    "host": "127.0.0.1",
+    "host": "pg.example.com",
     "port": 5432,
     "user": "deltascope",
     "database": "app",
     "schema": "public",
     "dialect": "postgresql",
+    "tls_mode": "enabled",
+    "tls_ca_file": "/etc/ssl/certs/pg-ca.pem",
     "password_env": "DELTASCOPE_PASSWORD"
   }
 }
@@ -138,6 +142,7 @@ Notes:
 - If both `dialect` and `connection.dialect` are present, the top-level `dialect` wins.
 - Use direct connection for one-off audits or when the MCP client already knows the live target details.
 - **PostgreSQL requires `dialect: "postgresql"`** — unlike MySQL/TiDB, the dialect is not auto-detected. Always include it explicitly in the connection block or as a top-level field.
+- **Cloud TLS (`tls_mode`, `tls_ca_file`):** supported across MySQL, TiDB, PostgreSQL, and ClickHouse for both inline `connection` and `connections.yaml` profiles. `tls_mode` accepts `"disabled"` (default) or `"enabled"` (strict hostname and CA verification; insecure/skip-verify modes are never allowed). `tls_mode: "enabled"` requires `host` and `user` and cannot be combined with `socket`. `tls_ca_file` requires `tls_mode: "enabled"` and must point to a readable regular PEM file (`<= 1 MiB`).
 
 ## `connection_ref`
 
@@ -164,12 +169,14 @@ connections:
     dialect: mysql
     password_env: PROD_DB_PASSWORD
   pg_readonly:
-    host: 10.0.0.20
+    host: pg.example.com
     port: 5432
     user: audit_bot
     database: app
     schema: public
     dialect: postgresql
+    tls_mode: enabled
+    tls_ca_file: /etc/ssl/certs/pg-ca.pem
     password_env: PG_DB_PASSWORD
 ```
 
@@ -185,9 +192,9 @@ The audit tool returns the same client-safe message in the text and structured e
 
 | Code | Meaning | Usual fix |
 | --- | --- | --- |
-| `bad_request` | The request shape is invalid or missing required fields. | Check the tool input JSON and field names. |
-| `connection_invalid` | The inline `connection` block or referenced connection profile is invalid. | Check `host`, `user`, `socket`, `dialect`, and the profile contents. |
-| `connection_failed` | DeltaScope could not reach the database. | Check network access, socket path, credentials, and the target database. |
+| `bad_request` | The request shape is invalid or missing required fields (including invalid `list_rules` filters or negative `limit`/`offset`). | Check the tool input JSON and field names. |
+| `connection_invalid` | The inline `connection` block or referenced connection profile is invalid (including invalid `tls_mode`, `tls_ca_file` without `tls_mode=enabled`, `tls_mode=enabled` with `socket`, unreadable CA file, or invalid PEM). | Check `host`, `user`, `socket`, `dialect`, `tls_mode`, `tls_ca_file`, and the profile contents. |
+| `connection_failed` | DeltaScope could not reach the database or complete TLS verification (`TLS hostname mismatch`, `TLS unknown certificate authority`, `TLS server did not offer TLS`, `TLS certificate verification failed`, `TLS handshake failed`, or `connection failed`). | Check network access, socket path, credentials, server SAN/CA certificate chain, and the target database. |
 | `config_invalid` | The config file or `connections.yaml` could not be parsed or loaded. | Check file path and YAML syntax. |
 
 If you need the exact client-facing contract, use `get_capabilities` first. It returns the top-level inputs, mutual-exclusion rules, and the stable error codes the server advertises.

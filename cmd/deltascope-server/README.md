@@ -6,7 +6,7 @@ HTTP service entrypoint exposes DeltaScope audit and metadata-aware review over 
 
 | File | Responsibility |
 |------|---------------|
-| main.go | Parses process flags, loads runtime config, merges logging settings, and starts the HTTP service |
+| main.go | Thin standalone entrypoint delegating process startup and flag/runtime-config parsing to `internal/interfaces/http.Run` |
 | main_test.go | Verifies CLI flag parsing, `-version` ldflags vs `ReportedVersion()` fallback, logging config from flags, and runtime config merge helpers |
 | main_e2e_test.go | Runs Docker-backed MySQL/TiDB metadata-aware HTTP e2e coverage against the real server binary using registry-backed `connection_id` payloads, DML target-table existence cases, and no-leak assertions |
 | main_e2e_postgresql_test.go | Runs Docker-backed PostgreSQL metadata-aware HTTP audit e2e via registry-backed authorized `connection_id` |
