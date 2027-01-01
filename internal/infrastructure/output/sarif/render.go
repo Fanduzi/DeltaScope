@@ -21,6 +21,9 @@ const sarifSchema = "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/
 type Options struct {
 	// Path is the source file URI. When empty, locations omit artifactLocation.
 	Path string
+	// Version is the tool driver version reported in tool.driver.version.
+	// When empty, tool.driver.version is omitted.
+	Version string
 }
 
 // Render formats an audit result into SARIF 2.1.0 JSON.
@@ -87,7 +90,7 @@ func Render(result report.Result, options Options) ([]byte, error) {
 			Tool: sarifTool{
 				Driver: sarifDriver{
 					Name:           "DeltaScope",
-					Version:        "",
+					Version:        strings.TrimSpace(options.Version),
 					InformationURI: "https://github.com/Fanduzi/DeltaScope",
 					Rules:          rules,
 				},

@@ -62,6 +62,7 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 	var gitDiffRange string
 	var migrationFormat string
 	var includeSkippedRules bool
+	var outputFileSpecs []string
 
 	cmd := &cobra.Command{
 		Use:   "audit",
@@ -76,11 +77,9 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 			"  2  user error (including empty --sql)\n" +
 			"  3  runtime or connection failure",
 		PreRunE: func(cmd *cobra.Command, args []string) error {
-			switch options.Format {
-			case "markdown", "json", "github-actions", "github-summary", "sarif", "gitlab-codequality":
-			default:
+			if !isSupportedAuditFormat(options.Format) {
 				*exitCode = exitUser
-				return newUserError("format must be markdown, json, github-actions, github-summary, sarif, or gitlab-codequality")
+				return newUserError("format must be " + supportedAuditFormatsMessage)
 			}
 
 			switch options.FailOn {
@@ -98,6 +97,11 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 			"Metadata-aware example:\n" +
 			"  deltascope audit --sql \"alter table users add column email varchar(255)\" --host 127.0.0.1 --port 3306 --user root --ask-password --schema app",
 		RunE: func(cmd *cobra.Command, args []string) error {
+			outputTargets, err := parseAuditOutputFiles(outputFileSpecs)
+			if err != nil {
+				*exitCode = exitUser
+				return err
+			}
 			parsedMigrationFormat, err := appaudit.ParseMigrationFormat(migrationFormat)
 			if err != nil {
 				*exitCode = exitUser
@@ -165,20 +169,9 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 				}
 				runContext.Order, runContext.FileCount = order, 0
 				result := report.Aggregate(nil, nil)
-				output, err := renderResult(options.Format, options.Quiet, result, runContext, "", includeSkippedRules, options.FailOn)
-				if err != nil {
+				if err := emitAuditOutputs(cmd.OutOrStdout(), options.Format, options.Quiet, outputTargets, result, runContext, "", includeSkippedRules, options.FailOn); err != nil {
 					*exitCode = exitInternal
 					return err
-				}
-				if _, err := cmd.OutOrStdout().Write(output); err != nil {
-					*exitCode = exitInternal
-					return err
-				}
-				if len(output) == 0 || output[len(output)-1] != '\n' {
-					if _, err := io.WriteString(cmd.OutOrStdout(), "\n"); err != nil {
-						*exitCode = exitInternal
-						return err
-					}
 				}
 				*exitCode = exitOK
 				return nil
@@ -227,21 +220,9 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 				return mapAuditError(exitCode, auditErr)
 			}
 
-			output, err := renderResult(options.Format, options.Quiet, result, runContext, filePath, includeSkippedRules, options.FailOn)
-			if err != nil {
+			if err := emitAuditOutputs(cmd.OutOrStdout(), options.Format, options.Quiet, outputTargets, result, runContext, filePath, includeSkippedRules, options.FailOn); err != nil {
 				*exitCode = exitInternal
 				return err
-			}
-
-			if _, err := cmd.OutOrStdout().Write(output); err != nil {
-				*exitCode = exitInternal
-				return err
-			}
-			if len(output) == 0 || output[len(output)-1] != '\n' {
-				if _, err := io.WriteString(cmd.OutOrStdout(), "\n"); err != nil {
-					*exitCode = exitInternal
-					return err
-				}
 			}
 
 			if auditErr != nil && !errors.Is(auditErr, appaudit.ErrUnsupportedStatement) {
@@ -262,6 +243,7 @@ func newAuditCmd(options *cliOptions, exitCode *int) *cobra.Command {
 	cmd.Flags().StringVar(&gitDiffRange, "git-diff", "", "git revision range to filter changed SQL files (for example origin/main...HEAD)")
 	cmd.Flags().StringVar(&migrationFormat, "migration-format", string(appaudit.MigrationFormatAuto), "migration directive framing: auto, none, goose, or dbmate")
 	cmd.Flags().StringVar(&options.Format, "format", options.Format, "output format: markdown, json, github-actions, github-summary, sarif, or gitlab-codequality")
+	cmd.Flags().StringArrayVar(&outputFileSpecs, "output-file", nil, "additional output file in <format>=<path> form (repeatable)")
 	cmd.Flags().StringVar(&options.Preset, "preset", "", "built-in policy preset: safety, standard, or strict")
 	cmd.Flags().BoolVar(&includeSkippedRules, "include-skipped-rules", false, "include full skipped-rule details in JSON output")
 	cmd.Flags().StringVar(&options.FailOn, "fail-on", options.FailOn, "Fail Threshold for process exit: blocker, warning, notice, or none; does not change Verdict")
@@ -462,7 +444,10 @@ func renderResult(format string, quiet bool, result report.Result, runContext *a
 	case "github-summary":
 		return githubsummary.Render(result)
 	case "sarif":
-		return sarif.Render(result, sarif.Options{Path: sourcePath})
+		return sarif.Render(result, sarif.Options{
+			Path:    sourcePath,
+			Version: resolvedVersion(),
+		})
 	case "gitlab-codequality":
 		return gitlabcodequality.Render(result, gitlabcodequality.Options{Path: sourcePath})
 	case "markdown":
@@ -593,8 +578,13 @@ func aggregateSkippedRuleReasons(skipped []rule.SkippedRule) []cliSkippedReason 
 
 func resultWithoutAggregateExplanations(result report.Result) report.Result {
 	result.Explanation = nil
-	for i := range result.Statements {
-		result.Statements[i].Explanation = nil
+	if len(result.Statements) > 0 {
+		statements := make([]report.StatementResult, len(result.Statements))
+		copy(statements, result.Statements)
+		for i := range statements {
+			statements[i].Explanation = nil
+		}
+		result.Statements = statements
 	}
 	return result
 }

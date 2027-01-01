@@ -413,3 +413,70 @@ func TestArtifactURIWindowsDrivePath(t *testing.T) {
 		t.Fatalf("artifactURI(relative path) = %q, want migrations/001%%20a.sql", got)
 	}
 }
+
+func TestRenderDriverVersion(t *testing.T) {
+	t.Parallel()
+
+	sampleResult := report.Result{
+		Statements: []report.StatementResult{{
+			Index: 0,
+			Kind:  "dml",
+			Findings: []rule.Finding{{
+				RuleID:  "dml.where.require",
+				Level:   rule.LevelBlocker,
+				Message: "where clause is required",
+			}},
+		}},
+	}
+
+	t.Run("renders driver version when provided", func(t *testing.T) {
+		t.Parallel()
+		for _, tc := range []struct {
+			name   string
+			result report.Result
+			input  string
+			want   string
+		}{
+			{name: "findings with tag version", result: sampleResult, input: "v1.3.0", want: "v1.3.0"},
+			{name: "clean result with version", result: report.Result{Verdict: report.VerdictPass}, input: "v1.3.0", want: "v1.3.0"},
+			{name: "trims surrounding whitespace", result: sampleResult, input: "  v1.3.0-rc.1 \n", want: "v1.3.0-rc.1"},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				raw, err := Render(tc.result, Options{Version: tc.input})
+				if err != nil {
+					t.Fatalf("Render: %v", err)
+				}
+				var doc map[string]any
+				if err := json.Unmarshal(raw, &doc); err != nil {
+					t.Fatalf("unmarshal sarif: %v\noutput=%s", err, string(raw))
+				}
+				driver, ok := nested(driverPath, doc).(map[string]any)
+				if !ok {
+					t.Fatalf("expected tool.driver object, got %T", nested(driverPath, doc))
+				}
+				if got := driver["version"]; got != tc.want {
+					t.Fatalf("tool.driver.version = %#v, want %q", got, tc.want)
+				}
+			})
+		}
+	})
+
+	t.Run("omits driver version when empty or whitespace", func(t *testing.T) {
+		t.Parallel()
+		for _, version := range []string{"", "   \t\n"} {
+			raw, err := Render(sampleResult, Options{Version: version})
+			if err != nil {
+				t.Fatalf("Render: %v", err)
+			}
+			var doc map[string]any
+			if err := json.Unmarshal(raw, &doc); err != nil {
+				t.Fatalf("unmarshal sarif: %v", err)
+			}
+			driver := nested(driverPath, doc).(map[string]any)
+			if got, exists := driver["version"]; exists {
+				t.Fatalf("expected tool.driver.version to be omitted for %q, got %#v", version, got)
+			}
+		}
+	})
+}
