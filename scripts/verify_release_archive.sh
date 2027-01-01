@@ -30,6 +30,7 @@ compare_glibc() {
 main() {
   require_cmd grep
   require_cmd mktemp
+  require_cmd readlink
   require_cmd rm
   require_cmd tar
 
@@ -63,7 +64,22 @@ main() {
 
   tar -xzf "${ARCHIVE}" -C "${extract_dir}"
 
-  local cli_version server_version mcp_version
+  [[ -f "${extract_dir}/deltascope" && ! -L "${extract_dir}/deltascope" && -x "${extract_dir}/deltascope" ]] \
+    || fail "extracted deltascope must be a regular executable file"
+
+  local alias_bin alias_path link_target
+  for alias_bin in deltascope-server deltascope-mcp; do
+    alias_path="${extract_dir}/${alias_bin}"
+    if [[ -L "${alias_path}" ]]; then
+      link_target="$(readlink "${alias_path}")"
+      [[ "${link_target}" == "deltascope" ]] \
+        || fail "extracted ${alias_bin} symlink target mismatch: got ${link_target}, expected deltascope"
+    fi
+    [[ -f "${alias_path}" && -x "${alias_path}" ]] \
+      || fail "extracted ${alias_bin} must be an executable entrypoint"
+  done
+
+  local cli_version server_version mcp_version mcp_double_dash_version subcmd_server_version subcmd_mcp_version
   cli_version="$("${extract_dir}/deltascope" --version)"
   [[ "${cli_version}" == *"${VERSION}"* ]] || fail "deltascope --version mismatch: got ${cli_version}, expected ${VERSION}"
   [[ "${cli_version}" == *"postgresql"* ]] || fail "deltascope --version does not expose PostgreSQL support: ${cli_version}"
@@ -73,6 +89,15 @@ main() {
 
   mcp_version="$("${extract_dir}/deltascope-mcp" -version)"
   [[ "${mcp_version}" == "${VERSION}" ]] || fail "deltascope-mcp -version mismatch: got ${mcp_version}, expected ${VERSION}"
+
+  mcp_double_dash_version="$("${extract_dir}/deltascope-mcp" --version)"
+  [[ "${mcp_double_dash_version}" == "${VERSION}" ]] || fail "deltascope-mcp --version mismatch: got ${mcp_double_dash_version}, expected ${VERSION}"
+
+  subcmd_server_version="$("${extract_dir}/deltascope" server --version)"
+  [[ "${subcmd_server_version}" == "${VERSION}" ]] || fail "deltascope server --version mismatch: got ${subcmd_server_version}, expected ${VERSION}"
+
+  subcmd_mcp_version="$("${extract_dir}/deltascope" mcp -version)"
+  [[ "${subcmd_mcp_version}" == "${VERSION}" ]] || fail "deltascope mcp -version mismatch: got ${subcmd_mcp_version}, expected ${VERSION}"
 
   "${extract_dir}/deltascope" audit \
     --dialect postgresql \
@@ -89,7 +114,7 @@ main() {
     for binary in deltascope deltascope-server deltascope-mcp; do
       local binary_path max_glibc
       binary_path="${extract_dir}/${binary}"
-      if file "${binary_path}" | grep -q 'ELF'; then
+      if file -L "${binary_path}" | grep -q 'ELF'; then
         max_glibc="$(strings "${binary_path}" | grep -o 'GLIBC_[0-9.]*' | sort -Vu | tail -1 || true)"
         compare_glibc "${binary_path}" "${max_glibc}"
       fi

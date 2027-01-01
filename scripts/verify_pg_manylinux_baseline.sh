@@ -91,15 +91,15 @@ main() {
       tar -C /usr/local -xzf "/tmp/${GO_TARBALL}"
       export PATH="/usr/local/go/bin:${PATH}"
       mkdir -p "${BUILD_DIR}"
-      CLI_LDFLAGS=()
-      MAIN_LDFLAGS=()
+      CLI_LDFLAG_VALUE="-s -w"
+      MAIN_LDFLAG_VALUE="-s -w"
       if [[ -n "${VERSION}" ]]; then
-        CLI_LDFLAGS=(-ldflags "-X github.com/Fanduzi/DeltaScope/internal/interfaces/cli.Version=${VERSION}")
-        MAIN_LDFLAGS=(-ldflags "-X main.Version=${VERSION}")
+        CLI_LDFLAG_VALUE="-s -w -X github.com/Fanduzi/DeltaScope/internal/interfaces/cli.Version=${VERSION}"
+        MAIN_LDFLAG_VALUE="-s -w -X main.Version=${VERSION}"
       fi
-      CGO_ENABLED=1 GOOS=linux GOARCH=${TARGET_ARCH} go build -buildvcs=false -trimpath -tags postgresql "${CLI_LDFLAGS[@]}" -o "${BUILD_DIR}/deltascope-linux-${TARGET_ARCH}-pg" ./cmd/deltascope
-      CGO_ENABLED=1 GOOS=linux GOARCH=${TARGET_ARCH} go build -buildvcs=false -trimpath -tags postgresql "${MAIN_LDFLAGS[@]}" -o "${BUILD_DIR}/deltascope-server-linux-${TARGET_ARCH}-pg" ./cmd/deltascope-server
-      CGO_ENABLED=1 GOOS=linux GOARCH=${TARGET_ARCH} go build -buildvcs=false -trimpath -tags postgresql "${MAIN_LDFLAGS[@]}" -o "${BUILD_DIR}/deltascope-mcp-linux-${TARGET_ARCH}-pg" ./cmd/deltascope-mcp
+      CGO_ENABLED=1 GOOS=linux GOARCH=${TARGET_ARCH} go build -buildvcs=false -trimpath -tags postgresql -ldflags "${CLI_LDFLAG_VALUE}" -o "${BUILD_DIR}/deltascope-linux-${TARGET_ARCH}-pg" ./cmd/deltascope
+      CGO_ENABLED=1 GOOS=linux GOARCH=${TARGET_ARCH} go build -buildvcs=false -trimpath -tags postgresql -ldflags "${MAIN_LDFLAG_VALUE}" -o "${BUILD_DIR}/deltascope-server-linux-${TARGET_ARCH}-pg" ./cmd/deltascope-server
+      CGO_ENABLED=1 GOOS=linux GOARCH=${TARGET_ARCH} go build -buildvcs=false -trimpath -tags postgresql -ldflags "${MAIN_LDFLAG_VALUE}" -o "${BUILD_DIR}/deltascope-mcp-linux-${TARGET_ARCH}-pg" ./cmd/deltascope-mcp
     '
 
   verify_artifact "${ROOT_DIR}/${BUILD_DIR}/deltascope-linux-${TARGET_ARCH}-pg"
