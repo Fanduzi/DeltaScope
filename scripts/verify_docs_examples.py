@@ -36,7 +36,8 @@ patterns in the current public docs and CI examples:
      ``vX.Y.Z`` default; it should reference ``pkg/deltascope.DefaultVersion``),
  10. active canonical MCP launcher surfaces (they must use the online-refreshed
      ``npx -y --prefer-online @fanduzi/deltascope-mcp@latest`` spec), and
- 11. Official MCP Registry ``server.json`` metadata (its ``description`` must
+ 11. Official MCP Registry ``server.json`` metadata (its ``name`` must match
+     case-exact ``io.github.Fanduzi/deltascope`` and its ``description`` must
      be a non-empty string with length ``<= 100`` characters).
 
 Usage (from the repository root):
@@ -263,6 +264,7 @@ MCP_LAUNCHER_CONFIG_ARGS = [
     "@fanduzi/deltascope-mcp@latest",
 ]
 MCP_REGISTRY_SERVER_JSON = "server.json"
+MCP_REGISTRY_SERVER_NAME = "io.github.Fanduzi/deltascope"
 MCP_REGISTRY_DESCRIPTION_MAX_LENGTH = 100
 
 # Union of files the surface-contract checks read. Missing files are skipped
@@ -783,6 +785,18 @@ def check_mcp_registry_server_json(text: Optional[str]) -> List[Failure]:
                 message="server.json root must be a JSON object",
             )
         ]
+    name = data.get("name")
+    name_line = _first_anchor(text, '"name"')
+    if name != MCP_REGISTRY_SERVER_NAME:
+        failures.append(
+            Failure(
+                path=MCP_REGISTRY_SERVER_JSON,
+                line=name_line,
+                message="server.json name %r must match exact Official MCP "
+                        "Registry namespace `%s`"
+                        % (name, MCP_REGISTRY_SERVER_NAME),
+            )
+        )
     description = data.get("description")
     desc_line = _first_anchor(text, '"description"')
     if not isinstance(description, str) or not description.strip():

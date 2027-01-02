@@ -39,3 +39,36 @@ lint, and default test gates passed. Review of fixed range
 `af70e8e954998c07fe1623c2a22723aade248d1c...0adc46db776b07a024a7afcf68b6b76daf4ea18b`
 found no unresolved P0, P1, or P2. The refreshed pull-request CI is required to
 pass again after this documentation-only acceptance commit before merge.
+
+## Amendment (2027-01-02)
+
+### Context
+
+Attempting `mcp-publisher publish` for `1.3.0` surfaced two Official MCP
+Registry server-side enforcement rules that differed from the earlier local
+assumptions:
+
+1. `server.json` `description` must be `<= 100` characters (the ClickHouse
+   update expanded it to 101 characters, causing HTTP 422).
+2. Official MCP Registry GitHub personal namespace authorization is
+   case-sensitive: GitHub user `Fanduzi` is granted `io.github.Fanduzi/*`, so
+   publishing lowercase `io.github.fanduzi/deltascope` fails with HTTP 403.
+
+Because npm `@fanduzi/deltascope-mcp@1.3.0` is immutable with lowercase
+`mcpName` (`io.github.fanduzi/deltascope`) and the launcher derives the GitHub
+Release tag `v<version>` directly from `package.json` (`version`), aligning
+`mcpName` requires publishing patch release `v1.3.1` across GitHub Release and
+npm before running `mcp-publisher publish`.
+
+### Amended Decision
+
+- Supersede the lowercase reservation above: starting with `v1.3.1`, the
+  canonical Official MCP Registry name in `server.json` and the npm ownership
+  marker `mcpName` in `packages/deltascope-mcp/package.json` are both
+  `io.github.Fanduzi/deltascope`.
+- Keep `server.json` `description` strictly within `1..100` characters.
+- Enforce both the exact-case namespace (`io.github.Fanduzi/deltascope`) and
+  the `1..100` description length limit in
+  `scripts/verify_release_version_surfaces.sh` and
+  `scripts/verify_docs_examples.py` (with unit tests in
+  `scripts/test_verify_docs_examples.py`).

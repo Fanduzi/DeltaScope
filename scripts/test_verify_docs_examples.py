@@ -964,11 +964,19 @@ class TestMcpReadmeVersion(unittest.TestCase):
 
 class TestMcpRegistryServerJson(unittest.TestCase):
     def test_valid_description_within_limit_passes(self):
-        text = '{\n  "name": "io.github.fanduzi/deltascope",\n  "description": "%s"\n}\n' % ("a" * 100)
+        text = '{\n  "name": "io.github.Fanduzi/deltascope",\n  "description": "%s"\n}\n' % ("a" * 100)
         self.assertEqual(vde.check_mcp_registry_server_json(text), [])
 
+    def test_lowercase_namespace_fails_with_line_number(self):
+        text = '{\n  "name": "io.github.fanduzi/deltascope",\n  "description": "Offline-first SQL audit MCP server."\n}\n'
+        failures = vde.check_mcp_registry_server_json(text)
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0].path, "server.json")
+        self.assertEqual(failures[0].line, 2)
+        self.assertIn("io.github.Fanduzi/deltascope", failures[0].message)
+
     def test_description_over_100_chars_fails_with_line_number(self):
-        text = '{\n  "name": "io.github.fanduzi/deltascope",\n  "description": "%s"\n}\n' % ("a" * 101)
+        text = '{\n  "name": "io.github.Fanduzi/deltascope",\n  "description": "%s"\n}\n' % ("a" * 101)
         failures = vde.check_mcp_registry_server_json(text)
         self.assertEqual(len(failures), 1)
         self.assertEqual(failures[0].path, "server.json")
@@ -978,9 +986,9 @@ class TestMcpRegistryServerJson(unittest.TestCase):
 
     def test_missing_or_empty_description_fails(self):
         for payload in (
-            '{"name": "io.github.fanduzi/deltascope"}\n',
-            '{"name": "io.github.fanduzi/deltascope", "description": "   "}\n',
-            '{"name": "io.github.fanduzi/deltascope", "description": 123}\n',
+            '{"name": "io.github.Fanduzi/deltascope"}\n',
+            '{"name": "io.github.Fanduzi/deltascope", "description": "   "}\n',
+            '{"name": "io.github.Fanduzi/deltascope", "description": 123}\n',
         ):
             with self.subTest(payload=payload):
                 failures = vde.check_mcp_registry_server_json(payload)

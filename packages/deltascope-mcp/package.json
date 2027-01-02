@@ -1,7 +1,7 @@
 {
   "name": "@fanduzi/deltascope-mcp",
   "version": "1.3.0",
-  "mcpName": "io.github.fanduzi/deltascope",
+  "mcpName": "io.github.Fanduzi/deltascope",
   "description": "Launcher package for the DeltaScope MCP stdio server",
   "type": "module",
   "repository": {

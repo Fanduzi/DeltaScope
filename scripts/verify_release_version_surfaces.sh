@@ -112,6 +112,7 @@ main() {
   registry_version="$(node -p 'require("./server.json").version')"
   registry_package_version="$(node -p 'require("./server.json").packages[0].version')"
   registry_description_length="$(node -e 'const d = require("./server.json").description; console.log(typeof d === "string" && d.trim().length > 0 ? Array.from(d).length : 0)')"
+  [[ "${registry_name}" == "io.github.Fanduzi/deltascope" ]] || fail "server.json name ${registry_name} != io.github.Fanduzi/deltascope"
   [[ "$(node -p 'require("./packages/deltascope-mcp/package.json").mcpName')" == "${registry_name}" ]] || fail "npm mcpName does not match server.json name"
   [[ "${registry_version}" == "${raw_version}" ]] || fail "server.json version ${registry_version} != ${raw_version}"
   [[ "${registry_package_version}" == "${raw_version}" ]] || fail "server.json package version ${registry_package_version} != ${raw_version}"
