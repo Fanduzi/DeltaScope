@@ -55,11 +55,11 @@ brew install --cask deltascope
 Pin a specific release:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v1.3.0/install.sh | \
-  DELTASCOPE_VERSION=v1.3.0 sh
+curl -fsSL https://raw.githubusercontent.com/Fanduzi/DeltaScope/v1.3.1/install.sh | \
+  DELTASCOPE_VERSION=v1.3.1 sh
 ```
 
-For manual downloads on Linux amd64, use the [v1.3.0 archive](https://github.com/Fanduzi/DeltaScope/releases/download/v1.3.0/deltascope_1.3.0_linux_amd64.tar.gz) and its [`deltascope_1.3.0_linux_amd64_checksums.txt`](https://github.com/Fanduzi/DeltaScope/releases/download/v1.3.0/deltascope_1.3.0_linux_amd64_checksums.txt). All platforms are listed on the [v1.3.0 release page](https://github.com/Fanduzi/DeltaScope/releases/tag/v1.3.0).
+For manual downloads on Linux amd64, use the [v1.3.1 archive](https://github.com/Fanduzi/DeltaScope/releases/download/v1.3.1/deltascope_1.3.1_linux_amd64.tar.gz) and its [`deltascope_1.3.1_linux_amd64_checksums.txt`](https://github.com/Fanduzi/DeltaScope/releases/download/v1.3.1/deltascope_1.3.1_linux_amd64_checksums.txt). All platforms are listed on the [v1.3.1 release page](https://github.com/Fanduzi/DeltaScope/releases/tag/v1.3.1).
 
 ### Stability & Maintenance
 
@@ -272,7 +272,7 @@ Audit formats are `markdown` (default), `json`, `github-actions`, `github-summar
 Use the composite action for a single-pass audit with inline annotations, a job summary, optional SARIF 2.1.0 output (`sarif-file`), optional policy config gating (`config-lint: true | strict`), `RUNNER_TOOL_CACHE` binary reuse (zero external `uses:` dependencies), and SHA-256 checksum verification before extraction. Leaving `version` unset automatically matches a pinned `@vX.Y.Z` action tag with zero GitHub API calls.
 
 ```yaml
-- uses: Fanduzi/deltascope@v1.3.0
+- uses: Fanduzi/deltascope@v1.3.1
   with:
     dialect: postgresql
     preset: safety

@@ -6,6 +6,15 @@ The format follows Keep a Changelog and the project uses semantic versioning for
 
 ## [Unreleased]
 
+## [v1.3.1] - 2027-01-02
+
+### Fixed
+
+- Aligned the Official MCP Registry namespace in `server.json` (`name`) and `packages/deltascope-mcp/package.json` (`mcpName`) from lowercase `io.github.fanduzi/deltascope` to exact-case `io.github.Fanduzi/deltascope` to match case-sensitive GitHub user namespace ownership (`io.github.Fanduzi/*`) on `registry.modelcontextprotocol.io`.
+- Shortened `server.json` `description` from 101 characters to 79 characters (`Offline-first SQL audit MCP server for MySQL, TiDB, PostgreSQL, and ClickHouse.`) to satisfy the Official MCP Registry `<= 100` character schema limit, and added automated regression guards for both exact-case namespace and `1..100` description length in `scripts/verify_release_version_surfaces.sh` and `scripts/verify_docs_examples.py`.
+
+[Release notes](docs/releases/release-notes-v1.3.1.md) · [中文发行说明](docs/releases/release-notes-v1.3.1.zh-CN.md)
+
 ## [v1.3.0] - 2027-01-02
 
 ### Added

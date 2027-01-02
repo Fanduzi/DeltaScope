@@ -4,7 +4,11 @@ This roadmap tracks near-term engineering milestones and explicit follow-up work
 
 It is not a promise of exhaustive SQL grammar support. DeltaScope continues to prioritize tested, auditable, offline-first coverage over broad syntax claims.
 
-## Latest Completed Milestone: v1.3.0 Multi-Call Distribution, Single-Pass GitHub Action, and MCP Upgrade
+## Latest Completed Milestone: v1.3.1 Official MCP Registry Metadata Alignment
+
+v1.3.1 is a focused patch release that aligns `server.json` (`name`) and `@fanduzi/deltascope-mcp` (`mcpName`) to exact-case `io.github.Fanduzi/deltascope`, shortens `server.json` `description` to 79 characters (`<= 100`), and adds regression guards across release and docs gates without changing audit rules or binary behavior. [Release notes](releases/release-notes-v1.3.1.md) · [中文发行说明](releases/release-notes-v1.3.1.zh-CN.md) · [Decision record](decisions/2026-08-18-mcp-registry-discovery.md)
+
+## Previous Completed Milestone: v1.3.0 Multi-Call Distribution, Single-Pass GitHub Action, and MCP Upgrade
 
 v1.3.0 slims Official Distribution release archives by over 80% (`85.41 MiB -> 16.53 MiB` on `darwin/arm64`; `18.17 MiB` on `linux/amd64`) via a stripped Multi-Call binary with relative symlinks, consolidates GitHub Action runs to a single CLI pass via `--output-file` with version auto-pinning, `RUNNER_TOOL_CACHE` reuse, `sarif-file`, and `config-lint`, and upgrades MCP with four-dialect cloud TLS, `list_rules` filtering/pagination, and streaming SHA-256 launcher extraction. [Release notes](releases/release-notes-v1.3.0.md) · [中文发行说明](releases/release-notes-v1.3.0.zh-CN.md) · [Decision record](decisions/2027-01-01-v1-3-0-distribution-action-and-mcp-upgrade.md)
 

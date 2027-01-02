@@ -22,7 +22,7 @@
     "operatingSystem": "macOS, Linux",
     "description": "Offline-first SQL audit engine for MySQL, TiDB, PostgreSQL, and ClickHouse. Catches risky DDL and DML before they reach a database.",
     "url": "https://github.com/Fanduzi/DeltaScope",
-    "softwareVersion": "v1.3.0",
+    "softwareVersion": "v1.3.1",
     "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
     "license": "https://opensource.org/licenses/Apache-2.0"
   }
@@ -782,7 +782,7 @@
       <div class="container" style="position:relative;">
         <div class="hero-intro">
           <div class="hero-badge animate-fade-up" style="animation-delay:0.05s;">
-            <span class="tag tag-new" data-i18n="hero.badge">v1.3.0 — Multi-Call Slimming, Single-Pass Action & MCP TLS</span>
+            <span class="tag tag-new" data-i18n="hero.badge">v1.3.1 — Official MCP Registry Metadata Fix</span>
           </div>
           <h1 class="animate-fade-up" style="animation-delay:0.12s;" data-i18n="hero.title">DeltaScope reviews SQL changes before they reach production</h1>
           <a class="hero-film" href="media/row-42/deltascope-en.mp4" aria-haspopup="dialog"
@@ -1217,15 +1217,24 @@ Blockers: 1  Warnings: 0  Notices: 0
           <article class="release-spotlight">
             <div class="release-kicker" data-i18n="releases.currentLabel">Current release</div>
             <div class="release-version-row">
-            <div class="release-version">v1.3.0</div>
+            <div class="release-version">v1.3.1</div>
             <span class="tag tag-new" style="font-size:0.65rem;" data-i18n="releases.currentFocus">release focus</span>
           </div>
-            <div class="release-title" data-i18n="releases.currentTitle">Multi-Call Slimming, Single-Pass Action & MCP Cloud TLS</div>
-            <div class="release-copy" data-i18n="releases.items.v130">v1.3.0 cuts release archive sizes by over 80% with a stripped multi-call binary and relative symlinks (16.53 MiB macOS, 18.17 MiB Linux). It adds CLI --output-file, single-pass GitHub Action runs with auto-pinned versions, RUNNER_TOOL_CACHE reuse, sarif-file, and config-lint, plus four-dialect MCP cloud TLS, list_rules filtering/pagination, and streaming SHA-256 launcher extraction.</div>
-            <a class="release-link" href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.3.0.md" target="_blank" rel="noopener" data-i18n="releases.currentLink" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.3.0.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.3.0.zh-CN.md">Read release notes →</a>
+            <div class="release-title" data-i18n="releases.currentTitle">Official MCP Registry Metadata Fix</div>
+            <div class="release-copy" data-i18n="releases.items.v131">v1.3.1 aligns server.json and npm mcpName to exact-case io.github.Fanduzi/deltascope, shortens server.json description to 79 chars within the 100-char Official MCP Registry limit, and adds automated regression guards across release and docs gates. Audit rules and binary behavior match v1.3.0.</div>
+            <a class="release-link" href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.3.1.md" target="_blank" rel="noopener" data-i18n="releases.currentLink" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.3.1.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.3.1.zh-CN.md">Read release notes →</a>
           </article>
 
           <div class="release-grid">
+            <article class="release-card">
+              <div class="release-card-head">
+                <div class="release-card-version">v1.3.0</div>
+                <div class="release-card-label" data-i18n="releases.labels.v130">Multi-Call Slimming, Single-Pass Action & MCP Cloud TLS</div>
+              </div>
+              <div class="release-card-copy" data-i18n="releases.items.v130">v1.3.0 cuts release archive sizes by over 80% with a stripped multi-call binary and relative symlinks (16.53 MiB macOS, 18.17 MiB Linux). It adds CLI --output-file, single-pass GitHub Action runs with auto-pinned versions, RUNNER_TOOL_CACHE reuse, sarif-file, and config-lint, plus four-dialect MCP cloud TLS, list_rules filtering/pagination, and streaming SHA-256 launcher extraction.</div>
+              <a class="release-card-link" href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.3.0.md" target="_blank" rel="noopener" data-i18n="releases.links.v130" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.3.0.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.3.0.zh-CN.md">Open v1.3.0 notes →</a>
+            </article>
+
             <article class="release-card">
               <div class="release-card-head">
                 <div class="release-card-version">v1.2.1</div>
@@ -1242,15 +1251,6 @@ Blockers: 1  Warnings: 0  Notices: 0
               </div>
               <div class="release-card-copy" data-i18n="releases.items.v120">v1.2.0 frames single-file Goose and dbmate migration directives across MySQL, TiDB, PostgreSQL, and ClickHouse while preserving exact 1-based physical line numbers. It also adds --sort numeric and --git-diff baseline-aware incremental PR audits in the CLI and GitHub Action.</div>
               <a class="release-card-link" href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.2.0.md" target="_blank" rel="noopener" data-i18n="releases.links.v120" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.2.0.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.2.0.zh-CN.md">Open v1.2.0 notes →</a>
-            </article>
-
-            <article class="release-card">
-              <div class="release-card-head">
-                <div class="release-card-version">v1.1.0</div>
-                <div class="release-card-label" data-i18n="releases.labels.v110">ClickHouse SQL Audits</div>
-              </div>
-              <div class="release-card-copy" data-i18n="releases.items.v110">v1.1.0 adds 48 ClickHouse rules for MergeTree keys, mutations, materialized views, and more. Audit offline or check live system tables with an explicit ClickHouse connection. Basic Query Access is offline only for ClickHouse.</div>
-              <a class="release-card-link" href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.1.0.md" target="_blank" rel="noopener" data-i18n="releases.links.v110" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.1.0.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.1.0.zh-CN.md">Open v1.1.0 notes →</a>
             </article>
 
             <article class="release-card archive">
@@ -1343,7 +1343,7 @@ Blockers: 1  Warnings: 0  Notices: 0
               <div class="nav-logo-icon">DS</div>
               <span class="nav-logo-text">DeltaScope</span>
             </a>
-            <p data-i18n="footer.brand">DeltaScope v1.3.0 audits DDL and DML for MySQL, TiDB, PostgreSQL, and ClickHouse. The core audit engine and public contracts follow SemVer v1.x compatibility. Static analysis only; not SQL execution or authorization.</p>
+            <p data-i18n="footer.brand">DeltaScope v1.3.1 audits DDL and DML for MySQL, TiDB, PostgreSQL, and ClickHouse. The core audit engine and public contracts follow SemVer v1.x compatibility. Static analysis only; not SQL execution or authorization.</p>
             <div class="badge-row">
               <span class="tag tag-go">Go</span>
               <span class="tag tag-cli">Apache 2.0</span>
@@ -1355,7 +1355,7 @@ Blockers: 1  Warnings: 0  Notices: 0
               <li><a href="https://github.com/Fanduzi/DeltaScope#install" target="_blank" rel="noopener" data-i18n="footer.links.install">Install</a></li>
               <li><a href="https://github.com/Fanduzi/DeltaScope#quick-start" target="_blank" rel="noopener" data-i18n="footer.links.quickstart">Quick Start</a></li>
               <li><a href="https://github.com/Fanduzi/DeltaScope/releases" target="_blank" rel="noopener" data-i18n="footer.links.releases">Releases</a></li>
-              <li><a href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.3.0.md" target="_blank" rel="noopener" data-i18n="footer.links.latest" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.3.0.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.3.0.zh-CN.md">Release Notes v1.3.0</a></li>
+              <li><a href="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.3.1.md" target="_blank" rel="noopener" data-i18n="footer.links.latest" data-i18n-href-en="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.3.1.md" data-i18n-href-zh="https://github.com/Fanduzi/DeltaScope/blob/main/docs/releases/release-notes-v1.3.1.zh-CN.md">Release Notes v1.3.1</a></li>
             </ul>
           </div>
           <div class="footer-col">
@@ -1417,7 +1417,7 @@ Blockers: 1  Warnings: 0  Notices: 0
           install: 'Install'
         },
         hero: {
-          badge: 'v1.3.0 — Multi-Call Slimming, Single-Pass Action & MCP TLS',
+          badge: 'v1.3.1 — Official MCP Registry Metadata Fix',
           title: 'DeltaScope reviews SQL changes before they reach production',
           sub: 'Run it in CI, locally, or through MCP to catch unsafe DDL and DML patterns across MySQL, TiDB, PostgreSQL, and ClickHouse. DeltaScope turns migrations into actionable findings with rule IDs, finding levels, and CI-friendly output formats.',
           ctaPrimary: 'Install DeltaScope',
@@ -1552,27 +1552,27 @@ Blockers: 1  Warnings: 0  Notices: 0
           sub: 'The landing page highlights the current release and a short set of recent milestones. Older versions stay in the release archive so this page does not become a changelog.',
           currentLabel: 'Current release',
           currentFocus: 'release focus',
-          currentTitle: 'Multi-Call Slimming, Single-Pass Action & MCP Cloud TLS',
+          currentTitle: 'Official MCP Registry Metadata Fix',
           currentLink: 'Read release notes →',
           labels: {
+            v130: 'Multi-Call Slimming, Single-Pass Action & MCP Cloud TLS',
             v121: 'Generated-Column Built-ins & Preset Hardening',
-            v120: 'Migration Directives and Git-Diff Audits',
-            v110: 'ClickHouse SQL Audits'
+            v120: 'Migration Directives and Git-Diff Audits'
           },
           links: {
+            v130: 'Open v1.3.0 notes →',
             v121: 'Open v1.2.1 notes →',
-            v120: 'Open v1.2.0 notes →',
-            v110: 'Open v1.1.0 notes →'
+            v120: 'Open v1.2.0 notes →'
           },
           archiveTitle: 'Release archive',
           archiveLabel: 'All versions',
           archiveDesc: 'Browse the full release history when you want older milestones, detailed changelogs, or download artifacts beyond the latest focus items.',
           archiveLink: 'View all release notes →',
           items: {
+            v131: 'v1.3.1 aligns server.json and npm mcpName to exact-case io.github.Fanduzi/deltascope, shortens server.json description to 79 chars within the 100-char Official MCP Registry limit, and adds automated regression guards across release and docs gates. Audit rules and binary behavior match v1.3.0.',
             v130: 'v1.3.0 cuts release archive sizes by over 80% with a stripped multi-call binary and relative symlinks (16.53 MiB macOS, 18.17 MiB Linux). It adds CLI --output-file, single-pass GitHub Action runs with auto-pinned versions, RUNNER_TOOL_CACHE reuse, sarif-file, and config-lint, plus four-dialect MCP cloud TLS, list_rules filtering/pagination, and streaming SHA-256 launcher extraction.',
             v121: 'v1.2.1 expands deterministic MySQL/TiDB built-in recognition in generated columns, removes false-positive syntactic MODIFY/CHANGE blockers from standard and safety presets while preserving compatibility.require enforcement, clarifies offline Coverage: unverified PR comments, and updates Homebrew Cask rendering for Homebrew 7.0.22+.',
-            v120: 'v1.2.0 frames single-file Goose and dbmate migration directives across MySQL, TiDB, PostgreSQL, and ClickHouse while preserving exact 1-based physical line numbers. It also adds --sort numeric and --git-diff baseline-aware incremental PR audits in the CLI and GitHub Action.',
-            v110: 'v1.1.0 adds 48 ClickHouse rules for MergeTree keys, mutations, materialized views, and more. Audit offline or check live system tables with an explicit ClickHouse connection. Basic Query Access is offline only for ClickHouse.'
+            v120: 'v1.2.0 frames single-file Goose and dbmate migration directives across MySQL, TiDB, PostgreSQL, and ClickHouse while preserving exact 1-based physical line numbers. It also adds --sort numeric and --git-diff baseline-aware incremental PR audits in the CLI and GitHub Action.'
           }
         },
         cta: {
@@ -1582,13 +1582,13 @@ Blockers: 1  Warnings: 0  Notices: 0
           secondary: 'Read Quick Start'
         },
         footer: {
-          brand: 'DeltaScope v1.3.0 audits DDL and DML for MySQL, TiDB, PostgreSQL, and ClickHouse. The core audit engine and public contracts follow SemVer v1.x compatibility. Static analysis only; not SQL execution or authorization.',
+          brand: 'DeltaScope v1.3.1 audits DDL and DML for MySQL, TiDB, PostgreSQL, and ClickHouse. The core audit engine and public contracts follow SemVer v1.x compatibility. Static analysis only; not SQL execution or authorization.',
           start: 'Start',
           docs: 'Workflow Docs',
           community: 'Community',
           copyright: '© 2026 Fanduzi. DeltaScope is Apache 2.0 licensed.',
           links: {
-            install: 'Install', quickstart: 'Quick Start', releases: 'Releases', latest: 'Release Notes v1.3.0',
+            install: 'Install', quickstart: 'Quick Start', releases: 'Releases', latest: 'Release Notes v1.3.1',
             migration: 'Migration Review', ci: 'CI Gate', ai: 'AI Agents', reference: 'Reference Docs', author: 'Author'
           }
         }
@@ -1606,7 +1606,7 @@ Blockers: 1  Warnings: 0  Notices: 0
           install: '安装'
         },
         hero: {
-          badge: 'v1.3.0 Multi-Call 瘦身、单次 Action 与 MCP 云端 TLS',
+          badge: 'v1.3.1 Official MCP Registry 元数据修正',
           title: 'DeltaScope 在 SQL 变更\n进入生产前完成审查',
           sub: '你可以在 CI、本地命令行或 MCP 中运行它，提前发现 MySQL、TiDB、PostgreSQL 和 ClickHouse 的高风险 DDL/DML 模式，并输出带规则 ID、级别和修复建议的审查结果。',
           ctaPrimary: '安装 DeltaScope',
@@ -1741,27 +1741,27 @@ Blockers: 1  Warnings: 0  Notices: 0
           sub: '首页只突出当前版本和少量近期里程碑；更早版本放到发布归档，避免首页变成 changelog。',
           currentLabel: '当前版本',
           currentFocus: '版本焦点',
-          currentTitle: 'Multi-Call 瘦身、单次 Action 与 MCP 云端 TLS',
+          currentTitle: 'Official MCP Registry 元数据修正',
           currentLink: '查看发布说明 →',
           labels: {
+            v130: 'Multi-Call 瘦身、单次 Action 与 MCP 云端 TLS',
             v121: '生成列内置函数与预设加固',
-            v120: '迁移指令投影与 Git 增量审核',
-            v110: 'ClickHouse SQL 审核'
+            v120: '迁移指令投影与 Git 增量审核'
           },
           links: {
+            v130: '查看 v1.3.0 发布说明 →',
             v121: '查看 v1.2.1 发布说明 →',
-            v120: '查看 v1.2.0 发布说明 →',
-            v110: '查看 v1.1.0 发布说明 →'
+            v120: '查看 v1.2.0 发布说明 →'
           },
           archiveTitle: '发布归档',
           archiveLabel: '全部版本',
           archiveDesc: '如果你想查看更早的里程碑、完整 changelog 或下载历史产物，可以从这里进入完整发布历史。',
           archiveLink: '查看全部发布说明 →',
           items: {
+            v131: 'v1.3.1 将 server.json 与 npm mcpName 统一改为区分大小写的 io.github.Fanduzi/deltascope，把 server.json 描述从 101 字符精简为 79 字符以符合官方 100 字符上限，并在发版门禁和文档检查脚本中补加防回归断言。审计规则与二进制行为与 v1.3.0 保持一致。',
             v130: 'v1.3.0 改用 Multi-Call 单二进制加软链分发，macOS 发布包从 85.41 MiB 降到 16.53 MiB（Linux 18.17 MiB）。CLI 新增 --output-file 单次多格式输出，GitHub Action 合并为单次执行并支持自动锁版本、RUNNER_TOOL_CACHE 缓存、sarif-file 与 config-lint。MCP 补齐四方言云端 TLS、list_rules 过滤分页与流式软链校验下载。',
             v121: 'v1.2.1 扩展了 MySQL/TiDB 生成列确定性内置函数识别，移除了 standard/safety 预设下 MODIFY/CHANGE 重申列定义的纯语法误报阻断（真实变更仍由 compatibility.require 拦截），补充了离线 PR 评论未校验说明，并适配 Homebrew 7.0.22+ Cask 校验。',
-            v120: 'v1.2.0 在 MySQL、TiDB、PostgreSQL 和 ClickHouse 下原生识别单文件 Goose 与 dbmate 迁移指令并保留原始 1-based 物理行号，同时在 CLI 与 GitHub Action 中支持 --sort numeric 排序和 --git-diff 基线感知增量 PR 审核。',
-            v110: 'v1.1.0 新增 48 条 ClickHouse 规则，检查 MergeTree 键、数据变更和物化视图等。可以离线审核，也可以显式指定 ClickHouse 连接，读取系统表核对元数据。ClickHouse Query Access 仅支持基础离线分析。'
+            v120: 'v1.2.0 在 MySQL、TiDB、PostgreSQL 和 ClickHouse 下原生识别单文件 Goose 与 dbmate 迁移指令并保留原始 1-based 物理行号，同时在 CLI 与 GitHub Action 中支持 --sort numeric 排序和 --git-diff 基线感知增量 PR 审核。'
           }
         },
         cta: {
@@ -1771,13 +1771,13 @@ Blockers: 1  Warnings: 0  Notices: 0
           secondary: '查看 Quick Start'
         },
         footer: {
-          brand: 'DeltaScope v1.3.0 审核 MySQL、TiDB、PostgreSQL 和 ClickHouse 的 DDL 和 DML。核心审核引擎和公开契约遵循 SemVer v1.x 兼容性约定。仅静态分析；不执行 SQL，也不是鉴权。',
+          brand: 'DeltaScope v1.3.1 审核 MySQL、TiDB、PostgreSQL 和 ClickHouse 的 DDL 和 DML。核心审核引擎和公开契约遵循 SemVer v1.x 兼容性约定。仅静态分析；不执行 SQL，也不是鉴权。',
           start: '开始',
           docs: '工作流文档',
           community: '社区',
           copyright: '© 2026 Fanduzi. DeltaScope 采用 Apache 2.0 许可。',
           links: {
-            install: '安装', quickstart: 'Quick Start', releases: '发布版本', latest: 'v1.3.0 发布说明',
+            install: '安装', quickstart: 'Quick Start', releases: '发布版本', latest: 'v1.3.1 发布说明',
             migration: '迁移审查', ci: 'CI 门禁', ai: 'AI Agent', reference: '参考文档', author: '作者'
           }
         }
