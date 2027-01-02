@@ -104,16 +104,18 @@ main() {
   require_grep_literal "DefaultVersion = \"${VERSION}\"" "pkg/deltascope/version.go"
   require_grep_literal "DefaultVersion\` is \`${VERSION}" "pkg/deltascope/README.md"
 
-  local npm_version registry_name registry_version registry_package_version
+  local npm_version registry_name registry_version registry_package_version registry_description_length
   npm_version="$(node -p 'require("./packages/deltascope-mcp/package.json").version')"
   [[ "${npm_version}" == "${raw_version}" ]] || fail "npm package version ${npm_version} != ${raw_version}"
 
   registry_name="$(node -p 'require("./server.json").name')"
   registry_version="$(node -p 'require("./server.json").version')"
   registry_package_version="$(node -p 'require("./server.json").packages[0].version')"
+  registry_description_length="$(node -e 'const d = require("./server.json").description; console.log(typeof d === "string" && d.trim().length > 0 ? Array.from(d).length : 0)')"
   [[ "$(node -p 'require("./packages/deltascope-mcp/package.json").mcpName')" == "${registry_name}" ]] || fail "npm mcpName does not match server.json name"
   [[ "${registry_version}" == "${raw_version}" ]] || fail "server.json version ${registry_version} != ${raw_version}"
   [[ "${registry_package_version}" == "${raw_version}" ]] || fail "server.json package version ${registry_package_version} != ${raw_version}"
+  [[ "${registry_description_length}" -ge 1 && "${registry_description_length}" -le 100 ]] || fail "server.json description length ${registry_description_length} must be between 1 and 100"
 
   require_grep_literal "https://raw.githubusercontent.com/Fanduzi/DeltaScope/${VERSION}/install.sh" "README.md"
   require_grep_literal "DELTASCOPE_VERSION=${VERSION} sh" "README.md"

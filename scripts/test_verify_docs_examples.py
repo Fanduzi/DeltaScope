@@ -962,5 +962,41 @@ class TestMcpReadmeVersion(unittest.TestCase):
         self.assertEqual(vde.check_mcp_readme_version(None), [])
 
 
+class TestMcpRegistryServerJson(unittest.TestCase):
+    def test_valid_description_within_limit_passes(self):
+        text = '{\n  "name": "io.github.fanduzi/deltascope",\n  "description": "%s"\n}\n' % ("a" * 100)
+        self.assertEqual(vde.check_mcp_registry_server_json(text), [])
+
+    def test_description_over_100_chars_fails_with_line_number(self):
+        text = '{\n  "name": "io.github.fanduzi/deltascope",\n  "description": "%s"\n}\n' % ("a" * 101)
+        failures = vde.check_mcp_registry_server_json(text)
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0].path, "server.json")
+        self.assertEqual(failures[0].line, 3)
+        self.assertIn("101", failures[0].message)
+        self.assertIn("100", failures[0].message)
+
+    def test_missing_or_empty_description_fails(self):
+        for payload in (
+            '{"name": "io.github.fanduzi/deltascope"}\n',
+            '{"name": "io.github.fanduzi/deltascope", "description": "   "}\n',
+            '{"name": "io.github.fanduzi/deltascope", "description": 123}\n',
+        ):
+            with self.subTest(payload=payload):
+                failures = vde.check_mcp_registry_server_json(payload)
+                self.assertEqual(len(failures), 1)
+                self.assertEqual(failures[0].path, "server.json")
+                self.assertGreaterEqual(failures[0].line, 1)
+
+    def test_invalid_json_fails(self):
+        failures = vde.check_mcp_registry_server_json("{\n  broken\n}\n")
+        self.assertEqual(len(failures), 1)
+        self.assertEqual(failures[0].path, "server.json")
+        self.assertGreaterEqual(failures[0].line, 1)
+
+    def test_absent_file_passes(self):
+        self.assertEqual(vde.check_mcp_registry_server_json(None), [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

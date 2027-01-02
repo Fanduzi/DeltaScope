@@ -35,7 +35,9 @@ patterns in the current public docs and CI examples:
   9. the MCP README source-build version (it must not pin a literal
      ``vX.Y.Z`` default; it should reference ``pkg/deltascope.DefaultVersion``),
  10. active canonical MCP launcher surfaces (they must use the online-refreshed
-     ``npx -y --prefer-online @fanduzi/deltascope-mcp@latest`` spec).
+     ``npx -y --prefer-online @fanduzi/deltascope-mcp@latest`` spec), and
+ 11. Official MCP Registry ``server.json`` metadata (its ``description`` must
+     be a non-empty string with length ``<= 100`` characters).
 
 Usage (from the repository root):
 
@@ -260,6 +262,8 @@ MCP_LAUNCHER_CONFIG_ARGS = [
     "--prefer-online",
     "@fanduzi/deltascope-mcp@latest",
 ]
+MCP_REGISTRY_SERVER_JSON = "server.json"
+MCP_REGISTRY_DESCRIPTION_MAX_LENGTH = 100
 
 # Union of files the surface-contract checks read. Missing files are skipped
 # (consistent with check_format_inventory), so the guard catches missing
@@ -756,6 +760,52 @@ def check_mcp_launcher_surfaces(root: Path) -> List[Failure]:
     return failures
 
 
+def check_mcp_registry_server_json(text: Optional[str]) -> List[Failure]:
+    """Require Official MCP Registry server.json description length <= 100."""
+    failures: List[Failure] = []
+    if text is None:
+        return failures
+    try:
+        data = json.loads(text)
+    except json.JSONDecodeError as exc:
+        return [
+            Failure(
+                path=MCP_REGISTRY_SERVER_JSON,
+                line=max(1, getattr(exc, "lineno", 1)),
+                message="server.json is not valid JSON: %s" % exc.msg,
+            )
+        ]
+    if not isinstance(data, dict):
+        return [
+            Failure(
+                path=MCP_REGISTRY_SERVER_JSON,
+                line=1,
+                message="server.json root must be a JSON object",
+            )
+        ]
+    description = data.get("description")
+    desc_line = _first_anchor(text, '"description"')
+    if not isinstance(description, str) or not description.strip():
+        failures.append(
+            Failure(
+                path=MCP_REGISTRY_SERVER_JSON,
+                line=desc_line,
+                message="server.json description must be a non-empty string",
+            )
+        )
+    elif len(description) > MCP_REGISTRY_DESCRIPTION_MAX_LENGTH:
+        failures.append(
+            Failure(
+                path=MCP_REGISTRY_SERVER_JSON,
+                line=desc_line,
+                message="server.json description length %d exceeds Official MCP "
+                        "Registry limit of %d characters"
+                        % (len(description), MCP_REGISTRY_DESCRIPTION_MAX_LENGTH),
+            )
+        )
+    return failures
+
+
 def extract_version_pin(text: str) -> Optional[str]:
     """Return the ``DELTASCOPE_VERSION`` value (e.g. ``v0.330.0``) or None."""
     match = VERSION_PIN_RE.search(text)
@@ -955,6 +1005,9 @@ def run_checks(root: str, expected_version: Optional[str]) -> List[Failure]:
 
     failures.extend(check_mcp_readme_version(_read(Path(root), MCP_README)))
     failures.extend(check_mcp_launcher_surfaces(Path(root)))
+    failures.extend(
+        check_mcp_registry_server_json(_read(Path(root), MCP_REGISTRY_SERVER_JSON))
+    )
     failures.extend(check_action_yml_pin(_read(Path(root), ACTION_YML), expected_version))
 
     return failures
